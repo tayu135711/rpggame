@@ -163,5 +163,10 @@ check('スマホ横持ちでタップ対象は40px以上(やめる・証言・�
     && cssSrc.includes('button.nt-testimony { width: 100%; min-height: 40px;')
     && !cssSrc.includes('repeat(3, 34px)'));
 
+check('2回目以降はうそと正解がクリア回数で回る(暗記作業にしない)',
+  eventSrc.includes('shortVariants') && eventSrc.includes("correctId: 'fridge'")
+    && eventSrc.includes("correctId: 'dex'") && eventSrc.includes("correctId: 'trivia'")
+    && eventSrc.includes('rotatedTestimonies'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

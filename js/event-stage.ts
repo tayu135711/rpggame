@@ -944,15 +944,15 @@ function openNutritionTrialEvent(): void {
     floor.position.y = -0.1;
     scene.add(floor);
     const wall = new T.Mesh(new T.BoxGeometry(16, 7, 0.3), mat(0x6b4a72));
-    wall.position.set(0, 3.5, -4.5);
+    wall.position.set(0, 3.5, -3.2);
     scene.add(wall);
     [-4.5, 4.5].forEach((x) => {
       const win = new T.Mesh(new T.BoxGeometry(2.2, 2.6, 0.1), mat(0xffe9b0));
-      win.position.set(x, 3.6, -4.3);
+      win.position.set(x, 3.6, -3.0);
       scene.add(win);
     });
     const banner = new T.Mesh(new T.BoxGeometry(5.4, 0.9, 0.1), mat(0x2a1f33));
-    banner.position.set(0, 5.6, -4.3);
+    banner.position.set(0, 5.6, -3.0);
     scene.add(banner);
     const table = new T.Mesh(new T.BoxGeometry(3.4, 0.18, 1.2), mat(0xa06a3c));
     table.position.set(0, 0.85, 0);
@@ -979,20 +979,20 @@ function openNutritionTrialEvent(): void {
       return g;
     };
     const you = person(0x2e8c96, 0x2e8c96, true);
-    you.position.set(-1.7, 0, 0.6);
-    you.rotation.y = Math.PI / 2.4;
+    you.position.set(-1.25, 0, 0);
+    you.rotation.y = Math.PI / 2;
     scene.add(you);
     const villager = person(0xd6783c, 0xd6783c, false);
-    villager.position.set(1.7, 0, -0.6);
-    villager.rotation.y = -Math.PI / 2.4;
+    villager.position.set(1.25, 0, 0);
+    villager.rotation.y = -Math.PI / 2;
     scene.add(villager);
     // 話者で切り替わる三人称視点(ボス会話と同じ考え方)
     if (active === 'villager') {
-      camera.position.set(-3.4, 2.1, 2.6);
-      camera.lookAt(1.7, 1.5, -0.6);
+      camera.position.set(-3.1, 2.3, 4.4);
+      camera.lookAt(0.7, 1.25, 0);
     } else {
-      camera.position.set(3.6, 2.9, -2.4);
-      camera.lookAt(-1.7, 1.4, 0.6);
+      camera.position.set(3.1, 2.5, 4.4);
+      camera.lookAt(-0.7, 1.25, 0);
     }
     let raf = 0;
     const started = performance.now();

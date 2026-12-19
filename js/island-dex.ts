@@ -1182,7 +1182,11 @@ function expiryPracticeSeen(): boolean {
   return typeof storyFlags !== 'undefined' && !!storyFlags.seenExpiryPractice;
 }
 function markPracticeSeen(flag: 'seenCapturePractice' | 'seenExpiryPractice'): void {
-  if (typeof storyFlags !== 'undefined') storyFlags[flag] = true;
+  if (typeof storyFlags !== 'undefined') {
+    storyFlags[flag] = true;
+    // 捕獲実習で同じ内容を体験済みなので、タケオの一言案内を重ねて出さない
+    if (flag === 'seenCapturePractice') storyFlags.seenTakeoAdviceCapture = true;
+  }
   fridgeSave();
 }
 function practiceFoodHtml(color: string, extra = ''): string {

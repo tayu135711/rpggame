@@ -50,6 +50,10 @@ check('期限探し実習の済みフラグはstoryFlags', dex.includes('storyFl
 check('捕獲実習は弱らせる→つめるの手順', dex.includes('① てきを弱らせる') && dex.includes('② 弁当につめる'));
 check('捕獲実習の成功率は本番の基本式と同じ目安', dex.includes('Math.min(0.95, 0.15 + (1 - hpPct / 100) * 0.65)'));
 check('捕獲ボタンは初回だけ実習を挟む', battleCommands.includes('capturePracticeBefore(proceedCapture)'));
+check('捕獲実習とタケオ案内を重ねない',
+  dex.includes('storyFlags.seenTakeoAdviceCapture = true')
+  && battleCommands.includes('capturePracticePending')
+  && battleUi.includes('capturePracticePending'));
 check('期限探し実習は回して探す手順', dex.includes('① 回して印字を探す') && dex.includes('② 確認済みにする'));
 check('期限探しの入口は初回だけ実習を挟む', dex.includes('expiryPracticeBefore(() => window.openFridgeExpiryViewer())'));
 check('あそびかたから捕獲実習を見直せる', indexHtml.includes('openCapturePracticeReview') && indexHtml.includes('捕獲の実習を見る'));

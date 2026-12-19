@@ -1659,7 +1659,12 @@ function loadGame(showMsg: boolean = true): boolean {
     }
     playerEquipInventory.push(loaded);
   });
-  const findEquip = (id: number | null | undefined) => (id == null) ? null : (playerEquipInventory.find(it => it.id === id) || null);
+  // 2026/12/19 修正(迷宮厳し目点検): 装備idは生成時に小数(performance.now()+Math.random())
+  // だが、インベントリ復元で id を整数化するため、装着側の参照(小数のまま)と一致せず
+  // リロードのたび装備が静かに外れていた(能力値は保存値に含まれ、付け直すと二重加算)。
+  // 参照側も整数化して引くことで、既存セーブのリンクも復旧する。
+  const findEquip = (id: number | null | undefined) => (id == null || !Number.isFinite(id))
+    ? null : (playerEquipInventory.find(it => it.id === Math.floor(id)) || null);
 
   // --- 専用装備インベントリを先に復元 (2026/12/06 追加・宝箱見直し Phase 3。仲間のリンク復元に必要) ---
   // 旧セーブには項目が無い (空で始める)。定義に無い key・id が数値でない要素は読み飛ばす。
@@ -1675,8 +1680,8 @@ function loadGame(showMsg: boolean = true): boolean {
       signatureEquipInventory.push({ id: sigId, key: def.key, speciesName: def.speciesName, equippedTo: null });
     });
   }
-  const findSignatureEquip = (id: number | null | undefined) => (id == null || typeof signatureEquipInventory === 'undefined')
-    ? null : (signatureEquipInventory.find(it => it.id === id) || null);
+  const findSignatureEquip = (id: number | null | undefined) => (id == null || !Number.isFinite(id) || typeof signatureEquipInventory === 'undefined')
+    ? null : (signatureEquipInventory.find(it => it.id === Math.floor(id)) || null);
 
   // --- トレーナー ---
   if (data.trainer) {
@@ -2806,6 +2811,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
         if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(replaced);
       } catch (err) { /* noop */ }
       restoreApplied = true;
+      // 2026/12/19 追加(セーブ点検): ファイル読み込み等で置き換えた今の続きも
+      // 「もうひとつの続き」として残し、設定のセーブから戻せるようにする。通常控え
+      // (_backup)は次の保存で上書きされ、戻る入口も無いため。
+      if (current && currentValid && !saveDataSubstantivelyEqual(current, content)) {
+        try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, current); } catch (err) { /* noop */ }
+      }
       updateSaveMeta();
       showToast(successMessage);
       if (typeof renderPartyRoster === 'function') renderPartyRoster();
@@ -3011,7 +3022,15 @@ function restoreConflictBackupWithConfirm(): void {
     }
     captureConflictSwapPrevious();
     const ok = restoreSaveContent(state.raw as string, 'もうひとつの続きに戻しました！');
-    if (ok) swapConflictBackupAfterRestore();
+    if (ok) {
+      swapConflictBackupAfterRestore();
+      // 2026/12/19 追加(セーブ点検): 時計ずれ・オフラインでも次の競合判定で
+      // 再び置き換えられないよう、保存の確定を自動保存側へ伝える。
+      try {
+        const cs = (window as any).CloudSave;
+        if (cs && typeof cs.onConflictBackupRestored === 'function') cs.onConflictBackupRestored();
+      } catch (err) { /* noop */ }
+    }
     else refreshConflictBackupEntry();
   };
   if (typeof openConfirmDialog === 'function') {
@@ -3146,7 +3165,7 @@ function importSaveFromFile(file: File): void {
       const importSummary = summarizeSaveDataForConfirm(data);
       const opened = openConfirmDialog({
         id: 'restore-import',
-        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,
+        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます。`,
         yesLabel: '読み込む',
         noLabel: 'やめる',
         initialFocus: 'no',

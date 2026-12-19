@@ -475,6 +475,17 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
 `);
 }
 
+/** ゲート確認の「はい」を押す。2026/12/19追加のボス門前・準備不足警告
+ * (薬なし/かび/Lv不足)が本確認の前に出る場合は「すすむ」→本確認の
+ * 「はい」と続けて押す(警告が出なければ1回で終わる)。 */
+async function clickGateYes() {
+  for (let i = 0; i < 3; i++) {
+    if (!ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) break;
+    click('#btn-generic-confirm-yes');
+    await sleep(350);
+  }
+}
+
 /**
  * 戦闘を1つ、終わるまで操作する。
  * plan(snap) はコマンド選択のたびに呼ばれ、押すボタンのセレクタを返す
@@ -1012,7 +1023,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
       ev(`healSpots.length >= 1 && switchButtons.some(b => b.groupId === 'stage1-f2-shortcut')`), dumpState());
     ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
     await waitForGateConfirm('ボスゲートの確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
+    await clickGateYes();
     await waitFor('ボスの間に入る', `typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
     check('ボスの間に入り、バースデーケーキ王がいる',
       ev(`enemies.find(e => e.isBoss).type.name === 'バースデーケーキ王'`),

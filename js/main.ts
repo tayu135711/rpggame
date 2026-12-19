@@ -3874,6 +3874,56 @@ function showGateConfirm() {
     if (opened) gate.promptOpen = true;
     return;
   }
+  // 2026/12/19 追加(迷宮厳し目点検): 準備不足のままボスへ入って全滅を繰り返す
+  // 経路が通しプレイで多発した(薬0・かび見落とし・推奨Lv未満)。出発前チェック欄は
+  // 復活させず、ボスの門の前で「今足りていないもの」だけを1回伝えて引き返せるようにする。
+  // 足りているときは何も出さない。数値・判定・報酬は変えない案内だけの追加。
+  // 試練の祭壇の鳥居(kind:'altar')は解放・挑戦の確認にこの関数を流用しており、
+  // 推奨Lvもステージ10のものと食い違うため対象外(解放確認の前に割り込まない)。
+  if (gate.kind !== 'stairs' && gate.kind !== 'altar' && !(gate as any).prepWarned) {
+    const w = window as any;
+    const bag = (typeof w.consumables === 'object' && w.consumables) ? w.consumables : {};
+    const healItems = ['potion', 'potionM', 'potionL', 'potionMax', 'fullRevivePotion']
+      .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
+    const reviveItems = ['revive', 'reviveM', 'reviveMax']
+      .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
+    const members: any[] = [typeof TRAINER !== 'undefined' ? TRAINER : null,
+      ...(typeof party !== 'undefined' && Array.isArray(party) ? party : [])].filter(Boolean);
+    const molded = members.filter((f) => f.molded
+      || (typeof w.getFreshnessStatus === 'function' && w.getFreshnessStatus(f) === 'SPOILED'));
+    const lacks: string[] = [];
+    if (healItems <= 0) lacks.push('💊 回復のくすりが ない');
+    else if (reviveItems <= 0 && typeof currentStageNo === 'number' && currentStageNo >= 6) {
+      lacks.push('✨ ふっかつのくすりが ない');
+    }
+    if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびている（弱くなっている）`);
+    if (typeof currentStageNo === 'number' && currentStageNo >= 1 && currentStageNo <= 17
+      && typeof getStageLevelInfo === 'function' && members.length > 0) {
+      const rec = getStageLevelInfo(currentStageNo).recommended;
+      const avgLv = members.reduce((sum, f) => sum + (f.level || 1), 0) / members.length;
+      if (avgLv < rec - 5) lacks.push(`⭐ パーティ平均Lv.${Math.floor(avgLv)}（推奨Lv.${rec}）`);
+    }
+    if (lacks.length > 0) {
+      const opened = openConfirmDialog({
+        message: `このまま ボスと 戦う？\n${lacks.join('\n')}`,
+        yesLabel: 'すすむ',
+        noLabel: '引き返す',
+        initialFocus: 'no',
+        onYes: () => {
+          (gate as any).prepWarned = true;
+          gate.promptOpen = false;
+          showGateConfirm();
+        },
+        onNo: () => {
+          gate.promptAnswered = true;
+          gate.promptOpen = false;
+        },
+      });
+      if (opened) gate.promptOpen = true;
+      return;
+    }
+    (gate as any).prepWarned = true;
+  }
   // 2026/12/17 変更(ユーザー指示): ゲートの前ではボス会話を始めない。
   // ここでは確認ダイアログだけを出し、「はい」でボスのいるフィールドへ
   // 移動してから、ボスに近づいたところで会話する

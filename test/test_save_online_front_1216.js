@@ -37,7 +37,7 @@ check('ファイル読み込みでBOMを正規化する',
 check('復元でBOMを正規化して保存する',
   save.includes('content = stripSaveBom(content)'));
 check('保存日時の異常値を表示しない(読み込み確認)',
-  save.includes('isSaneSaveTimestamp(data.savedAt)'));
+  save.includes('isSaneSaveTimestamp(data && data.savedAt)'));
 check('最終セーブ表示の異常値を出さない',
   save.includes('isSaneSaveTimestamp(savedAt)'));
 check('競合カードの保存日時異常値は不明にする',

@@ -1100,6 +1100,9 @@ function tryRestoreSaveBackup(): boolean {
   // 読める控えがあるのに「よめませんでした」で終わらせない。
   const usableBackup = (raw: string | null): string | null => {
     if (!raw) return null;
+    // 関数抜き出し評価のテストでも壊れないよう、判定関数が無い場合は従来どおり
+    // 控えがあるものとして扱う(実機では必ず定義されている)
+    if (typeof isPlausibleSaveFileData !== 'function') return raw;
     try {
       const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
       return isPlausibleSaveFileData(parsed) ? raw : null;

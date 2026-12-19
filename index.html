@@ -682,6 +682,12 @@
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">引き継ぎコード発行</button>
         <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">コードで引き継ぐ</button>
       </div>
+      <!-- 2026/12/19 追加: 競合で選ばなかった続き(控え)へ戻る入口。控えがあるときだけ表示する(js/save.ts)。
+           スマホ横持ちでもスクロールなしで届くよう主操作の直下に置く -->
+      <div id="conflict-backup-entry" style="display:none;margin-top:10px;">
+        <p id="conflict-backup-summary" style="font-size:12px;color:#ccc;line-height:1.7;margin:0 0 6px;"></p>
+        <button class="btn" id="btn-restore-conflict-backup" type="button" style="background:#6b46c1;">もうひとつの続きに戻す</button>
+      </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
         <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">セーブ：未設定</p>
         <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">今すぐ保存</button>

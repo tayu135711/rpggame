@@ -1095,20 +1095,48 @@ function tryRestoreSaveBackup(): boolean {
     showFutureSaveMessage();
     return true;
   }
+  // 2026/12/19 修正(セーブ点検): 通常の控えが無い・読めない場合でも、競合で
+  // 残したもうひとつの続き(_conflictBackup)が読めるならそちらを案内する。
+  // 読める控えがあるのに「よめませんでした」で終わらせない。
+  const usableBackup = (raw: string | null): string | null => {
+    if (!raw) return null;
+    // 関数抜き出し評価のテストでも壊れないよう、判定関数が無い場合は従来どおり
+    // 控えがあるものとして扱う(実機では必ず定義されている)
+    if (typeof isPlausibleSaveFileData !== 'function') return raw;
+    try {
+      const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''));
+      return isPlausibleSaveFileData(parsed) ? raw : null;
+    } catch (err) { return null; }
+  };
   let backup: string | null = null;
-  try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
+  let conflictBackup: string | null = null;
+  try { backup = usableBackup(localStorage.getItem(`${SAVE_KEY}_backup`)); } catch (err) { backup = null; }
   if (!backup) {
+    try { conflictBackup = usableBackup(localStorage.getItem(`${SAVE_KEY}_conflictBackup`)); } catch (err) { conflictBackup = null; }
+  }
+  const source = backup || conflictBackup;
+  if (!source) {
     showToast('セーブデータを よめませんでした……');
     return true;
   }
+  const fromConflict = !backup;
+  const run = () => {
+    if (fromConflict && typeof captureConflictSwapPrevious === 'function') captureConflictSwapPrevious();
+    const ok = restoreSaveContent(source, fromConflict ? 'もうひとつの続きに戻しました！' : 'バックアップから戻しました！');
+    // もうひとつの続きから戻した場合は控えの入れ替えも行う(戻す前の続きを控えに残す)
+    if (ok && fromConflict && typeof swapConflictBackupAfterRestore === 'function') swapConflictBackupAfterRestore();
+  };
   if (typeof openConfirmDialog === 'function') {
     const opened = openConfirmDialog({
       id: 'restore-save-backup',
-      message: 'セーブデータを よめませんでした。\nバックアップから 戻しますか？',
+      message: fromConflict
+        ? 'セーブデータを よめませんでした。\nもうひとつの続きから 戻しますか？'
+        : 'セーブデータを よめませんでした。\nバックアップから 戻しますか？',
       yesLabel: '戻す',
       noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
       onYes: () => {
-        const run = () => restoreSaveContent(backup as string, 'バックアップから戻しました！');
         if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
         else run();
       },
@@ -1116,7 +1144,7 @@ function tryRestoreSaveBackup(): boolean {
     // 2026/12/16 修正: 別の確認表示中で開けなかったら無言で消さない
     if (!opened) showToast('少し待ってから、もう一度「つづきから」を押してね');
   } else {
-    restoreSaveContent(backup, 'バックアップから戻しました！');
+    run();
   }
   return true;
 }
@@ -1296,7 +1324,12 @@ function saveGame(showMsg: boolean = true): boolean {
 function hasSaveData(): boolean {
   // 2026/12/16 修正(セーブ・引き継ぎ点検): 本体が無く控えだけ残った状態でも
   // 「つづきから」を出して控え復元の案内へ到達できるようにする。
-  try { return !!localStorage.getItem(SAVE_KEY) || !!localStorage.getItem(`${SAVE_KEY}_backup`); }
+  // 2026/12/19 修正: 競合で残したもうひとつの続きだけが残った場合も同じ。
+  try {
+    return !!localStorage.getItem(SAVE_KEY)
+      || !!localStorage.getItem(`${SAVE_KEY}_backup`)
+      || !!localStorage.getItem(`${SAVE_KEY}_conflictBackup`);
+  }
   catch (err) { return false; }
 }
 
@@ -2698,7 +2731,8 @@ function isSaneSaveTimestamp(ts: unknown): boolean {
     && ts >= Date.UTC(2020, 0, 1) && ts <= Date.now() + 24 * 60 * 60 * 1000;
 }
 
-function restoreSaveContent(content: string, successMessage: string): void {
+// 戻り値: 適用できたら true(呼び出し側が控えの入れ替え等を判断するため。2026/12/19)
+function restoreSaveContent(content: string, successMessage: string): boolean {
   content = stripSaveBom(content);
   // 2026/12/17 追加(夜間点検): 例外経路でも置き換え前の状態へ戻せるよう、
   // 退避前の状態を外側に控える(適用成功後は戻さない)。
@@ -2714,11 +2748,11 @@ function restoreSaveContent(content: string, successMessage: string): void {
     // 2026/12/10 追加: 未来版セーブは壊れているわけではないので、更新案内を出す
     if (parsed && typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(parsed)) {
       showFutureSaveMessage();
-      return;
+      return false;
     }
     if (!parsed || !isPlausibleSaveFileData(parsed)) {
       showToast('セーブを 戻せませんでした……（データの形が合わないみたい。別のバックアップファイルで試してね）');
-      return;
+      return false;
     }
     const current = localStorage.getItem(SAVE_KEY);
     const priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`);
@@ -2785,6 +2819,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       // タイトル表示中は「つづきから」の有無、島表示中はステージ一覧の解放状態などを再描画する。
       if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
+      return true;
     } else {
       // 2026/12/14 追加(リリース前点検): 適用に失敗したら、置き換える前の
       // 本体へ戻す(正常だった場合のみ。壊れていた本体は戻さない)。
@@ -2814,6 +2849,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
       updateSaveMeta();
       if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       showToast('セーブを 戻せませんでした……（読み込みで止まったよ。ページを再読み込みしてから試してね）');
+      return false;
     }
   } catch (err) {
     console.error('セーブ復元に失敗しました', err);
@@ -2840,8 +2876,167 @@ function restoreSaveContent(content: string, successMessage: string): void {
       try { updateSaveMeta(); } catch (rollbackErr) { /* noop */ }
     }
     showToast('セーブを 戻せませんでした……（ページを再読み込みしてから試してね）');
+    return false;
   }
 }
+
+/**
+ * 確認文に出すセーブの要約(保存日時・到達ステージ・証・Lv・コイン・パーティ)。
+ * ファイル読み込みと「もうひとつの続きに戻す」で共用する。値は有限・範囲内へ丸める。
+ */
+function summarizeSaveDataForConfirm(data: any): string {
+  const num = (v: unknown, max: number): number | null =>
+    (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.min(max, Math.floor(v))) : null;
+  const level = num(data && data.trainer && data.trainer.level, 9999);
+  const coins = num(data && data.coins, 999999999);
+  const savedAt = isSaneSaveTimestamp(data && data.savedAt) ? new Date(data.savedAt) : null;
+  const savedAtText = savedAt
+    ? `保存日時 ${savedAt.getFullYear()}/${savedAt.getMonth() + 1}/${savedAt.getDate()} ${String(savedAt.getHours()).padStart(2, '0')}:${String(savedAt.getMinutes()).padStart(2, '0')}`
+    : null;
+  const maxStage = Array.isArray(data && data.stages)
+    ? data.stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' && Number.isFinite(st.no) ? Math.max(m, Math.min(999, Math.floor(st.no))) : m), 0)
+    : 0;
+  const proofs = num(data && data.stageProofs, 9999);
+  return [
+    savedAtText,
+    maxStage > 0 ? `ステージ${maxStage}まで` : 'はじめの島',
+    proofs !== null ? `証 ${proofs}個` : null,
+    level !== null ? `主人公Lv ${level}` : null,
+    coins !== null ? `コイン ${coins}` : null,
+    Array.isArray(data && data.party) ? `パーティ ${data.party.length}体` : null,
+  ].filter(Boolean).join('／');
+}
+
+/* ---------------------------------------------------------
+   もうひとつの続き(競合で選ばなかった控え)へ戻る入口 (2026/12/19 追加)
+   競合の自動解決で選ばなかった続きは _conflictBackup に残るが、戻る入口が
+   無かった。設定のセーブタブに、控えがあるときだけ小さく出す。
+   戻すときの扱い:
+   - 置き換え自体は restoreSaveContent に任せる。保存し直しで保存日時は
+     「今」になり、自動保存へも置き換えた内容が渡るため、次回同期で
+     前の続きに再び置き換わることはない(日時が新しい側が選ばれる)。
+   - 戻す前の続きは控え(_conflictBackup)へ入れ替えて残すので、また戻せる。
+     通常の控え(_backup)にも restoreSaveContent が戻す前の続きを残す。
+   - 失敗したら控えはそのまま残す(入れ替えは成功したときだけ)。
+--------------------------------------------------------- */
+let conflictSwapPrevious: string | null = null;
+
+function captureConflictSwapPrevious(): void {
+  conflictSwapPrevious = null;
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current && isPlausibleSaveFileData(JSON.parse(stripSaveBom(current)))) {
+      conflictSwapPrevious = current;
+    }
+  } catch (err) { conflictSwapPrevious = null; }
+}
+
+function swapConflictBackupAfterRestore(): void {
+  try {
+    if (conflictSwapPrevious) localStorage.setItem(`${SAVE_KEY}_conflictBackup`, conflictSwapPrevious);
+    else localStorage.removeItem(`${SAVE_KEY}_conflictBackup`);
+  } catch (err) { /* 控えの入れ替えに失敗しても、戻した続き自体は使える */ }
+  conflictSwapPrevious = null;
+  refreshConflictBackupEntry();
+}
+
+/** 控えの状態: 戻せる / 未来版で今は戻せない / 無い(今の続きと同じ・読めない含む) */
+function readConflictBackupState(): { kind: 'ready' | 'future' | 'none'; raw?: string; data?: any } {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(`${SAVE_KEY}_conflictBackup`); } catch (err) { return { kind: 'none' }; }
+  if (!raw) return { kind: 'none' };
+  let data: any = null;
+  try { data = JSON.parse(stripSaveBom(raw)); } catch (err) { return { kind: 'none' }; }
+  if (data && typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(data)) return { kind: 'future' };
+  if (!isPlausibleSaveFileData(data)) return { kind: 'none' };
+  // 今の続きと実質同じなら戻す意味が無いので出さない(保存時刻だけの差も含む)
+  let current: string | null = null;
+  try { current = localStorage.getItem(SAVE_KEY); } catch (err) { current = null; }
+  if (current && (current === raw
+    || (typeof saveDataSubstantivelyEqual === 'function' && saveDataSubstantivelyEqual(current, raw)))) {
+    return { kind: 'none' };
+  }
+  return { kind: 'ready', raw, data };
+}
+
+function refreshConflictBackupEntry(): void {
+  try {
+    const entry = document.getElementById('conflict-backup-entry');
+    if (!entry) return;
+    const summaryEl = document.getElementById('conflict-backup-summary');
+    const btn = document.getElementById('btn-restore-conflict-backup') as HTMLButtonElement | null;
+    const state = readConflictBackupState();
+    if (state.kind === 'none') {
+      entry.style.display = 'none';
+      return;
+    }
+    entry.style.display = '';
+    if (state.kind === 'future') {
+      if (summaryEl) summaryEl.textContent = 'もうひとつの続きが残っています。新しいバージョンのセーブのため、ゲームを更新すると戻せます。';
+      if (btn) btn.style.display = 'none';
+      return;
+    }
+    if (summaryEl) {
+      summaryEl.textContent = `別の続きが選ばれたときに残した控えがあります。\n控えの続き: ${summarizeSaveDataForConfirm(state.data)}`;
+    }
+    if (btn) btn.style.display = '';
+  } catch (err) { /* 表示だけなので無視する */ }
+}
+(window as any).refreshConflictBackupEntry = refreshConflictBackupEntry;
+
+function restoreConflictBackupWithConfirm(): void {
+  const state = readConflictBackupState();
+  if (state.kind !== 'ready' || !state.raw) {
+    refreshConflictBackupEntry();
+    showToast(state.kind === 'future'
+      ? '新しいバージョンのセーブです。ゲームを更新してください'
+      : '戻せる控えの続きがありません');
+    return;
+  }
+  let currentSummary = '（今の続きは読めません）';
+  try {
+    const current = localStorage.getItem(SAVE_KEY);
+    if (current) {
+      const parsed = JSON.parse(stripSaveBom(current));
+      if (isPlausibleSaveFileData(parsed)) currentSummary = summarizeSaveDataForConfirm(parsed);
+    }
+  } catch (err) { /* 要約が出せなくても確認自体は出す */ }
+  const run = () => {
+    // 押した時点の控えをもう一度確かめる(確認中に別のタブ等で変わっていたら止める)
+    const latest = readConflictBackupState();
+    if (latest.kind !== 'ready' || latest.raw !== state.raw) {
+      refreshConflictBackupEntry();
+      showToast('控えの続きが変わったため、戻すのをやめました。もう一度確認してね');
+      return;
+    }
+    captureConflictSwapPrevious();
+    const ok = restoreSaveContent(state.raw as string, 'もうひとつの続きに戻しました！');
+    if (ok) swapConflictBackupAfterRestore();
+    else refreshConflictBackupEntry();
+  };
+  if (typeof openConfirmDialog === 'function') {
+    const opened = openConfirmDialog({
+      id: 'restore-conflict-backup',
+      message: `もうひとつの続きに戻しますか？\n戻す続き: ${summarizeSaveDataForConfirm(state.data)}\n今の続き: ${currentSummary}\n今の続きは控えに残るので、あとからまた戻せます。`,
+      yesLabel: '戻す',
+      noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true, // 取り返しのつかない確認は「やめる」側を初期選択にする
+      onYes: () => {
+        if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
+        else run();
+      },
+    });
+    if (!opened) showToast('少し待ってから、もう一度押してね');
+  } else {
+    run();
+  }
+}
+
+document.getElementById('btn-restore-conflict-backup')?.addEventListener('click', () => {
+  restoreConflictBackupWithConfirm();
+});
+refreshConflictBackupEntry();
 
 // 2026/12/09 変更: 島メニューの「直前に戻す」入口は廃止した(ユーザー決定)。
 // 直前セーブの控え(_backup スロット)自体は内部の安全策として残し、
@@ -2947,29 +3142,8 @@ function importSaveFromFile(file: File): void {
 
       // 2026/12/14 追加(リリース前点検): 読み込む内容の進行度を確認文に出し、
       // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
-      // 2026/12/16 修正: 確認文の要約値は有限・範囲内へ丸める
-      const importSummaryNumber = (v: unknown, max: number): number | null =>
-        (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.min(max, Math.floor(v))) : null;
-      const importLevel = importSummaryNumber(data.trainer && data.trainer.level, 9999);
-      const importCoins = importSummaryNumber(data.coins, 999999999);
-      // 2026/12/15 追加(セーブ夜間点検): 保存日時・到達ステージ・証の数も出す
-      const importSavedAt = isSaneSaveTimestamp(data.savedAt)
-        ? new Date(data.savedAt) : null;
-      const importSavedAtText = importSavedAt
-        ? `保存日時 ${importSavedAt.getFullYear()}/${importSavedAt.getMonth() + 1}/${importSavedAt.getDate()} ${String(importSavedAt.getHours()).padStart(2, '0')}:${String(importSavedAt.getMinutes()).padStart(2, '0')}`
-        : null;
-      const importMaxStage = Array.isArray(data.stages)
-        ? data.stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' && Number.isFinite(st.no) ? Math.max(m, Math.min(999, Math.floor(st.no))) : m), 0)
-        : 0;
-      const importProofs = importSummaryNumber(data.stageProofs, 9999);
-      const importSummary = [
-        importSavedAtText,
-        importMaxStage > 0 ? `ステージ${importMaxStage}まで` : 'はじめの島',
-        importProofs !== null ? `証 ${importProofs}個` : null,
-        importLevel !== null ? `主人公Lv ${importLevel}` : null,
-        importCoins !== null ? `コイン ${importCoins}` : null,
-        `パーティ ${data.party.length}体`,
-      ].filter(Boolean).join('／');
+      // 2026/12/19: 要約は summarizeSaveDataForConfirm へ共通化(控え入口と共用)
+      const importSummary = summarizeSaveDataForConfirm(data);
       const opened = openConfirmDialog({
         id: 'restore-import',
         message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。`,

@@ -257,7 +257,7 @@ check('図鑑にとくせいの説明が出る', /buildDexThornCounterHtml\(type
 
 // ---- 数値・セーブ形式を変えていない ----
 check('うに大王の敵HP・攻撃は従来どおり (210/27)、仲間時はボス級へ引き上げ', /name: 'うに大王'[\s\S]{0,200}baseHp: 210, captureBaseHp: 268, atk: 27/.test(enemyTypesSrc));
-check('ボスラッシュのステージ6枠はクラーケン大王 (typeIdx 92)', /typeIdx: 92, originStage: 6/.test(read('js/boss-rush.ts'))); // 2026/12/19 本線ボス置き換え
+check('ボスラッシュにクラーケン大王が含まれる (typeIdx 92、とげ反撃を引き継ぐ)', /typeIdx: 92, originStage: 6/.test(read('js/boss-rush.ts')));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

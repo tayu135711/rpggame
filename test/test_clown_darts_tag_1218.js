@@ -131,5 +131,17 @@ check('動きを減らす設定では揺れと邪魔の震えを止める',
     && Math.abs(pct('miss') - 22.5) < 2 && Math.abs(pct('nightmare') - 7.5) < 2);
 }
 
+// 2026/12/20 追加(全体バグ点検・同系統横展開): キャンセルやボタン外への
+// ずれで投擲が確定しないこと(冷蔵庫ドラッグの pointercancel と同じ形)
+check('投げるボタンの pointercancel / pointerleave は投げずにためを解く',
+  maze.includes("throwBtn.addEventListener('pointercancel', onThrowCancel)")
+  && maze.includes("throwBtn.addEventListener('pointerleave', onThrowCancel)")
+  && !maze.includes("throwBtn.addEventListener('pointercancel', onThrowUp)")
+  && !maze.includes("throwBtn.addEventListener('pointerleave', onThrowUp)")
+  && maze.includes('const onThrowCancel = () => {')
+  && maze.includes("throwBtn.removeEventListener('pointercancel', onThrowCancel)"));
+check('離したとき(pointerup)だけ投げる',
+  maze.includes("throwBtn.addEventListener('pointerup', onThrowUp)"));
+
 console.log(`\ntest_clown_darts_tag_1218: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed > 0 ? 1 : 0);

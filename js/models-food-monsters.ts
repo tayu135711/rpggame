@@ -183,6 +183,28 @@ function cloneFoodMonsterScene(scene: any, key?: string): any {
           if (m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0.38, 0.2, 0.07);
         });
       }
+      // 2026/12/20 厳し目再評価: クラーケン大王は会話で暗く、ジンジャー
+      // ブレッド将軍は戦闘で暗く背景に埋もれていた。どちらもテクスチャ
+      // 素材で材質色は白(1,1,1)基準のため、複製済みの個体材質の色を
+      // 1より大きくしてテクスチャごと明るくする(共有材質は汚さない)。
+      // ジンジャーはこの後に models-name-fix.ts の色調整(倍率+上限)が
+      // 重なるため、そちらの上限も合わせて緩めてある(maxColor)。
+      // クラーケンの発光材質(元から光る部分)は上書きしない。
+      if (key === 'kraken' || key === 'gingerbreadMan') {
+        const mul: [number, number, number] = key === 'kraken'
+          ? [1.45, 1.36, 1.32] : [1.18, 1.14, 1.10];
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+          if (m.color && typeof m.color.setRGB === 'function') {
+            m.color.setRGB(m.color.r * mul[0], m.color.g * mul[1], m.color.b * mul[2]);
+          }
+          if (key === 'kraken' && m.emissive && typeof m.emissive.setRGB === 'function'
+            && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {
+            // 暗い会話でも赤い体が沈まないよう、弱い赤の発光を足す
+            m.emissive.setRGB(0.12, 0.035, 0.03);
+            if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1;
+          }
+        });
+      }
       o.castShadow = true;
       o.receiveShadow = true;
       // 2026/12/19: スキニングで実位置がジオメトリの外接球から大きくずれる素材

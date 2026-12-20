@@ -133,7 +133,7 @@ function nameFixSpots(g: any, b: NameFixBox, kind: string, color: number, count:
  * 黒い目・ピンクの目・小さな飾り(ハイライト・頬・スプリンクル)は外す。
  */
 function nameFixTint(g: any, mul: [number, number, number],
-  opts: { lerpTo?: number; lerpAmt?: number; emissive?: number; emissiveIntensity?: number; metalness?: number } = {}): void {
+  opts: { lerpTo?: number; lerpAmt?: number; emissive?: number; emissiveIntensity?: number; metalness?: number; maxColor?: number } = {}): void {
   const target = opts.lerpTo != null ? new THREE.Color(opts.lerpTo) : null;
   g.traverse((o: any) => {
     if (!o || !o.isMesh || !o.material) return;
@@ -158,8 +158,12 @@ function nameFixTint(g: any, mul: [number, number, number],
       if (c.r > 0.75 && c.g > 0.2 && c.g < 0.55 && c.b > 0.35 && c.b < 0.7 && c.r > c.b + 0.25) return;
       c.setRGB(c.r * mul[0], c.g * mul[1], c.b * mul[2]);
       if (target && opts.lerpAmt) c.lerp(target, opts.lerpAmt);
-      // 1を超えると getHex 等で色が化けるため上限で止める
-      c.setRGB(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b));
+      // 1を超えると getHex 等で色が化けるため上限で止める。
+      // ただしテクスチャ素材で材質色が白基準のものは、倍率を掛けても
+      // 上限1で止まって明るくならない(ジンジャーブレッド将軍が戦闘で
+      // 暗く埋もれていた原因)。その場合だけ maxColor で上限を緩める。
+      const cap = opts.maxColor != null ? opts.maxColor : 1;
+      c.setRGB(Math.min(cap, c.r), Math.min(cap, c.g), Math.min(cap, c.b));
       if (opts.emissive && m.emissive) {
         m.emissive = new THREE.Color(opts.emissive);
         m.emissiveIntensity = opts.emissiveIntensity || 0.25;
@@ -818,7 +822,11 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   },
   // ジンジャーブレッド将軍: アイシングと将軍の記号。大将軍は前立て
   90: (g, b, ev) => {
-    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55 }); // 暗いシルエットを明るくして顔・模様を読めるように
+    // 暗いシルエットを明るくして顔・模様を読めるように。材質色が白基準の
+    // テクスチャ素材のため上限1だと倍率が効かず暗いままだった(2026/12/20)。
+    // maxColor で上限を緩め、複製時の明るさ補正(models-food-monsters.ts)と
+    // 合わせて実効約1.95/1.65/1.38倍にする。
+    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55, maxColor: 2.0 });
     // アイシングの縁取り(頭と胴の輪郭)
     // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
     // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)

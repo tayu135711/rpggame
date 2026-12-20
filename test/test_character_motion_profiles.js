@@ -129,6 +129,49 @@ check('菌王の3形態も互いに違う動きになる',
     const kings = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'].map(n => api.getCharacterMotionProfile(enemies.find(e => e.name === n)));
     return new Set(kings.map(tupleOf)).size === 3;
   })());
+// 2026/12/20: 1クリップ素材4体(イカ/ブリトー/まるパン/バーガー)は
+// 内蔵クリップだけでは同じに見えるため、外側モーションの振幅を
+// キャラごとに違う方向へ固定する。得意な動き・味付けの種類は変えない
+// (攻撃の長さ・当たる瞬間は signatureMotion で決まるため不変)。
+const oneClipExpected = {
+  'ぷかぷかいか': ['spin', 'wave', 1.35, 2, 0.6, 1.3, 1.25],
+  'よるのぷかぷかいか': ['spin', 'orbit', 1.3, null, 0.65, 1.3, 1.2],
+  'ブリトーファイター': ['slap', 'zigzag', 1.35, 4, 1.45, 1.15, 1.15],
+  '炎のブリトーファイター': ['slap', 'corkscrew', 1.3, null, 1.5, 1.2, 1.25],
+  'まるパンファイター': ['smash', 'squash', 1.3, 2, 0.75, 1.25, 1.3],
+  '目覚めのまるパンファイター': ['smash', 'doubleHop', 1.25, null, 1.1, 1.2, 1.2],
+  'バーガーファイター': ['roll', 'doubleHop', 1.55, null, 0.7, 1.2, 1.3],
+  '黄金バーガーファイター': ['roll', 'spinTwirl', 1.45, null, 0.85, 1.25, 1.25],
+};
+const oneClipProfiles = {};
+for (const baseName of ['ぷかぷかいか', 'ブリトーファイター', 'まるパンファイター', 'バーガーファイター']) {
+  const type = enemies.find(e => e.name === baseName);
+  oneClipProfiles[baseName] = api.getCharacterMotionProfile(type);
+  oneClipProfiles[type.evolvedName] = api.getCharacterMotionProfile({ typeRef: type, name: type.evolvedName, evolved: true });
+}
+check('1クリップ素材4体+進化形の振幅がキャラごとの方向に固定されている',
+  Object.entries(oneClipExpected).every(([name, [sig, flavor, flavorAmp, flavorFreq, idleSpeed, idleAmp, hitAmp]]) => {
+    const p = oneClipProfiles[name];
+    return p && p.signatureMotion === sig && p.flavor === flavor && p.flavorAmp === flavorAmp
+      && (flavorFreq === null || p.flavorFreq === flavorFreq)
+      && p.idleSpeed === idleSpeed && p.idleAmp === idleAmp && p.hitAmp === hitAmp;
+  }),
+  Object.entries(oneClipProfiles).map(([n, p]) => `${n}:${p.signatureMotion}/${p.flavor} amp=${p.flavorAmp} freq=${p.flavorFreq} idle=${p.idleSpeed}/${p.idleAmp} hit=${p.hitAmp}`).join(' '));
+check('1クリップ素材4体の方向が分かれている(イカ・まるパン・バーガーは遅く、ブリトーは速い。バーガーの跳ねが最大)',
+  oneClipProfiles['ぷかぷかいか'].idleSpeed < oneClipProfiles['ブリトーファイター'].idleSpeed
+  && oneClipProfiles['まるパンファイター'].idleSpeed < oneClipProfiles['ブリトーファイター'].idleSpeed
+  && oneClipProfiles['バーガーファイター'].flavorAmp > oneClipProfiles['ぷかぷかいか'].flavorAmp
+  && oneClipProfiles['バーガーファイター'].flavorAmp > oneClipProfiles['ブリトーファイター'].flavorAmp
+  && oneClipProfiles['バーガーファイター'].flavorAmp > oneClipProfiles['まるパンファイター'].flavorAmp);
+check('振幅を上げても接地が崩れない範囲に収まる(イカの漂いの最下点・まるパンの潰れ・バーガーの跳ね)',
+  // float 待機: py = 0.16 + sin*0.08*idleAmp の最下点が地面より上
+  0.16 - 0.08 * oneClipProfiles['ぷかぷかいか'].idleAmp > 0
+  // wave 味付け: flavorFreq 2 なら上下は sin(tπ) で常に上向き(沈まない)
+  && oneClipProfiles['ぷかぷかいか'].flavorFreq === 2
+  // squash 味付け: 縦の潰れは最大でも 0.70 倍を割らない
+  && 1 - 0.22 * oneClipProfiles['まるパンファイター'].flavorAmp >= 0.70
+  // doubleHop 味付け: 跳ねは包絡線との積で実効最大 0.24*amp*0.77 ≦ 0.30
+  && 0.24 * oneClipProfiles['バーガーファイター'].flavorAmp * 0.77 <= 0.30);
 check('mesh から解決しても同じプロファイルになる(戦闘モデルの印付け経由)',
   (() => {
     const mesh = new THREE.Group();

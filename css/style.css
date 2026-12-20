@@ -21913,3 +21913,7 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   .nt-portrait { width: 72px; }
   .nt-evidence-found-art .nt-evidence-icon { width: 84px; height: 84px; }
 }
+/* 家具選択のタブ（2026/12/19追加）: 種類ごとに分けて一画面で見える形にする */
+.decoration-picker-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 8px}
+.decoration-picker-tab{min-height:40px;padding:6px 12px;font-size:13px}
+.decoration-picker-tab.active{background:var(--ink);color:var(--cream)}

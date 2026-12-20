@@ -82,8 +82,9 @@ function ensureFridgeFields(fighter: Fighter, rng: () => number = Math.random): 
   const canWrap = fighter.wrapResult === 'success' || fighter.wrapResult === 'great';
   if (!canWrap) fighter.wrapped = false;
   if (typeof fighter.wrapped !== 'boolean') fighter.wrapped = false;
-  // 上乗せの反映状態を wrapped に合わせる(直接 wrapped を書き換えた場合の自己修復)
-  if (fighter.wrapped && fighter.wrapBonusHp === 0 && fighter.wrapBonusAtk === 0) {
+  // 上乗せの反映状態を wrapped に合わせる(直接 wrapped を書き換えた場合の自己修復)。
+  // 片側だけ記録が壊れた場合も、欠けた側だけを補う(2026/12/20 バグ点検)
+  if (fighter.wrapped && (fighter.wrapBonusHp === 0 || fighter.wrapBonusAtk === 0)) {
     applyWrapStatBonus(fighter);
   } else if (!fighter.wrapped && (fighter.wrapBonusHp > 0 || fighter.wrapBonusAtk > 0)) {
     removeWrapStatBonus(fighter);
@@ -157,6 +158,18 @@ function autoPlaceFridge(boxList: Fighter[]): number {
       }
     }
   }
+  // 空きページを詰める(2026/12/20 バグ点検): 捨てる・パーティへ戻す等で前のページが
+  // 空になると、空のページが表示され続けた。ページの並び順・段・マスは保ったまま
+  // 使われているページだけを0から振り直す(鮮度倍率は段で決まるので変わらない)。
+  const usedPages = Array.from(new Set(
+    boxList.filter(f => f && isFridgePlaced(f)).map(f => f.fridgePage as number)
+  )).sort((a, b) => a - b);
+  if (usedPages.some((page, i) => page !== i)) {
+    const remap = new Map(usedPages.map((page, i) => [page, i]));
+    for (const fighter of boxList) {
+      if (fighter && isFridgePlaced(fighter)) fighter.fridgePage = remap.get(fighter.fridgePage as number) as number;
+    }
+  }
   return placed;
 }
 
@@ -184,15 +197,19 @@ function wrapStatMult(fighter: Fighter | null | undefined): number {
 /** ラップ上乗せを maxHp/atk へ反映する(反映量を記録するので外すときに正確に戻せる) */
 function applyWrapStatBonus(fighter: Fighter): void {
   if (!fighter || (fighter.wrapResult !== 'success' && fighter.wrapResult !== 'great')) return;
-  if ((fighter.wrapBonusHp || 0) > 0 || (fighter.wrapBonusAtk || 0) > 0) return; // 反映済み
   const bonus = WRAP_STAT_BONUS[fighter.wrapResult];
-  const hpBonus = Math.max(1, Math.round((fighter.maxHp || 0) * bonus));
-  const atkBonus = Math.max(1, Math.round((fighter.atk || 0) * bonus));
-  fighter.wrapBonusHp = hpBonus;
-  fighter.wrapBonusAtk = atkBonus;
-  fighter.maxHp = (fighter.maxHp || 0) + hpBonus;
-  fighter.atk = (fighter.atk || 0) + atkBonus;
-  if (fighter.hp > 0) fighter.hp = Math.min(fighter.maxHp, fighter.hp + hpBonus);
+  // 記録がある側は反映済みとして触らず、欠けた側だけを補う(片側破損の自己修復)
+  if (!((fighter.wrapBonusHp || 0) > 0)) {
+    const hpBonus = Math.max(1, Math.round((fighter.maxHp || 0) * bonus));
+    fighter.wrapBonusHp = hpBonus;
+    fighter.maxHp = (fighter.maxHp || 0) + hpBonus;
+    if (fighter.hp > 0) fighter.hp = Math.min(fighter.maxHp, fighter.hp + hpBonus);
+  }
+  if (!((fighter.wrapBonusAtk || 0) > 0)) {
+    const atkBonus = Math.max(1, Math.round((fighter.atk || 0) * bonus));
+    fighter.wrapBonusAtk = atkBonus;
+    fighter.atk = (fighter.atk || 0) + atkBonus;
+  }
 }
 
 /** ラップ上乗せを外す(反映量ぶんだけ戻す。レベルアップ等の伸びは残る) */

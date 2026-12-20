@@ -1131,7 +1131,7 @@ function buildShopBuilding() {
  * ダイヤショップの建物 (2026/08/05 追加)
  * buildShopBuilding()と同じ構造を踏襲しつつ、紫・銀を基調にした「プレミアム感」のある配色にして
  * ガチャの建物(青)・どうぐや(buildHouseBuilding)と見分けがつくようにした。
- * イカ商人のテーマカラー(桃紫)とも合わせている。
+ * ダイヤのテーマカラー(桃紫)とも合わせている。
  */
 function buildDiamondShopBuilding() {
   const g = new THREE.Group();

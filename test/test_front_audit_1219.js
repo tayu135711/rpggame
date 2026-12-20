@@ -26,7 +26,7 @@ check('つぎの目的に2行目(ごほうび優先・次は解放条件)があ�
 // 2026-12-20 全体バグ点検: つぎの目的の未解放島は試練(10)を除く本線から取る
 check('objective next locked from all stages', stage.includes('const nextLocked = stages.find'));
 check('stage12 desc has no mojibake', !read('js/config.ts').includes('胞子��'));
-check('diamond entry excludes farewell line', shop.includes("SQUID_MERCHANT_LINES.filter((l) => !l.startsWith('また'))"));
+check('diamond entry excludes farewell line', shop.includes("DIAMOND_SHOP_LINES.filter((l) => !l.startsWith('また'))"));
 const welcome = stage.slice(stage.indexOf('welcomed_stage'), stage.indexOf('welcomed_stage') + 2000);
 check('welcome read flag set after dialogue', welcome.indexOf('showDialogue') < welcome.indexOf('= true'));
 console.log(`\n${passed} passed, ${failed} failed`);

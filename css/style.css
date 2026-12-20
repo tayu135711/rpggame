@@ -8628,7 +8628,7 @@ body.gold-chest-presenting #mobile-action {
 
 #shop-dialogue { width: min(420px, 86vw); }
 #shop-list-panel { max-height: 30vh; }
-/* 2026/11/18 修正: イカ商人がパネルに被らないよう高さを制限。カメラを引いた分
+/* 2026/11/18 修正: 店主がパネルに被らないよう高さを制限。カメラを引いた分
    パネルは下側に収める (max-height を 40vh→32vh に縮小) */
 #diamond-shop-list-panel { max-height: 32vh; }
 #fusion-shop-list-panel { max-height: 42vh; }
@@ -21913,3 +21913,7 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   .nt-portrait { width: 72px; }
   .nt-evidence-found-art .nt-evidence-icon { width: 84px; height: 84px; }
 }
+/* 家具選択のタブ（2026/12/19追加）: 種類ごとに分けて一画面で見える形にする */
+.decoration-picker-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 8px}
+.decoration-picker-tab{min-height:40px;padding:6px 12px;font-size:13px}
+.decoration-picker-tab.active{background:var(--ink);color:var(--cream)}

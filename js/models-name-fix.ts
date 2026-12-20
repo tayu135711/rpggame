@@ -723,6 +723,13 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
     nfBox(g, 'gingerIcing', b.w * 0.5, 0.07, 0.04, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
     nameFixSpots(g, b, 'gingerIcing', 0xfff6e8, 4, 0.028, 90, 0.35, 0.85);
+    // 軍帽は実測寸法基準のこちらだけ(big側と二重にしない。2026/12/20)
+    if (!ev) {
+      nfCyl(g, 'generalCap', b.w * 0.18, b.w * 0.21, b.h * 0.08, 0x7a3a1e,
+        b.cx, b.top - b.h * 0.03, b.cz - b.d * 0.05, [0.1, 0, 0.06]);
+      nfBox(g, 'generalCapBrim', b.w * 0.38, 0.03, b.d * 0.2, 0x2a2a33,
+        b.cx, b.top - b.h * 0.08, b.cz + b.d * 0.18, [0.12, 0, 0]);
+    }
     nameFixGeneral(g, b, false, 0.55); // 大将軍でも前立てなし(2026/12/20) // 肩は頭の下(胴の上端)
   },
   // いか大将: 大将の帽子。深海は深海色

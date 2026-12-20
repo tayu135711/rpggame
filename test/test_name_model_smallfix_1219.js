@@ -141,6 +141,7 @@ function bodyColorOf(model) {
     [97, true, 'rainbowArc', '虹色わたあめの虹'],
     [35, true, 'awakeEye', '目覚めのフランスパンの目'],
     [94, true, 'awakeEye', '目覚めのまるパンの目'],
+    [90, false, 'generalCap', 'ジンジャーブレッド将軍の軍帽'],
     [90, true, 'generalMedal', '大将軍ジンジャーブレッドの勲章'],
     [15, true, 'generalMedal', '大将軍ケガ二マンの勲章'],
   ];

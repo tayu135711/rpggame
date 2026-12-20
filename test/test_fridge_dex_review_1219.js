@@ -55,7 +55,11 @@ check('捕獲実習とタケオ案内を重ねない',
   && battleCommands.includes('capturePracticePending')
   && battleUi.includes('capturePracticePending'));
 check('期限探し実習は回して探す手順', dex.includes('① 回して印字を探す') && dex.includes('② 確認済みにする'));
-check('期限探しの入口は初回だけ実習を挟む', dex.includes('expiryPracticeBefore(() => window.openFridgeExpiryViewer())'));
+check('期限探しの入口は初回だけ実習を挟む', dex.includes('expiryPracticeBefore(() => openFridgeExpiryViewerNow(sel))'));
+check('実習のあとは済みフラグを再判定せず本番を開く', dex.includes('function openFridgeExpiryViewerNow(sel: Fighter)'));
+check('冷蔵庫ドラッグのキャンセルはドロップ扱いしない',
+  dex.includes("slotEl.addEventListener('pointercancel', onCancel)")
+  && !dex.includes("slotEl.addEventListener('pointercancel', onUp)"));
 check('あそびかたから捕獲実習を見直せる', indexHtml.includes('openCapturePracticeReview') && indexHtml.includes('捕獲の実習を見る'));
 check('あそびかたから期限探し実習を見直せる', indexHtml.includes('openExpiryPracticeReview') && indexHtml.includes('期限探しの実習を見る'));
 check('実習はとばせる', dex.includes('data-practice-skip'));

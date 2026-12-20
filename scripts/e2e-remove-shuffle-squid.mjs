@@ -41,7 +41,7 @@ try {
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 160)));
   const ev = (fn, arg) => page.evaluate(fn, arg).catch((e) => { console.log('[eval-error] ' + String(e).slice(0, 160)); return null; });
 
-  const saveDump = JSON.parse(fs.readFileSync(path.join(root, '..', '..', 'playthrough-run', 'save-ending.json'), 'utf8'));
+  const saveDump = process.env.NO_SAVE ? {} : JSON.parse(fs.readFileSync(path.join(root, '..', '..', 'playthrough-run', 'save-ending.json'), 'utf8'));
   await page.addInitScript((dump) => {
     for (const [k, v] of Object.entries(dump)) { try { localStorage.setItem(k, v); } catch (e) {} }
     try { localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({ renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0 })); } catch (e) {}
@@ -58,7 +58,7 @@ try {
     await sleep(1500);
   }
   console.log('[load] ready');
-  await ev(() => { window.__origRaf = window.requestAnimationFrame.bind(window); });
+  await ev(() => { window.__origRaf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; });
   await ev(() => {
     const t = document.getElementById('title-screen'); if (t) t.style.display = 'none';
     document.body.classList.remove('title-screen-active');

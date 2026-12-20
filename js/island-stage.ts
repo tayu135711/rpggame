@@ -3722,7 +3722,7 @@ function getNextObjectiveInfo(): { stageLabel: string; lockedLabel: string; todo
     stageLabel = 'メインステージを すべて攻略';
   }
   // 次に開く島: 最初の未解放ステージ (名前は伏せ、解放条件だけ出す)
-  const nextLocked = mainStages.find(s => !s.unlocked);
+  const nextLocked = stages.find(s => !s.unlocked);
   const lockedLabel = nextLocked
     ? `つぎの島は ${getStageUnlockConditionText(nextLocked.no)}`
     : '';

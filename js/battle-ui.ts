@@ -1288,7 +1288,14 @@ function updateCommandUI(): void {
   if (!activeFighter) return;
 
   // 戻るボタンは現在の状態で有効かどうか（既に何かをキューに入れている場合に有効）
-  if (btnCmdBack) { btnCmdBack.disabled = queuedFighters.length === 0; setCmdLabel(btnCmdBack, 'もどる', queuedFighters.length === 0 ? '戻す行動なし' : ''); }
+  // 2026/12/20 修正(全体バグ点検): setActionButtons の自動行動ガードをここで
+  // 上書きして有効表示に戻していた(押しても undo 側で無言で止まる)。
+  if (btnCmdBack) {
+    const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
+    const autoLast = !!(lastPending && lastPending.auto);
+    btnCmdBack.disabled = queuedFighters.length === 0 || autoLast;
+    setCmdLabel(btnCmdBack, 'もどる', queuedFighters.length === 0 ? '戻す行動なし' : autoLast ? '自動行動は不可' : '');
+  }
 
   const isTrainer = !!activeFighter.isTrainer;
 
@@ -1313,7 +1320,12 @@ function updateCommandUI(): void {
     document.querySelectorAll('#btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut));
     document.querySelectorAll('#btn-nutrition-all-out').forEach((el) => {
       el.classList.toggle('is-unavailable', !canNutritionAllOut);
-      (el as HTMLElement).title = isArenaBattle() ? 'みんなと対戦では つかえないよ' : '';
+      // 2026/12/20 修正(全体バグ点検): 協力でも理由が無かった。title+ariaで出す
+      const reason = isArenaBattle() ? 'みんなと対戦では つかえないよ'
+        : isCoopBattle() ? '協力バトルでは つかえないよ'
+        : !canAllOut ? 'ほかに まだ行動していない仲間がいる時だけ使えるよ' : '';
+      (el as HTMLElement).title = reason;
+      if (reason) el.setAttribute('aria-label', `特殊必殺技（${reason}）`); else el.removeAttribute('aria-label');
     });
   }
 
@@ -1395,6 +1407,12 @@ function updateCommandUI(): void {
     }
   }
 
+  // 2026/12/20 追加(全体バグ点検): 弁当ボタンの理由は title だけだったため aria にも出す
+  if (btnCapture) {
+    if (btnCapture.title) btnCapture.setAttribute('aria-label', `${captureTextEl?.textContent || '弁当につめる'}（${btnCapture.title}）`);
+    else btnCapture.removeAttribute('aria-label');
+  }
+
   // 2026/12/11 追加(最初の15分点検): 捕獲の案内は「ボタンを押した後」だけだったため、
   // 敵が弱ってきた時点で一度だけ先に知らせる(成功率はHPが減るほど上がる)。
   // 押した時のトースト(battle-commands.ts)とフラグを共有し、どちらか一度だけ出る。
@@ -1469,6 +1487,13 @@ function updateCommandUI(): void {
 
   // 2026/12/04 追加(段階1・案2): 栄養の総攻撃の誘導実習。基本実習が終わったあとの
   // コマンド表示で、条件がそろっていれば特殊必殺技への誘導を始める。
+  // 2026/12/20 追加(全体バグ点検): とくぎボタンの理由も aria に出す
+  if (btnSkill) {
+    const skillLabel = document.getElementById('skill-text')?.textContent || 'とくぎ';
+    if (btnSkill.title) btnSkill.setAttribute('aria-label', `${skillLabel}（${btnSkill.title}）`);
+    else btnSkill.removeAttribute('aria-label');
+  }
+
   maybeStartNutritionAllOutPractice();
 }
 

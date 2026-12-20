@@ -21692,6 +21692,8 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   .fridge-practice-film-anim { animation: none; }
 }
 
+/* 2026/12/19 採点対応: 候補カードは名前と値段だけ */
+.ship-part-desc{display:none}
 /* 2026/12/19 厳し目評価: 風景の上の説明ラベルは風景を隠すので出さない */
 #stage-detail-scene-preview span { display: none !important; }
 

@@ -54,5 +54,11 @@ check('羊羹将軍の小修正側に将軍記号なし', !/9: \(g, b, ev\) => \
 check('マスクメロン将軍の小修正側に将軍記号なし', !/13: \(g, b, ev\) => nameFixGeneral/.test(small));
 check('高野豆腐将軍の小修正側に将軍記号なし', !/48: \(g, b\) => nameFixGeneral/.test(small));
 
+// 5. クラーケン王冠は頭頂中央へ寄せる(箱中心だと頭の左側に浮く)。
+//    手組み代替姿(実測寸法なし)は頭が箱中心のため寄せない。
+check('クラーケン王冠はGLB姿だけ頭頂中央へ寄せる',
+  small.includes("const crownXOff = (g.userData && g.userData.measuredSize) ? b.w * 0.14 : 0;")
+    && small.includes("nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.85, -b.h * 0.15, crownXOff)"));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -102,7 +102,7 @@ async function main() {
   console.log('\n[セーブ側に付与記録あり・端末記録なし: 「受け取り済みでした」になる]');
   {
     const { api, toasts, store } = makeEnv({
-      saveData: { coins: 100, consumables: {}, claimedPresentIds: ['p1'], presentGrantedIds: ['p1'] },
+      saveData: { coins: 100, party: [], trainer: { level: 1 }, consumables: {}, claimedPresentIds: ['p1'], presentGrantedIds: ['p1'] },
       claimResponse: { status: 200, body: { alreadyClaimed: true, payloadJson: JSON.stringify({ coins: 400 }) } },
     });
     await api.onlineClaimPresent({ id: 'p1' });
@@ -117,7 +117,7 @@ async function main() {
   console.log('\n[新規受け取り: 実際に付与され、受け取りトーストが出る]');
   {
     const { api, toasts, store } = makeEnv({
-      saveData: { coins: 100, consumables: {} },
+      saveData: { coins: 100, party: [], trainer: { level: 1 }, consumables: {} },
       claimResponse: { status: 200, body: { payloadJson: JSON.stringify({ coins: 400 }) } },
     });
     await api.onlineClaimPresent({ id: 'p2' });
@@ -130,7 +130,7 @@ async function main() {
   console.log('\n[409 受け取り済み: 記録があれば「受け取り済みでした」]');
   {
     const { api, toasts, store } = makeEnv({
-      saveData: { coins: 100, consumables: {}, claimedPresentIds: ['p3'] },
+      saveData: { coins: 100, party: [], trainer: { level: 1 }, consumables: {}, claimedPresentIds: ['p3'] },
       claimResponse: { status: 409, body: { errorCode: 'already_claimed' } },
     });
     await api.onlineClaimPresent({ id: 'p3' });

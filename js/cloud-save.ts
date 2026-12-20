@@ -145,7 +145,12 @@ function cloudSaveState(state: CloudState): void {
     const main = localStorage.getItem(SAVE_KEY);
     let mainValid = false;
     if (main) {
-      try { mainValid = typeof isValidSaveData === 'function' && isValidSaveData(JSON.parse(stripCloudBom(main))); } catch (err) { mainValid = false; }
+      try {
+        const parsedMain = JSON.parse(stripCloudBom(main));
+        mainValid = typeof isLoadableSaveData === 'function'
+          ? isLoadableSaveData(parsedMain)
+          : (typeof isValidSaveData === 'function' && isValidSaveData(parsedMain));
+      } catch (err) { mainValid = false; }
     }
     const backup = mainValid ? localStorage.getItem(`${SAVE_KEY}_backup`) : null;
     if (mainValid) localStorage.removeItem(`${SAVE_KEY}_backup`);
@@ -568,7 +573,9 @@ function cloudPreserveConflictBackup(saveData: string | null): void {
   try {
     const parsed = JSON.parse(stripCloudBom(saveData));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-    if (!isValidSaveData(parsed) && !cloudIsFutureSaveData(saveData)) return;
+    const loadable = typeof isLoadableSaveData === 'function'
+      ? isLoadableSaveData(parsed) : isValidSaveData(parsed);
+    if (!loadable && !cloudIsFutureSaveData(saveData)) return;
   } catch (err) {
     return;
   }
@@ -673,7 +680,16 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       cloudShowFutureSaveNotice();
       return 'failed';
     }
-    if (typeof saveData !== 'string' || !isValidSaveData(JSON.parse(stripCloudBom(saveData)))) return 'failed';
+    // 2026/12/20 修正(セーブ点検): {coins:1} のような断片を取り込むと
+    // この端末の進行が初期状態に置き換わるため、実セーブの形(party+coins)
+    // を必須にする(主人公欠落の旧セーブは従来どおり取り込める)。
+    if (typeof saveData !== 'string') return 'failed';
+    {
+      const parsedSave = JSON.parse(stripCloudBom(saveData));
+      const loadable = typeof isLoadableSaveData === 'function'
+        ? isLoadableSaveData(parsedSave) : isValidSaveData(parsedSave);
+      if (!loadable) return 'failed';
+    }
     const previous = cloudLocalSaveData();
     // 2026/12/09 追加: サーバー側がこの端末より明らかに進んでいない場合は、
     // 確認なしに置き換えない。発行端末のセーブが同期されておらず、サーバーに
@@ -690,10 +706,36 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
         if (!confirmed) return 'cancelled';
       }
     }
+    // 2026/12/20 修正(セーブ点検): 控えの置き換えは本体書き込みが成功して
+    // から行う。先に控えると、容量不足などで取り込みに失敗したときに前に
+    // 残した本当の前の続きまで消えてしまう。
+    try {
+      localStorage.setItem(SAVE_KEY, saveData);
+    } catch (err) {
+      // 2026/12/20 追加(セーブ点検): 容量不足の救済。通常保存と同じく
+      // 通常控え(_backup)を空けて本体だけ再試行する。競合控え
+      // (_conflictBackup)は消さない。再試行も失敗したら控えを戻す。
+      const isQuotaErr = !!err && ((err as any).name === 'QuotaExceededError' || (err as any).code === 22);
+      if (!isQuotaErr) throw err;
+      let priorBackup: string | null = null;
+      try { priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (backupErr) { priorBackup = null; }
+      try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (removeErr) { /* noop */ }
+      try {
+        localStorage.setItem(SAVE_KEY, saveData);
+      } catch (retryErr) {
+        if (priorBackup) {
+          try { localStorage.setItem(`${SAVE_KEY}_backup`, priorBackup); } catch (restoreErr) { /* noop */ }
+        }
+        throw retryErr;
+      }
+    }
     // 2026/12/19 修正(セーブ点検): 保存時刻などの差だけの取り込みで、前に残した
     // 本当の前の続きを上書きして消さない。実質差があるときだけ控える。
     if (previous && previous !== saveData && !cloudSavesSubstantivelyEqual(previous, saveData)) cloudPreserveConflictBackup(previous);
-    localStorage.setItem(SAVE_KEY, saveData);
+    // 2026/12/20 修正(セーブ点検): 保存された続きを取り込めた時点で、競合
+    // 復元の優先印は役目を終える。残すと後の競合で古い端末側を強制採用して
+    // しまう(引き継ぎ取り込み・世代復元もこの経路を通る)。
+    cloudClearConflictRestorePending();
     // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み全体を失敗扱いに
     // しない(本体は置き換え済みのため、状態の記録まで進める必要がある)
     try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
@@ -934,9 +976,12 @@ function cloudIsUnplayedSave(summary: CloudSaveSummary | null): boolean {
   // 2026/12/14 修正(リリース前点検): ダイヤ・ボックス・開けた宝箱・仲間の
   // レベルも見る。コインを使い切っただけの進行セーブを「未プレイ」と
   // 誤判定して選択なしに捨てないため。
+  // 2026/12/20 修正(セーブ点検): 家具・魚・図鑑・装備だけ進んだセーブを
+  // 初期扱いして捨てないよう、それらの進行(extraProgress)も見る。
   return summary.maxStage <= 1 && summary.level <= 1 && summary.coins === 0 && summary.proofs === 0
     && summary.diamonds === 0 && summary.boxCount === 0 && summary.chestCount === 0
-    && summary.partyLevelSum <= summary.partyCount;
+    && summary.partyLevelSum <= summary.partyCount
+    && (summary.extraProgress || 0) === 0;
 }
 
 /**
@@ -944,8 +989,20 @@ function cloudIsUnplayedSave(summary: CloudSaveSummary | null): boolean {
  * 定期処理からの自動再試行では、失敗してもダイアログを繰り返し出さない。
  */
 async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolean> {
-  if (cloudCommStopped) return false;
-  if (!cloudState.deviceId || cloudState.transferred || !cloudState.redeemAdoptPending) return false;
+  // 2026/12/20 修正(セーブ点検): 手動再試行で進めないときに無言で終わると
+  // ボタンが死んで見えるため、理由を知らせる(自動再試行では出さない)。
+  if (cloudCommStopped || !cloudState.deviceId || cloudState.transferred || !cloudState.redeemAdoptPending) {
+    if (showDialogOnFailure && typeof showToast === 'function') {
+      showToast(cloudCommStopped
+        ? '自動保存は止まっています。ページを再読み込みして、最新版で試してください'
+        : cloudState.transferred
+          ? 'この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では読み込めません'
+          : !cloudState.deviceId
+            ? '自動保存はまだ始まっていません'
+            : '保存された続きの読み込みは終わっています');
+    }
+    return false;
+  }
   if (cloudRedeemAdoptInFlight) return false;
   cloudRedeemAdoptInFlight = true;
   try {
@@ -1008,6 +1065,9 @@ interface CloudSaveSummary {
   // 違う項目をカードへ出すための追加材料。
   diamonds: number; partyCount: number; partyLevelSum: number;
   boxCount: number; chestCount: number; stamina: number;
+  // 2026/12/20 追加(セーブ点検): 家具・魚・図鑑・装備など、要約の主項目に
+  // 出ない進行の数。未プレイ判定で「少しでも遊んだ形跡」として見る。
+  extraProgress: number;
 }
 
 function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): CloudSaveSummary | null {
@@ -1018,6 +1078,16 @@ function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): Cloud
     const stages = Array.isArray(d.stages) ? d.stages : [];
     const maxStage = stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0);
     const party = Array.isArray(d.party) ? d.party : [];
+    const countOf = (v: any): number => (Array.isArray(v) ? v.length : 0);
+    const furnitureOwned = (d.decorationInventory && typeof d.decorationInventory === 'object' && !Array.isArray(d.decorationInventory))
+      ? Object.values(d.decorationInventory).reduce((sum: number, v: any) => sum + (typeof v === 'number' && v > 0 ? v : 0), 0)
+      : 0;
+    const furniturePlaced = (d.placedDecorations && typeof d.placedDecorations === 'object' && !Array.isArray(d.placedDecorations))
+      ? Object.keys(d.placedDecorations).length : 0;
+    const extraProgress = furnitureOwned + furniturePlaced + countOf(d.freeDecorations)
+      + (typeof d.fishCount === 'number' && d.fishCount > 0 ? d.fishCount : 0)
+      + countOf(d.fishStock) + countOf(d.discoveredMonsters) + countOf(d.caughtMonsters)
+      + countOf(d.equipInventory) + countOf(d.storyItems);
     return {
       savedAt: typeof d.savedAt === 'number' ? d.savedAt : fallbackSavedAt,
       maxStage,
@@ -1030,6 +1100,7 @@ function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): Cloud
       boxCount: Array.isArray(d.box) ? d.box.length : 0,
       chestCount: Array.isArray(d.openedChests) ? d.openedChests.length : 0,
       stamina: typeof d.stamina === 'number' ? d.stamina : 0,
+      extraProgress,
     };
   } catch (err) {
     return null;
@@ -1617,11 +1688,14 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
     // 2026/12/18 追加: 上書きされる保存された続きを競合専用控えに残す。
     // 自動解決でこの端末の続きを使う場合も、選ばなかった続きへ戻れる余地を
     // 残すため(取り込み側は cloudAdoptCloudSaveDetailed が控えを残す)。
+    // 2026/12/20 修正(セーブ点検): 控えの置き換え自体は同期成功後に行う。
+    // 先に控えると、上書きに失敗したときに前に残した控えまで消えてしまう。
+    let serverSaveToPreserve: string | null = null;
     if (options?.preserveServerBackup !== false
       && current.status === 200 && typeof current.body.saveData === 'string'
       && current.body.saveData !== cloudLocalSaveData()
       && !cloudSavesSubstantivelyEqual(current.body.saveData, cloudLocalSaveData())) {
-      cloudPreserveConflictBackup(current.body.saveData);
+      serverSaveToPreserve = current.body.saveData;
     }
     cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
     cloudState.dirty = true;
@@ -1631,6 +1705,8 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
     cloudPermanentFailSaveData = null;
     await cloudSyncNow(true, true);
     if (cloudStatus === 'synced') {
+      // 上書きが確定してから、選ばなかった続きを控えに残す(2026/12/20)
+      if (serverSaveToPreserve) cloudPreserveConflictBackup(serverSaveToPreserve);
       // 成功してからガードを解く
       cloudConflictPending = false;
       cloudState.redeemAdoptPending = false;
@@ -3001,6 +3077,15 @@ async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number
     } else {
       showToast('戻せたか確認できませんでした。もう一度読み込んでください');
       cloudShowRedeemAdoptRetryDialog();
+    }
+  } catch (err) {
+    // 2026/12/20 修正(セーブ点検): 保存・取得の例外で無言のまま終わらせない。
+    // 取り込み待ちに入っている場合は同期を止めたまま再試行できる形にする。
+    if (cloudState.redeemAdoptPending) {
+      showToast('前の続きに戻しましたが、読み込みが終わっていません。もう一度読み込んでください');
+      cloudShowRedeemAdoptRetryDialog();
+    } else {
+      showToast('前の続きに戻せませんでした。通信を確認して、もう一度試してください');
     }
   } finally {
     cloudGenerationsInFlight = false;

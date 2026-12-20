@@ -23,8 +23,8 @@ check('借金下限は-1200(非常食4回分・観測最大-908から6こ買え�
 check('きずぐすりの値段は不変(15コイン)', shop.includes('const POTION_PRICE   = 15;'));
 
 // potionCreditRoom の実ロジックを抽出して境界を検証する
-const fnSrc = shop.match(/function potionCreditRoom\(current: number\): number \{[\s\S]*?\n\}/)[0]
-  .replace('(current: number): number', '(current)');
+const fnSrc = shop.match(/function potionCreditRoom\(current: number, price: number = POTION_PRICE\): number \{[\s\S]*?\n\}/)[0]
+  .replace('(current: number, price: number = POTION_PRICE): number', '(current, price = POTION_PRICE)');
 function room(coins, current) {
   const POTION_PRICE = 15, POTION_CREDIT_HOLD_CAP = 6, POTION_CREDIT_DEBT_FLOOR = -1200;
   return eval(`${fnSrc}; potionCreditRoom(${current})`);

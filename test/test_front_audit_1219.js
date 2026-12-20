@@ -29,5 +29,6 @@ check('stage12 desc has no mojibake', !read('js/config.ts').includes('胞子��
 check('diamond entry excludes farewell line', shop.includes("DIAMOND_SHOP_LINES.filter((l) => !l.startsWith('また'))"));
 const welcome = stage.slice(stage.indexOf('welcomed_stage'), stage.indexOf('welcomed_stage') + 2000);
 check('welcome read flag set after dialogue', welcome.indexOf('showDialogue') < welcome.indexOf('= true'));
+check('village stage6 clear lines use current boss name', !read('js/village-town.ts').includes('うに大王'));
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

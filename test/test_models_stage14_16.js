@@ -24,7 +24,7 @@ vm.runInContext(fs.readFileSync(path.join(root, 'js/vendor/three.min.js'), 'utf8
 runTypeScript('js/models-stage14-16.ts');
 
 const models = [
-  ['buildSoftServeSlime', 0xb51f38, 0x2a2a2a],
+  ['buildSoftServeSlime', 0x2a2a2a, 0x2a2a2a], // 2026/12/20: 目は黒く統一
   ['buildSurumen', 0x6a140a, 0x2a2015],
   ['buildAlmondTofuSprite', 0x5a1830, 0x2a2a2a],
 ];

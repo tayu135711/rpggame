@@ -807,6 +807,12 @@ function frameIconCamera(model: any): { center: any; dist: number } {
   const box = new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
+  // 2026/12/20: 素材ボスは実測寸法を優先(アイコンで小さく/中心がずれる)
+  const measuredIcon = model.userData && model.userData.measuredSize;
+  if (measuredIcon) {
+    size.set(measuredIcon.width, measuredIcon.height, measuredIcon.depth);
+    center.set(measuredIcon.centerX || 0, measuredIcon.bottom + measuredIcon.height / 2, 0);
+  }
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(_iconCamera.fov / 2));
   const halfW = Math.max(size.x, size.z, 0.4) / 2;
   const halfH = Math.max(size.y, 0.4) / 2;
@@ -1047,6 +1053,11 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   const box    = new THREE.Box3().setFromObject(model);
   const size   = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
+  const measuredPortrait = model.userData && model.userData.measuredSize;
+  if (measuredPortrait) {
+    size.set(measuredPortrait.width, measuredPortrait.height, measuredPortrait.depth);
+    center.set(measuredPortrait.centerX || 0, measuredPortrait.bottom + measuredPortrait.height / 2, 0);
+  }
   // 2026/11/18 修正: 以前はモデル最大寸法の0.7倍×2の距離から撮っていたため、縦画角28°・縦長(192x320)の枠では
   // モデルの約4割しか写らず、横に広い仲間(毒きのこ・大福おばけ等)が見切れていた。
   // 縦・横それぞれの画角から「全身が必ず収まる距離」を計算して撮影する。
@@ -1186,11 +1197,13 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
       if (!model) continue;
       const box = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3(); box.getSize(size);
+      const measuredPhoto = model.userData && model.userData.measuredSize;
+      if (measuredPhoto) size.set(measuredPhoto.width, measuredPhoto.height, measuredPhoto.depth);
       const targetH = fighter.isTrainer ? 1.75 : 1.55;
       const s = size.y > 0.01 ? targetH / size.y : 1;
       model.scale.set(s, s, s);
-      // 地面に足をつける (拡縮後の min.y を 0 に合わせる)
-      model.position.y = -box.min.y * s;
+      // 地面に足をつける (拡縮後の min.y を 0 に合わせる。実測は bottom 基準)
+      model.position.y = -(measuredPhoto ? measuredPhoto.bottom : box.min.y) * s;
       placed.push({ model, w: Math.max(size.x * s, 0.5), h: size.y * s, isTrainer: !!fighter.isTrainer });
       _groupPhotoScene.add(model);
     }
@@ -1568,7 +1581,14 @@ function measureFollowerRadius(model: any): number {
   try {
     model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
-    if (!box.isEmpty()) {
+    // 2026/12/20: 素材ボスは実測寸法×現在の倍率で追従半径を決める
+    const measuredFollow = model.userData && model.userData.measuredSize;
+    if (measuredFollow) {
+      const sx = Math.abs(model.scale && model.scale.x) || 1;
+      const sz = Math.abs(model.scale && model.scale.z) || 1;
+      const size = { x: measuredFollow.width * sx, z: measuredFollow.depth * sz };
+      radius = Math.max(size.x, size.z) / 2 * 0.82 + Math.min(size.x, size.z) / 2 * 0.18;
+    } else if (!box.isEmpty()) {
       const size = box.getSize(new THREE.Vector3());
       // 釣り竿のような細長い飾りで半径が膨らまないよう、横と奥行きの
       // 小さいほうも混ぜる。龍のように長い体は上限で抑える。

@@ -71,8 +71,8 @@ check('設定を開くたびに折りたたみが閉じた状態から始まる'
 check('引き継ぎ入力のやめるは初期設定案内から開いた場合だけ7日間抑制する', () => {
   // 起動時の初期設定案内だけが抑制対象として引き継ぎ入力へ渡る。
   assert.match(cloud, /cloudShowSetupDialog\(!hasLocal, true\)/);
-  assert.match(cloud, /function cloudShowSetupDialog\(isNewPlayer: boolean, dismissSetupOnRedeemCancel = false\)/);
-  assert.match(cloud, /cloudOpenRedeemDialog\(dismissSetupOnRedeemCancel\)/);
+  assert.match(cloud, /function cloudShowSetupDialog\(isNewPlayer: boolean, dismissSetupOnCancel = false\)/);
+  assert.match(cloud, /cloudOpenRedeemDialog\(dismissSetupOnCancel\)/);
   // 設定の「自動保存を始める」経由と設定の引き継ぎボタンは既定値（抑制なし）。
   assert.match(cloud, /cloudShowSetupDialog\(!cloudLocalSaveData\(\)\)/);
   assert.match(cloud, /redeemBtn\.addEventListener\('click', \(\) => cloudOpenRedeemDialog\(\)\)/);
@@ -99,6 +99,22 @@ check('実習・コード表示・表示名を閉じても初期設定案内を�
     assert.ok(block.length > 0);
     assert.ok(!block.includes('setupDismissedAt'));
   }
+});
+
+check('初期設定案内のあとで・Escapeは起動時に出た場合だけ7日間抑制する', () => {
+  const setupDialog = cloud.slice(
+    cloud.indexOf('function cloudShowSetupDialog'),
+    cloud.indexOf('// メンテナンス画面'),
+  );
+  assert.ok(setupDialog.length > 0);
+  // 抑制の記録は経路フラグが立っているときだけ行う。
+  assert.match(setupDialog, /const dismissSetup = \(\) => \{\s*if \(dismissSetupOnCancel\) \{\s*cloudState\.setupDismissedAt = Date\.now\(\);/);
+  // 「あとで」ボタンとEscapeは同じ閉じ方を通る（経路がそろう）。
+  assert.match(setupDialog, /cloudModalButton\('あとで', dismissSetup\)/);
+  assert.match(setupDialog, /modal\.setEscapeHandler\(dismissSetup\)/);
+  // 起動時だけフラグを立て、設定の「自動保存を始める」経由は既定値（抑制なし）。
+  assert.match(cloud, /cloudShowSetupDialog\(!hasLocal, true\)/);
+  assert.match(cloud, /cloudShowSetupDialog\(!cloudLocalSaveData\(\)\)/);
 });
 
 console.log(`設定・引き継ぎ点検のテスト: ${passed}件 合格 / 0件 不合格`);

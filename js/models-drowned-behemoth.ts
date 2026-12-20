@@ -305,6 +305,17 @@ function updateBehemothMixer(model: any, elapsedMs: number): void {
   const last = (typeof ud.behemothLastMs === 'number') ? ud.behemothLastMs : elapsedMs;
   ud.behemothLastMs = elapsedMs;
   const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
+  // 2026/12/20 監視係判断: 素材に死亡クリップが無く、撃破後も待機クリップが
+  // 等速で回り続けていた。最後のセリフ(hold)中はゆっくり待機し、倒れ始め
+  // (fall)からは再生速度を落として止め、外側の倒れ+黒い靄に任せる。
+  if (ud.defeatAnim && ud.behemothCurrent) {
+    if (ud.defeatAnim.phase === 'hold') {
+      ud.behemothCurrent.timeScale = behemothClipPace('idle') * 0.6;
+    } else {
+      const cur = typeof ud.behemothCurrent.timeScale === 'number' ? ud.behemothCurrent.timeScale : 1;
+      ud.behemothCurrent.timeScale = Math.max(0, cur - dt * 2.2);
+    }
+  }
   ud.behemothMixer.update(dt);
   // 必殺技の重ね動きはミキサー更新の後に足す(次のフレームで骨は素材姿勢へ戻る)
   applyBehemothUltimatePose(model, elapsedMs);

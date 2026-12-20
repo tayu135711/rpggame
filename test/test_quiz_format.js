@@ -98,7 +98,7 @@ check('おまつりの掲示板(ステージ1・未クリア時)は文章のま�
 const deadEight = ['choco-bloom', 'grape-bloom', 'strawberry-slime-no-ripening', 'melon-ripening',
   'pineapple-ripening', 'dango-starch-aging', 'dango-starch-aging-2', 'yokan-survival'];
 const pool = KNOWLEDGE_BANK.filter((e) => e.format === 'クイズ' && e.quizQuestion && e.quizAnswer && e.quizDistractors);
-check('出題プールが72件ある', pool.length === 72, `件数=${pool.length}`);
+check('出題プールが85件ある', pool.length === 85, `件数=${pool.length}`);
 const monsterNames = new Set(KNOWLEDGE_BANK.filter((e) => e.category === 'モンスター別').map((e) => e.target));
 pool.forEach((entry) => {
   check(`${entry.id} の問題文が「？」で終わる`, entry.quizQuestion.endsWith('？'), `Q=${entry.quizQuestion}`);

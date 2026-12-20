@@ -947,7 +947,9 @@ function setCmdLabel(btn: HTMLButtonElement | null, label: string, reason = ''):
   btn.title = reason;
   if (reason) btn.setAttribute('aria-label', `${label}（${reason}）`); else btn.removeAttribute('aria-label');
 }
+let commandButtonsEnabled = false;
 function setActionButtons(enabled: boolean): void {
+  commandButtonsEnabled = enabled;
   // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
   if (enemyHpFloatEl) {
@@ -1286,6 +1288,10 @@ window.isNutritionAllOutPracticeActive = () => nutritionAllOutPracticeActive;
 /** 行動中キャラのコマンドボタン・行動キュー表示を更新する */
 function updateCommandUI(): void {
   if (!activeFighter) return;
+  // 2026/12/20 夜のバグ点検: 実習中は対象ボタンだけ有効化されているため、
+  // ここで可否を再計算すると実習外のコマンドが押せてしまう。
+  if (battleTutorialPracticeActive || nutritionAllOutPracticeActive) return;
+  const cmdEnabled = commandButtonsEnabled;
 
   // 戻るボタンは現在の状態で有効かどうか（既に何かをキューに入れている場合に有効）
   // 2026/12/20 修正(全体バグ点検): setActionButtons の自動行動ガードをここで
@@ -1293,7 +1299,7 @@ function updateCommandUI(): void {
   if (btnCmdBack) {
     const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
     const autoLast = !!(lastPending && lastPending.auto);
-    btnCmdBack.disabled = queuedFighters.length === 0 || autoLast;
+    btnCmdBack.disabled = !cmdEnabled || queuedFighters.length === 0 || autoLast;
     setCmdLabel(btnCmdBack, 'もどる', queuedFighters.length === 0 ? '戻す行動なし' : autoLast ? '自動行動は不可' : '');
   }
 
@@ -1310,7 +1316,7 @@ function updateCommandUI(): void {
     const remainingActors = [activeFighter, ...turnQueue].filter((f: Fighter) => typeof (window as any).canJoinAllOut !== 'function' || (window as any).canJoinAllOut(f)).length; // 参加可能な者だけ数える
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
     const canAllOut = remainingActors >= 2 && !isCoopBattle();
-    btnAllOut.disabled = !canAllOut;
+    btnAllOut.disabled = !cmdEnabled || !canAllOut;
     setCmdLabel(btnAllOut, '総攻撃', isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
     btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
@@ -1403,7 +1409,7 @@ function updateCommandUI(): void {
       btnCapture.title = captureUses <= 0 ? '弁当につめる回数が のこっていないよ' : '';
       btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
-      btnCapture.disabled = captureUses <= 0;
+      btnCapture.disabled = !cmdEnabled || captureUses <= 0;
     }
   }
 
@@ -1468,7 +1474,7 @@ function updateCommandUI(): void {
           ? `${skill.name} / ${secondSkill.name} から えらべるよ`
           : skill ? `${skill.name} （消費MP: ${mpCost}）` : '';
       if (notEnoughMp) btnSkill.classList.add('mp-short');
-      btnSkill.disabled = notEnoughMp;
+      btnSkill.disabled = !cmdEnabled || notEnoughMp;
     } else {
       // Lv未到達で まだとくぎが使えない (2026/08/01 修正: 消すのではなくグレーアウトのみにする)
       btnSkill.className = `btn cmd skill-btn mp-short element-${activeFighter.element || 'normal'}`;

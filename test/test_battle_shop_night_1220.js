@@ -1,0 +1,14 @@
+const fs=require('fs'),path=require('path');const root=path.join(__dirname,'..');
+let p=0,f=0;const check=(l,ok)=>{ok?p++:f++;console.log(`  [${ok?'PASS':'FAIL'}] ${l}`)};
+const read=x=>fs.readFileSync(path.join(root,x),'utf8');
+const ui=read('js/battle-ui.ts'),shop=read('js/island-shop.ts');
+const upd=ui.slice(ui.indexOf('function updateCommandUI'));
+check('コマンド有効状態を保持',ui.includes('commandButtonsEnabled = enabled'));
+check('実習中は再計算しない',upd.includes('battleTutorialPracticeActive || nutritionAllOutPracticeActive'));
+check('総攻撃が無効化を上書きしない',upd.includes('btnAllOut.disabled = !cmdEnabled'));
+check('弁当が無効化を上書きしない',upd.includes('btnCapture.disabled = !cmdEnabled'));
+check('とくぎが無効化を上書きしない',upd.includes('btnSkill.disabled = !cmdEnabled'));
+check('もどるが無効化を上書きしない',upd.includes('btnCmdBack.disabled = !cmdEnabled'));
+check('クイズ終了理由表示',shop.includes('きょうは おわり'));
+check('ジャンケン終了理由表示',shop.includes("h.label + '・おわり'"));
+console.log(`\n${p} passed, ${f} failed`);process.exit(f?1:0);

@@ -938,16 +938,24 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
           if (target && target !== slotEl) { dropEl = target; dropEl.classList.add('drop-target'); }
         }
       };
-      const onUp = (upEvent: PointerEvent) => {
+      const cleanupDrag = (pointerId: number) => {
         slotEl.removeEventListener('pointermove', onMove);
         slotEl.removeEventListener('pointerup', onUp);
-        slotEl.removeEventListener('pointercancel', onUp);
-        try { slotEl.releasePointerCapture(upEvent.pointerId); } catch (e) { /* noop */ }
-        const wasDragging = dragging;
-        const target = dropEl;
+        slotEl.removeEventListener('pointercancel', onCancel);
+        try { slotEl.releasePointerCapture(pointerId); } catch (e) { /* noop */ }
         clearDrop();
         ghost?.remove();
         slotEl.classList.remove('drag-source');
+      };
+      // キャンセル(電話着信・ジェスチャ競合等)はドロップでもタップでもない。
+      // 置き場所も選択も変えず、後始末だけする(2026/12/20 バグ点検)
+      const onCancel = (cancelEvent: PointerEvent) => {
+        cleanupDrag(cancelEvent.pointerId);
+      };
+      const onUp = (upEvent: PointerEvent) => {
+        const wasDragging = dragging;
+        const target = dropEl;
+        cleanupDrag(upEvent.pointerId);
         if (!wasDragging) {
           // タップ(動かさず離す)は詳細(選択)。ドラッグだけが移動
           void startAt;
@@ -975,7 +983,7 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
       };
       slotEl.addEventListener('pointermove', onMove);
       slotEl.addEventListener('pointerup', onUp);
-      slotEl.addEventListener('pointercancel', onUp);
+      slotEl.addEventListener('pointercancel', onCancel);
     });
   });
 }
@@ -1482,11 +1490,17 @@ function fridgeWrapDetailHtml(sel: Fighter, inBox: boolean): string {
 window.openFridgeExpiryViewer = function(): void {
   const sel = denpaSelectedFighter;
   if (!sel || sel.isTrainer) return;
-  // 初回だけ期限探しの実習を挟む(練習は本番の期限確認を消費しない)
+  // 初回だけ期限探しの実習を挟む(練習は本番の期限確認を消費しない)。
+  // 実習のあとは済みフラグを再判定せず本番を直接開く。フラグが残らない環境でも
+  // 実習が繰り返し挟まらないようにするため(2026/12/20 バグ点検)
   if (!expiryPracticeSeen()) {
-    expiryPracticeBefore(() => window.openFridgeExpiryViewer());
+    expiryPracticeBefore(() => openFridgeExpiryViewerNow(sel));
     return;
   }
+  openFridgeExpiryViewerNow(sel);
+};
+
+function openFridgeExpiryViewerNow(sel: Fighter): void {
   fridgeEnsure(sel);
   openDex3DViewer({
     name: (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(sel) : sel.name,
@@ -1498,7 +1512,7 @@ window.openFridgeExpiryViewer = function(): void {
       return model;
     },
   });
-};
+}
 
 function makeExpiryPrintLabelMesh(fighter: Fighter, size: any): any {
   const info = fridgeCore().expiryPrintLabel?.(fighter);

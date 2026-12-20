@@ -423,5 +423,45 @@ console.log('[セーブ v7→v8]');
     && ['back', 'bottom', 'side'].includes(broken.expiryPrintPos));
 }
 
+// ---------- 全体バグ点検(2026/12/20): 片側破損の自己修復と空きページ詰め ----------
+console.log('[バグ点検: ラップ片側破損・空きページ]');
+{
+  const hpOnly = makeFighter('テストケーキ', {
+    wrapResult: 'success', wrapped: true, wrapBonusHp: 5, wrapBonusAtk: 0, maxHp: 105, hp: 105,
+  });
+  ensureFridgeFields(hpOnly);
+  check('HP側だけ記録がある場合は攻撃の上乗せだけ補う',
+    hpOnly.atk === 21 && hpOnly.wrapBonusAtk === 1 && hpOnly.maxHp === 105,
+    `atk=${hpOnly.atk} wrapBonusAtk=${hpOnly.wrapBonusAtk} maxHp=${hpOnly.maxHp}`);
+  check('片側修復後にラップを外すと元のステータスに戻る',
+    setFridgeWrapped(hpOnly, false) === true && hpOnly.maxHp === 100 && hpOnly.atk === 20);
+  const atkOnly = makeFighter('テストケーキ', {
+    wrapResult: 'success', wrapped: true, wrapBonusHp: 0, wrapBonusAtk: 1, atk: 21,
+  });
+  ensureFridgeFields(atkOnly);
+  check('攻撃側だけ記録がある場合はHPの上乗せだけ補う',
+    atkOnly.maxHp === 105 && atkOnly.wrapBonusHp === 5 && atkOnly.atk === 21,
+    `maxHp=${atkOnly.maxHp} wrapBonusHp=${atkOnly.wrapBonusHp} atk=${atkOnly.atk}`);
+  // 二重反映しないこと(修復済みでもう一度通しても増えない)
+  ensureFridgeFields(atkOnly);
+  check('自己修復は二重に付かない', atkOnly.maxHp === 105 && atkOnly.atk === 21);
+
+  const single = [makeFighter('なかま単独', { fridgePage: 1, fridgeShelf: 1, fridgeSlot: 0 })];
+  autoPlaceFridge(single);
+  check('1体だけ後のページにいても空きページを詰める',
+    single[0].fridgePage === 0 && single[0].fridgeShelf === 1 && single[0].fridgeSlot === 0,
+    `page=${single[0].fridgePage}`);
+  const gapped = [
+    makeFighter('なかまA', { fridgePage: 0, fridgeShelf: 0, fridgeSlot: 0 }),
+    makeFighter('なかまB', { fridgePage: 2, fridgeShelf: 2, fridgeSlot: 3 }),
+    makeFighter('なかまC', { fridgePage: 2, fridgeShelf: 2, fridgeSlot: 2 }),
+  ];
+  autoPlaceFridge(gapped);
+  check('途中の空きページだけを詰め、段・マス・並びは保つ',
+    gapped[0].fridgePage === 0 && gapped[1].fridgePage === 1 && gapped[2].fridgePage === 1
+    && gapped[1].fridgeShelf === 2 && gapped[1].fridgeSlot === 3 && gapped[2].fridgeSlot === 2,
+    gapped.map(f => f.fridgePage).join(','));
+}
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

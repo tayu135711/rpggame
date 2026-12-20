@@ -137,7 +137,7 @@ check('掲示板クイズではヒントボタンを出さない', villageSrc.in
 // 出題結果の選択肢・正解にゲームのキャラ名が混ざらないこと(全問を引くまで回す)
 const seenAnswers = new Set();
 let noMonsterOption = true;
-for (let i = 0; i < 600 && seenAnswers.size < pool.length; i++) {
+for (let i = 0; i < 3000 && seenAnswers.size < pool.length; i++) {
   const q = getRandomQuizQuestion();
   if (!q) { noMonsterOption = false; break; }
   seenAnswers.add(q.correctAnswer);

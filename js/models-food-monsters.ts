@@ -203,6 +203,8 @@ function cloneFoodMonsterScene(scene: any, key?: string): any {
           if (m.color && typeof m.color.setRGB === 'function') {
             m.color.setRGB(m.color.r * mul[0], m.color.g * mul[1], m.color.b * mul[2]);
           }
+          // ジンジャーは戦闘の茶色い霧で背景に埋もれるため、霧の影響を外して分離する
+          if (key === 'gingerbreadMan') m.fog = false;
           if ((key === 'kraken' || key === 'squidBoss') && m.emissive
             && typeof m.emissive.setRGB === 'function'
             && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {

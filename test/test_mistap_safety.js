@@ -74,7 +74,6 @@ const safeConfirms = [
   ['js/infinite-island.ts', 'infinite-return', '無限の島から帰還'],
   ['js/infinite-island.ts', 'infinite-island-gate', '無限の島へ潜る'],
   ['js/island-shop.ts', 'equip-sell-confirm', '装備売却'],
-  ['js/island-shop.ts', 'rod-buy-confirm', 'つりざお購入'],
   ['js/ship-parts.ts', 'ship-part-buy-confirm', '船パーツ購入'],
   ['js/village-town.ts', 'village-buy-confirm', '村の高い一度だけの品'],
   ['js/character-draw.ts', 'ally-draw-clear-confirm', 'お絵かき全消し'],
@@ -183,14 +182,20 @@ console.log('--- B. 装備売却の確認(実走) ---');
   }
 }
 
-// ---- C. つりざお購入は確認を通るまで買えない(実走) ----
-console.log('--- C. つりざお購入の確認(実走) ---');
+// ---- C. つりざお購入の確認は1回だけ(2026/12/20 統一) ----
+console.log('--- C. つりざお購入の確認は1回だけ ---');
 {
   const shopSrc = read('js/island-shop.ts');
+  // 竿はどうぐやの確認画面(pendingShopBuy)を通る。buyFishingRod 自体は
+  // 二度目のダイアログを出さない(旧 rod-buy-confirm は廃止)。
+  check('竿: 二重確認ダイアログが無い', !shopSrc.includes('rod-buy-confirm'));
+  check('竿: 確認画面に所持金の変化が出る', shopSrc.includes("pend.id === 'btn-buy-rod'") && shopSrc.includes('所持金 ${coinCount}コイン'));
+  check('安い単品(えさ・家具)は即購入にそろえた',
+    shopSrc.includes("['btn-buy-bait', 'btn-buy-premium-bait'].includes(el.id)") && shopSrc.includes("el.classList.contains('btn-buy-decoration')"));
   const rodFn = extractFn(shopSrc, 'buyFishingRod');
   check('buyFishingRod を切り出せる', !!rodFn);
-  const makeCtx = (withConfirm) => {
-    const calls = { toast: [], save: 0, render: 0, confirmOpts: null };
+  const makeCtx = () => {
+    const calls = { toast: [], save: 0, render: 0 };
     const ctx = {
       console,
       coins: 1000,
@@ -207,23 +212,15 @@ console.log('--- C. つりざお購入の確認(実走) ---');
       saveGame: () => { calls.save++; },
       renderItemShopList: () => { calls.render++; },
     };
-    if (withConfirm) ctx.openConfirmDialog = (opts) => { calls.confirmOpts = opts; return true; };
     vm.createContext(ctx);
     vm.runInContext(stripTypes(rodFn), ctx);
     return { ctx, calls };
   };
   {
-    const { ctx, calls } = makeCtx(true);
+    // 確認画面で「買う」を押した後の dispatch 相当。追加確認なしで買える。
+    const { ctx } = makeCtx();
     ctx.buyFishingRod();
-    check('竿: 確認を開くだけでは買えない', ctx.fishingRodTier === 1 && ctx.coins === 1000);
-    check('竿: 確認は安全側初期選択', !!calls.confirmOpts && calls.confirmOpts.initialFocus === 'no' && calls.confirmOpts.keyboardFollowsFocus === true);
-    calls.confirmOpts.onYes();
-    check('竿: 「買う」で買える', ctx.fishingRodTier === 2 && ctx.coins === 400 && ctx.baitCount === 5);
-  }
-  {
-    const { ctx } = makeCtx(false);
-    ctx.buyFishingRod();
-    check('竿: 確認UIが無い環境では即購入(互換)', ctx.fishingRodTier === 2 && ctx.coins === 400);
+    check('竿: 確認画面のあとは追加確認なしで買える', ctx.fishingRodTier === 2 && ctx.coins === 400 && ctx.baitCount === 5);
   }
 }
 

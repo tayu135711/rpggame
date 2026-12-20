@@ -813,25 +813,28 @@ function computeBossDialoguePlayerShot(opts: {
   // 間隔が大きいほど後方への引きを弱める(横ずらしは肩越し維持のため
   // 弱め方は控えめ)。通常の門(間隔約3)では弱めない。
   const wide = Math.max(0, Math.min(1, (axisLen - 3.5) / 6));
-  // ボス後方への引き: 2.2〜3.6 → 2.9〜5.2(2026/12/20 再採点対応)。
-  // PR #691版でも実画面で背中が右約40%を占め頭頂が切れていたため、
-  // もう一段引く。ボスの幅が大きいほど引き、背中・頭の切れを防ぐ。
-  const back = Math.max(2.9, Math.min(5.2, (2.3 + opts.bossSpan * 0.52) * aspectPull))
+  // ボス後方への引き: 2.9〜5.2 → 3.4〜6.0(2026/12/20 再々採点対応)。
+  // 細いボス(ステージ2・5・16)でも背中が右前景を大きく占めたため、
+  // 下限を上げて全ボスで占有をさらに減らす。
+  const back = Math.max(3.4, Math.min(6.0, (2.7 + opts.bossSpan * 0.55) * aspectPull))
     * (1 - wide * 0.55);
-  // 横ずらし: 2.7〜6.2 → 3.7〜8.4。ボスを前景の肩として画面右へ寄せ、
-  // 主人公を中央に残す。横に広いボスほど大きくずらす。壁・門に視線が
-  // 入る分は既存の壁フェード(両視点対象)が薄くする。
-  const sideOff = Math.max(3.7, Math.min(8.4, (2.05 + opts.bossSpan * 0.98) * aspectPull))
+  // 横ずらし: 3.7〜8.4 → 4.4〜9.2。ボスを前景の肩として画面右へ寄せ、
+  // 主人公を中央寄りに残す。壁・門に視線が入る分は既存の壁フェード
+  // (両視点対象)が薄くする。
+  const sideOff = Math.max(4.4, Math.min(9.8, (2.6 + opts.bossSpan * 1.18) * aspectPull))
     * (1 - wide * 0.4);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
   // 高さ: 「身長+2.05(4.2〜6.2)」→「身長+1.25(3.3〜5.3)」。
   // 高すぎると見下ろしになってボスの頭頂が画面上部を覆うため下げ、
   // 注視点を少し上げて(1.05→1.28)頭頂を画面内に収める。
-  const camY = Math.max(3.3, Math.min(5.3, opts.bossHeight + 1.25));
-  // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
-  const lookX = opts.playerX - axisX * 0.35;
-  const lookZ = opts.playerZ - axisZ * 0.35;
+  const camY = Math.max(3.0, Math.min(5.0, opts.bossHeight + 0.85));
+  // 注視点は主人公の胸元から、カメラ横ずらしと反対側へ少し外す。
+  // これでボスの背中が画面右端寄りへ寄り、占有が減る(主人公は
+  // 中央から少し右で読める)。離れた衛兵会話では弱める。
+  const lookSide = 0.85 * (1 - wide * 0.5);
+  const lookX = opts.playerX - axisX * 0.35 - sideX * lookSide;
+  const lookZ = opts.playerZ - axisZ * 0.35 - sideZ * lookSide;
   const lookY = 1.28;
   return {
     axisX, axisZ,

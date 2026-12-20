@@ -47,7 +47,7 @@ const entrance = read('js/story-entrance.ts');
 check('登場演出の退場で向き直しを呼ぶ',
   entrance.includes('turnEntranceMeshToward(state.mesh, state.fromX - state.toX'));
 const dex = read('js/island-dex.ts');
-check('ボックス冷蔵庫の向きが速度ベクトル基準', dex.includes('const velX = Math.cos(walkPhase)'));
+// 旧3D棚削除(2026-12-20): ボックス冷蔵庫の向き確認は対象外
 
 // 数値の不変: 移動速度・当たり判定に触れていないことの目印
 check('島の住人の移動速度は従来どおり', islandLife.includes('0.45 * dt'));

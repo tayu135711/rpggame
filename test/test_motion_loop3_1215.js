@@ -36,11 +36,11 @@ check('図鑑ビューアの目・頭はuserDataを参照する',
   && dex.includes('_viewerModel.userData.openEyes') && dex.includes('_viewerModel.userData.headGroup'));
 check('図鑑ビューアは切替時に閉じ目と傾きを戻す',
   dex.includes('_viewerHeadBaseZ') && dex.includes('_viewerEyeCloseT = 0;') && dex.includes('_viewerHeadTiltZ = 0;')); // loop21: 頭だけ即時リセットをやめ、開くときに閉じ目・傾きの現在値を初期化する形へ
-check('島住民・冷蔵庫・図鑑で素材クリップを進める',
+check('島住民・図鑑で素材クリップを進める',
   life.includes('window.updateCharacterPresentation(r.model, now)')
-  && (dex.match(/updateCharacterPresentation\(/g) || []).length >= 2);
+  && (dex.match(/updateCharacterPresentation\(/g) || []).length >= 1);
 check('素材クリップの骨を腕振りで上書きしない',
-  life.includes('if (!hasAssetMixer)') && dex.includes('if (!hasAssetMixer)') && party.includes('if (!hasAssetClip)'));
+  life.includes('if (!hasAssetMixer)') && party.includes('if (!hasAssetClip)'));
 // ひんし: 元の不透明度を控えて戻す
 // loop54追随: 復活の濃さは loop53 で開始濃さから寄せる形になった
 check('ひんし→復活で元の半透明を戻す',

@@ -113,25 +113,7 @@ check('8 終盤で水面が基準値へ寄り切る',
   near(waterEnd(0.9), 0) && near(waterEnd(1), 1)
   && stage.includes('waterEndEased'));
 
-// 9. 冷蔵庫の移動半径・跳ね量の寸法比例と重なり防止
-let fridgeOk = true;
-for (const spacing of [0.8, 1.2, 2.0, 2.5]) {
-  for (const displayW of [0.2, 0.5, spacing * 0.85]) {
-    const halfW = displayW / 2;
-    const radiusX = Math.min(0.33, Math.max(0.02, displayW * 0.35),
-      Math.max(0, spacing * 0.5 - halfW));
-    // 隣が最大幅(spacing*0.85)で同じ上限式の半径を持ち、互いに寄っても重ならない
-    const neighborHalfW = spacing * 0.425;
-    const neighborRadiusX = Math.min(0.33, Math.max(0.02, spacing * 0.85 * 0.35),
-      Math.max(0, spacing * 0.5 - neighborHalfW));
-    if (radiusX + neighborRadiusX + halfW + neighborHalfW > spacing + 1e-9) fridgeOk = false;
-  }
-}
-check('9 冷蔵庫の横移動で隣と重ならない', fridgeOk);
-check('9 跳ね量・半径が表示寸法比例',
-  dex.includes('bounceAmp: Math.max(0.01, displaySize.y * 0.055)')
-  && dex.includes('displaySize.x * 0.35') && dex.includes('displaySize.z * 0.18')
-  && dex.includes('* actor.bounceAmp'));
+// 9. 旧3D棚削除(2026-12-20): 冷蔵庫の移動半径・跳ね量の確認は対象外
 
 // 10. 図鑑ビューア振幅の寸法比例
 check('10 攻撃・喜び振幅がmaxDim比例で標準寸法では従来値',

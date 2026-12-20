@@ -1077,6 +1077,14 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   qEl.innerHTML = qHtml;
   if (resultEl) resultEl.style.display = 'none';
   if (nextBtn) nextBtn.style.display = 'none';
+  // 2026/12/20 追加(案C): 学びの回廊と同じく、問題の前に豆知識本文（答え伏せ字）を出す
+  const triviaEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-trivia') : null;
+  if (triviaEl) {
+    const masked = String(q.correctContent || '').split(String(q.correctAnswer || '')).join('○○');
+    const maskedHtml = (typeof quizContentHtml === 'function') ? quizContentHtml(masked) : escape(masked);
+    triviaEl.innerHTML = `<span style="color:var(--green); font-size:12px;">まめちしき</span>${maskedHtml}`;
+    triviaEl.style.display = 'block';
+  }
   // 2026/12/16 追加(要望): 学びの回廊と同じ豆知識クイズなので、ヒントボタンも出す
   const hintBtn = (typeof document !== 'undefined') ? document.getElementById('btn-shrine-quiz-hint') : null;
   const hintEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-hint') : null;
@@ -1108,6 +1116,8 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
       const hintTextEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-hint') : null;
       if (hintBtnEl) hintBtnEl.style.display = 'none';
       if (hintTextEl) hintTextEl.style.display = 'none';
+      const triviaTextEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-trivia') : null;
+      if (triviaTextEl) triviaTextEl.style.display = 'none';
       const contentHtml = (typeof quizContentHtml === 'function') ? quizContentHtml(q.correctContent) : escape(q.correctContent || '');
       if (resultEl) {
         resultEl.style.display = 'block';

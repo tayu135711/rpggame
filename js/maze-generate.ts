@@ -10688,6 +10688,17 @@ function openClownTheaterDarts(elder: any): boolean {
   }
   const onThrowDown = (event: PointerEvent) => { event.preventDefault(); startClownDartCharge(); };
   const onThrowUp = () => { if (state.charging) throwClownDart(); };
+  // 2026/12/20 修正(全体バグ点検・同系統横展開): キャンセル(電話着信・
+  // ジェスチャ競合等)やボタン外へ指がずれた場合は投げず、ためを解くだけにする。
+  // 以前は pointercancel / pointerleave も onThrowUp で処理され、意図しない
+  // 投擲が確定して結果(おにごっこ等)まで進んでいた(冷蔵庫ドラッグと同じ形)。
+  const onThrowCancel = () => {
+    if (!state.charging) return;
+    state.charging = false;
+    state.power = 0;
+    const statusEl = document.getElementById('clown-theater-status');
+    if (statusEl) statusEl.textContent = '狙いを動かして、長押しで力をためて離して投げよう';
+  };
   const onCancel = () => finishClownTheater(null);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
@@ -10698,8 +10709,8 @@ function openClownTheaterDarts(elder: any): boolean {
   if (throwBtn) {
     throwBtn.addEventListener('pointerdown', onThrowDown);
     throwBtn.addEventListener('pointerup', onThrowUp);
-    throwBtn.addEventListener('pointerleave', onThrowUp);
-    throwBtn.addEventListener('pointercancel', onThrowUp);
+    throwBtn.addEventListener('pointerleave', onThrowCancel);
+    throwBtn.addEventListener('pointercancel', onThrowCancel);
   }
   if (cancelBtn) cancelBtn.addEventListener('click', onCancel);
   state.cleanup = () => {
@@ -10712,8 +10723,8 @@ function openClownTheaterDarts(elder: any): boolean {
     if (throwBtn) {
       throwBtn.removeEventListener('pointerdown', onThrowDown);
       throwBtn.removeEventListener('pointerup', onThrowUp);
-      throwBtn.removeEventListener('pointerleave', onThrowUp);
-      throwBtn.removeEventListener('pointercancel', onThrowUp);
+      throwBtn.removeEventListener('pointerleave', onThrowCancel);
+      throwBtn.removeEventListener('pointercancel', onThrowCancel);
     }
     if (cancelBtn) cancelBtn.removeEventListener('click', onCancel);
     for (const h of buttonHandlers) {
@@ -11885,6 +11896,8 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
   // 2026/12/16 追加(要望): ヒントボタンは豆知識クイズ用。返事の選択肢では出さない
+  const triviaEl = document.getElementById('shrine-quiz-trivia');
+  if (triviaEl) triviaEl.style.display = 'none';
   const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
   const hintTextEl = document.getElementById('shrine-quiz-hint');
   if (hintBtnEl) hintBtnEl.style.display = 'none';

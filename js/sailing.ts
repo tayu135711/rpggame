@@ -10913,13 +10913,13 @@ function sailUpdateChartFooter(): void {
   const canFast = !!target && target.kind === 'port' && sailFastTravelEligible(target.stageNo);
   if (label) {
     if (!target) {
-      label.textContent = 'クリア済みの島をタップすると、その港へワープできるよ';
+      label.textContent = '島をタップ：行き先／クリア済みはワープ';
     } else if (target.kind === 'port' && !canFast) {
-      label.textContent = `行き先：${target.name}（まだクリアしていない島へはワープできないよ。船で行こう）`;
+      label.textContent = `行き先：${target.name}（船で行こう）`;
     } else if (canFast && sailIsAtPort(target.stageNo)) {
-      label.textContent = `行き先：${target.name}（船はこの港にいるよ）`;
+      label.textContent = `行き先：${target.name}（この港だよ）`;
     } else {
-      label.textContent = `行き先：${target.name}（航行中に矢印で案内するよ）`;
+      label.textContent = `行き先：${target.name}`;
     }
   }
   if (clearBtn) clearBtn.style.display = target ? '' : 'none';

@@ -70,9 +70,9 @@ const block = at > 0 ? css.slice(at) : '';
     && todo.includes('if (justClaimedKey) todoList.scrollTop = prevTodoScrollTop;')
     && todo.includes("if (justClaimedKey) { void todoSummary.offsetWidth; todoSummary.classList.add('just-claimed'); }")
     && todo.includes('renderTodoBook();')); // 開くときは印なしのまま
-  check('4 飾り付けピッカーは開いている最中の開閉だけスクロールを保つ',
-    deco.includes("const pickerWasOpen = decorationPickerPanel?.style.display === 'flex';")
-    && deco.includes('if (pickerWasOpen) decorationPickerList.scrollTop = prevPickerScrollTop;')
+  check('4 飾り付けピッカーはテーマ別タブで種類ごとに分ける',
+    deco.includes('decorationPickerTab')
+    && deco.includes('decoration-picker-tabs')
     && deco.includes('renderDecorationPickerList(decorationPickerShowUnowned);')); // loop52の開放入りは維持
   check('4 おべんとう・ごはん選択は選んだときだけスクロールを保つ',
     life.includes('const prevCookingScrollTop = justSelectedBentoIndex !== undefined ? list.scrollTop : 0;')

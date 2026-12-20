@@ -93,35 +93,33 @@ class BigFixPainter {
   /** 将軍・元帥・大将の記号: 軍帽+肩章+勲章 */
   generalGear(capColor: number, y = 1.0, stars = 1): void {
     const s = Math.min(this.b.w, this.b.h);
-    const cap = this.cyl(s * 0.20, s * 0.23, s * 0.13, capColor, 0, y + 0.02, -this.b.d * 0.28, 'generalCap');
+    const cap = this.cyl(s * 0.17, s * 0.2, s * 0.11, capColor, 0, y + 0.02, -this.b.d * 0.28, 'generalCap');
     cap.scale.z = 0.85;
-    this.box(s * 0.42, s * 0.035, s * 0.16, 0x2a2a33, 0, y - 0.045, -this.b.d * 0.28 + s * 0.14, 'generalCapBrim');
+    this.box(s * 0.36, s * 0.03, s * 0.14, 0x2a2a33, 0, y - 0.045, -this.b.d * 0.28 + s * 0.14, 'generalCapBrim');
     for (let i = 0; i < stars; i++) {
       this.ball(s * 0.032, 0xffd75e, (i - (stars - 1) / 2) * 0.09, y + 0.03, -this.b.d * 0.28 + s * 0.2, 'generalStar', [1, 1, 0.4]);
     }
     [-1, 1].forEach((side) => {
-      const ep = this.box(s * 0.2, s * 0.045, s * 0.14, 0xf2c14e, side * 0.42, y - 0.16, -this.b.d * 0.3, 'epaulette', side * -0.18);
+      const ep = this.box(s * 0.16, s * 0.04, s * 0.12, 0xf2c14e, side * 0.42, y - 0.16, -this.b.d * 0.3, 'epaulette', side * -0.18);
       ep.material = bigFixMat(0xf2c14e, { metal: 0.5, rough: 0.35 });
-      for (let i = 0; i < 3; i++) {
-        this.cyl(s * 0.012, s * 0.012, s * 0.09, 0xf2c14e, side * (0.42 + (i - 1) * 0.045), y - 0.23, -this.b.d * 0.3, 'epauletteFringe');
-      }
+      // 2026/12/20: 肩章の垂れ紐(棒)は除去
     });
-    const medal = this.cyl(s * 0.055, s * 0.055, s * 0.025, 0xffd75e, 0.17, y - 0.34, 0.02, 'medal', 0, Math.PI / 2);
+    const medal = this.cyl(s * 0.045, s * 0.045, s * 0.025, 0xffd75e, 0.17, y - 0.34, 0.02, 'medal', 0, Math.PI / 2);
     medal.material = bigFixMat(0xffd75e, { metal: 0.6, rough: 0.3 });
     this.box(s * 0.05, s * 0.1, s * 0.02, 0xc23b4e, 0.17, y - 0.25, 0.01, 'medalRibbon');
   }
   /** 王冠(大きめ) */
-  crown(y = 1.02, r = 0.24): void {
+  crown(y = 1.0, r = 0.18): void {
     const s = Math.min(this.b.w, this.b.h);
     const gold = bigFixMat(0xf2c14e, { metal: 0.55, rough: 0.32 });
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(s * r, s * r * 1.05, s * 0.13, 18, 1, true), gold);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(s * r, s * r * 1.05, s * 0.1, 18, 1, true), gold);
     this.add(band, 0, y, -this.b.d * 0.3, 'crownBand');
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.05, s * 0.17, 8), gold);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(s * 0.04, s * 0.12, 8), gold);
       spike.position.set(
         this.b.cx + Math.sin(a) * s * r,
-        this.b.baseY + (y + 0.09) * this.b.h,
+        this.b.baseY + (y + 0.06) * this.b.h,
         this.b.frontZ - this.b.d * 0.3 + Math.cos(a) * s * r,
       );
       spike.castShadow = true;
@@ -137,15 +135,15 @@ class BigFixPainter {
     [-1, 1].forEach((side) => {
       // 腕の付け根から前に出す大きな爪(上下2枚)
       this.cyl(s * 0.05, s * 0.07, s * 0.34, legColor, side * 0.44, 0.42, -this.b.d * 0.18, 'crabArm', side * 1.05);
-      const claw = this.ball(s * 0.17, clawColor, side * 0.56, 0.46, -this.b.d * 0.05, 'crabClaw', [1.05, 0.9, 0.75]);
+      const claw = this.ball(s * 0.14, clawColor, side * 0.56, 0.46, -this.b.d * 0.05, 'crabClaw', [1.05, 0.9, 0.75]);
       claw.rotation.z = side * -0.35;
-      const pincer = this.cone(s * 0.09, s * 0.24, clawColor, side * 0.62, 0.62, -this.b.d * 0.05, 'crabPincer', side * -0.7);
+      const pincer = this.cone(s * 0.07, s * 0.19, clawColor, side * 0.62, 0.62, -this.b.d * 0.05, 'crabPincer', side * -0.7);
       pincer.scale.z = 0.6;
-      const pincer2 = this.cone(s * 0.07, s * 0.19, clawColor, side * 0.5, 0.63, -this.b.d * 0.05, 'crabPincer', side * 0.45);
+      const pincer2 = this.cone(s * 0.055, s * 0.15, clawColor, side * 0.5, 0.63, -this.b.d * 0.05, 'crabPincer', side * 0.45);
       pincer2.scale.z = 0.6;
       // 脚3本(横へ張り出す)
       for (let i = 0; i < 3; i++) {
-        this.cyl(s * 0.028, s * 0.02, s * 0.4, legColor, side * 0.52, 0.3 - i * 0.1, -this.b.d * (0.25 + i * 0.16), 'crabLeg', side * (0.85 + i * 0.18));
+        this.cyl(s * 0.024, s * 0.017, s * 0.32, legColor, side * 0.52, 0.3 - i * 0.1, -this.b.d * (0.25 + i * 0.16), 'crabLeg', side * (0.85 + i * 0.18));
       }
       // 目玉(柄つき)
       this.cyl(s * 0.02, s * 0.02, s * 0.16, legColor, side * 0.13, 0.86, -this.b.d * 0.12, 'crabEyeStalk', side * -0.2);
@@ -158,9 +156,9 @@ class BigFixPainter {
     const s = Math.min(this.b.w, this.b.h);
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + 0.4;
-      const drop = this.cone(s * 0.05, s * 0.16, color, Math.cos(a) * 0.42, yBase + Math.sin(a) * 0.16, -this.b.d * 0.35, 'droplet', -Math.cos(a) * 0.7);
+      const drop = this.cone(s * 0.04, s * 0.12, color, Math.cos(a) * 0.42, yBase + Math.sin(a) * 0.16, -this.b.d * 0.35, 'droplet', -Math.cos(a) * 0.7);
       drop.material = bigFixMat(color, { opacity: 0.9, rough: 0.25 });
-      this.ball(s * 0.045, color, Math.cos(a) * 0.42, yBase + Math.sin(a) * 0.16 - 0.07, -this.b.d * 0.35, 'dropletBall');
+      this.ball(s * 0.036, color, Math.cos(a) * 0.42, yBase + Math.sin(a) * 0.16 - 0.07, -this.b.d * 0.35, 'dropletBall');
     }
   }
 }
@@ -181,16 +179,16 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
     const s = Math.min(p.b.w, p.b.h);
     switch (idx) {
       case 1: // バースデーケーキ王: ろうそく3本+大きな王冠
-        p.crown(1.06, 0.27);
+        // 2026/12/20: 城のような大きな王冠+長いろうそくは小さく密着
+        p.crown(1.0, 0.19);
         [-0.3, 0, 0.3].forEach((x, i) => {
-          p.cyl(s * 0.035, s * 0.035, s * 0.3, [0xff8fb0, 0x7fd0ff, 0xffd75e][i]!, x, 1.08, -p.b.d * 0.18, 'candle');
-          const flame = p.cone(s * 0.04, s * 0.13, 0xffa02e, x, 1.28, -p.b.d * 0.18, 'candleFlame');
+          p.cyl(s * 0.03, s * 0.03, s * 0.18, [0xff8fb0, 0x7fd0ff, 0xffd75e][i]!, x, 1.02, -p.b.d * 0.18, 'candle');
+          const flame = p.cone(s * 0.032, s * 0.09, 0xffa02e, x, 1.15, -p.b.d * 0.18, 'candleFlame');
           flame.material = bigFixMat(0xffa02e, { emissive: 0xff8a1e });
         });
         break;
       case 9: // 羊羹将軍: 切り口の艶面+将軍の記号
-        p.box(p.b.w * 0.62, p.b.h * 0.34, 0.03, 0x7a3040, 0, 0.38, 0.015, 'yokanCutFace');
-        p.box(p.b.w * 0.62, p.b.h * 0.05, 0.035, 0xa85a68, 0, 0.52, 0.02, 'yokanGloss');
+        // 2026/12/20: 体を覆う切り口の板は除去し、顔+将軍の記号だけ
         p.face(0.66, 0.03);
         p.generalGear(0x3a2438, 1.0, evolved ? 2 : 1);
         break;
@@ -198,65 +196,51 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         p.face(0.58, 0.04);
         p.generalGear(0x3f6b2e, 1.02, evolved ? 2 : 1);
         break;
-      case 15: // ケガ二マン: 包帯を正面へ大きく
-        p.box(p.b.w * 0.72, p.b.h * 0.16, 0.04, 0xf6f0e2, 0, 0.52, 0.03, 'bandage', 0.22);
-        p.box(p.b.w * 0.72, p.b.h * 0.16, 0.04, 0xefe4d0, 0, 0.52, 0.045, 'bandage', -0.22);
-        p.box(s * 0.16, s * 0.16, 0.05, 0xffffff, 0.18, 0.52, 0.06, 'bandagePad');
-        p.box(s * 0.1, s * 0.035, 0.055, 0xe84a5f, 0.18, 0.52, 0.07, 'bandageCross');
-        p.box(s * 0.035, s * 0.1, 0.055, 0xe84a5f, 0.18, 0.52, 0.07, 'bandageCross');
+      case 15: // ケガ二マン: 包帯は small 側の細いものだけ(2026/12/20 二重付け解消)
         break;
       case 16: // 水しぶきの分身: 飛沫+顔
         p.face(0.55, 0.03, 0x14425e, 0x1a6a8a);
-        p.droplets(0x7fd8f2, 8, 0.72);
+        p.droplets(0x7fd8f2, 6, 0.72);
         p.torus(s * 0.42, s * 0.035, 0xbfeefc, 0, 0.1, -p.b.d * 0.4, 'splashRing').rotation.x = Math.PI / 2;
         break;
       case 17: // 海の精霊: 顔+波の冠+しぶき
+        // 2026/12/20: 波の冠・枝のような飛沫・足元の輪は除去し、顔だけ戻す
         p.face(0.62, 0.03, 0x0e3a52, 0x146a8a);
-        [-0.28, 0, 0.28].forEach((x, i) => {
-          p.torus(s * (0.13 + (i === 1 ? 0.05 : 0)), s * 0.045, 0xeaf9ff, x, 1.0, -p.b.d * 0.3, 'waveCrest', Math.PI * 1.15, 0.2);
-        });
-        p.droplets(0x9fe4f7, 7, 0.6);
-        p.torus(s * 0.46, s * 0.04, 0x3fb6d8, 0, 0.08, -p.b.d * 0.4, 'waveBase').rotation.x = Math.PI / 2;
         break;
       case 27: // うでぐるぐるソーセージ: 連結した輪を正面へ
         for (let i = 0; i < 7; i++) {
           const a = (i / 7) * Math.PI * 2;
-          const seg = p.ball(s * 0.13, i % 2 ? 0xc44a38 : 0xd65a44, Math.cos(a) * 0.3, 0.48 + Math.sin(a) * 0.3, 0.05, 'sausageLink', [1.25, 0.85, 0.7]);
+          const seg = p.ball(s * 0.11, i % 2 ? 0xc44a38 : 0xd65a44, Math.cos(a) * 0.3, 0.48 + Math.sin(a) * 0.3, 0.05, 'sausageLink', [1.25, 0.85, 0.7]);
           seg.rotation.z = a + Math.PI / 2;
         }
         p.face(0.48, 0.14);
         break;
       case 29: // 溶岩ステーキ王: 焼き目+溶岩のひび+大きな王冠
+        // 2026/12/20: X光線のようなひびは除去し、焼き目は細く
         [-0.24, 0, 0.24].forEach((x) => {
-          p.box(s * 0.07, p.b.h * 0.5, 0.03, 0x4a2415, x, 0.45, 0.025, 'grillMark', 0.5);
+          p.box(s * 0.045, p.b.h * 0.36, 0.025, 0x4a2415, x, 0.42, 0.025, 'grillMark', 0.5);
         });
-        [[-0.3, 0.28], [0.05, 0.2], [0.32, 0.34]].forEach(([x, y]) => {
-          const crack = p.box(s * 0.2, s * 0.035, 0.035, 0xff6a1e, x!, y!, 0.04, 'lavaCrack', 0.4);
-          crack.material = bigFixMat(0xff6a1e, { emissive: 0xff4a00 });
-        });
-        p.crown(1.04, 0.26);
+        p.crown(1.0, 0.19);
         break;
       case 30: // くるくるクロワッサン: 渦巻きを正面へ+少し大きく
-        model.scale.multiplyScalar(1.1);
-        p.torus(s * 0.24, s * 0.055, 0x8a4a16, 0, 0.5, 0.16, 'croissantSwirl', Math.PI * 1.7, 0.6);
-        p.torus(s * 0.13, s * 0.05, 0xa85f22, 0, 0.5, 0.2, 'croissantSwirl', Math.PI * 1.7, 2.2);
+        model.scale.multiplyScalar(1.05);
+        p.torus(s * 0.2, s * 0.04, 0x8a4a16, 0, 0.5, 0.16, 'croissantSwirl', Math.PI * 1.7, 0.6);
+        p.torus(s * 0.11, s * 0.036, 0xa85f22, 0, 0.5, 0.2, 'croissantSwirl', Math.PI * 1.7, 2.2);
         p.ball(s * 0.06, 0xe0a850, 0, 0.5, 0.24, 'croissantSwirlCore', [1, 1, 0.6]);
         break;
       case 33: // くいしんぼうバゲット: 切り込み+大きな口
         [-0.32, -0.11, 0.11, 0.32].forEach((x) => {
           p.box(s * 0.05, p.b.h * 0.42, 0.03, 0xf6e3bc, x, 0.72, 0.03, 'baguetteSlash', 0.55);
         });
-        const mouth = p.ball(s * 0.17, 0x6a2418, 0.18, 0.34, 0.05, 'bigMouth', [1.15, 0.95, 0.45]);
+        const mouth = p.ball(s * 0.12, 0x6a2418, 0.18, 0.34, 0.05, 'bigMouth', [1.15, 0.9, 0.45]);
         mouth.material = bigFixMat(0x6a2418, { rough: 0.8 });
-        p.ball(s * 0.09, 0xe87a8a, 0.18, 0.28, 0.1, 'tongue', [1.2, 0.55, 0.4]);
-        [-0.07, 0.07].forEach((dx) => {
-          p.cone(s * 0.035, s * 0.09, 0xffffff, 0.18 + dx, 0.44, 0.1, 'fang', Math.PI);
-        });
+        p.ball(s * 0.06, 0xe87a8a, 0.18, 0.29, 0.09, 'tongue', [1.2, 0.55, 0.4]);
+        // 2026/12/20: 牙は除去
         break;
       case 35: // 大あくびフランスパン将軍 / 目覚めの進化形
       case 73: { // ねむたげフランスパン元帥
         const awake = idx === 35 && evolved;
-        p.face(0.55, 0.04);
+        if (awake) p.face(0.55, 0.04); // 眠い形は閉じた目+あくびだけ(二重顔にしない)
         if (!awake) {
           // 眠い目(閉じた弧)+あくびの丸い口+Zzz
           [-1, 1].forEach((side) => {
@@ -268,10 +252,8 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
             p.box(s * r!, s * 0.03, 0.02, 0x4a8ac8, x!, y! - 0.07, 0.18, 'zzz');
             p.box(s * r! * 1.15, s * 0.028, 0.02, 0x4a8ac8, x!, y! - 0.035, 0.18, 'zzz', -0.7);
           });
-        } else {
-          const sun = p.ball(s * 0.09, 0xffd75e, 0.42, 1.05, 0, 'awakeSun');
-          sun.material = bigFixMat(0xffd75e, { emissive: 0xffb02e });
         }
+        // 2026/12/20: 目覚めの太陽の浮玉は除去
         p.generalGear(idx === 73 ? 0x24304a : 0x4a3220, 1.02, idx === 73 ? 3 : 1);
         break;
       }
@@ -279,25 +261,21 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         const colors = [0x8a5adf, 0x3a7bd8, 0x3fae5a];
         const claw = [0xb08ae8, 0x6ab0f0, 0x6fd88a][idx - 36]!;
         p.crabParts(claw, colors[idx - 36]!);
-        p.generalGear(colors[idx - 36]!, 1.06, 1);
+        // 2026/12/20: 軍帽+肩章の二重付けはやめ、爪・脚・目玉だけ
         break;
       }
       case 39: // カニロード: 大きな爪+王冠
         p.crabParts(0xe84a6a, 0x8a2440);
-        p.crown(1.1, 0.24);
+        p.crown(1.02, 0.19);
         break;
       case 40: { // おにぎりロード: 三角の輪郭+海苔+王冠
-        const tri = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.52, s * 0.52, s * 0.22, 3), bigFixMat(0xfdf8ec, { rough: 0.85 }));
-        tri.rotation.x = Math.PI / 2;
-        tri.rotation.z = Math.PI;
-        p.add(tri, 0, 0.52, 0.02, 'onigiriTriangle');
-        p.box(s * 0.34, p.b.h * 0.34, 0.04, 0x22301e, 0, 0.3, 0.16, 'onigiriNori');
-        p.face(0.66, 0.18);
-        p.crown(1.08, 0.22);
+        // 2026/12/20: 体を覆う巨大な白三角+海苔+二重顔は除去し、
+        // 王冠だけ小さく密着させる(本体のおにぎり姿を出す)
+        p.crown(1.0, 0.18);
         break;
       }
       case 48: // 高野豆腐将軍: 豆腐の面+顔+将軍の記号
-        p.box(p.b.w * 0.66, p.b.h * 0.5, 0.03, 0xe8cf9a, 0, 0.45, 0.02, 'tofuFace');
+        p.box(p.b.w * 0.55, p.b.h * 0.42, 0.025, 0xe8cf9a, 0, 0.45, 0.02, 'tofuFace');
         [[-0.2, 0.62], [0.16, 0.34], [-0.08, 0.26]].forEach(([x, y]) => {
           p.ball(s * 0.035, 0xc9a86a, x!, y!, 0.05, 'tofuPore', [1, 1, 0.4]);
         });
@@ -310,15 +288,15 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
           if (c.r > 0.85 && c.g > 0.8 && c.b > 0.7) c.setHex(0xf0c070);
           else if (c.r > 0.7 && c.g > 0.65 && c.b > 0.55) c.setHex(0xe8a84e);
         });
-        model.scale.multiplyScalar(1.28);
+        model.scale.multiplyScalar(1.12);
         // 龍のひげ状の細い束(左右へ何本も垂れる)
         [-1, 1].forEach((side) => {
-          for (let i = 0; i < 5; i++) {
-            const strand = p.cyl(s * 0.012, s * 0.02, s * (0.55 + i * 0.07), 0xf6d492,
-              side * (0.14 + i * 0.05), 0.42 - i * 0.03, 0.1, 'beardCandyStrand', side * (0.35 + i * 0.13));
+          for (let i = 0; i < 3; i++) {
+            const strand = p.cyl(s * 0.012, s * 0.018, s * (0.3 + i * 0.05), 0xf6d492,
+              side * (0.14 + i * 0.05), 0.48 - i * 0.02, 0.1, 'beardCandyStrand', side * (0.3 + i * 0.12));
             strand.material = bigFixMat(0xf6d492, { rough: 0.3 });
           }
-          p.cone(s * 0.05, s * 0.3, 0xd88a2e, side * 0.2, 0.92, -p.b.d * 0.2, 'dragonHorn', side * -0.35);
+          p.cone(s * 0.04, s * 0.2, 0xd88a2e, side * 0.2, 0.9, -p.b.d * 0.2, 'dragonHorn', side * -0.35);
         });
         p.face(0.66, 0.12, 0x6a3a10, 0x8a4a1e, 0.15);
         break;
@@ -378,10 +356,8 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         p.face(0.42, 0.1);
         break;
       }
-      // idx90(ジンジャーブレッド将軍)は対象外: 小修正側
-      // (models-name-fix.ts)が実測寸法基準でアイシング・ボタン・軍帽・
-      // 肩章まで完備しており、こちら(bind pose 箱基準)も重ねると
-      // 軍帽・肩章が頭から浮いて二重になっていた(2026/12/20 点検)。
+      case 90: // ジンジャーブレッド将軍: 飾りは small 側だけ(2026/12/20 二重付け・白い二重顔を解消)
+        break;
       default:
         break;
     }

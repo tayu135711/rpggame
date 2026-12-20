@@ -38,12 +38,12 @@ interface VillagerLook {
 const VILLAGER_LOOKS: Record<string, VillagerLook> = {
   // 元の「心配顔の老人」(頭巾+白ひげ+杖)はこの人に引き継ぐ
   '村の老人':         { kind: 'elder',  skin: 0xd8b088, robe: 0x7a8f6a, trim: 0xe8d29a, hair: 0xe8e8e8, hat: 'hood',     hatColor: 0x7a8f6a, beard: 'white',    prop: 'cane',   apron: null,     worried: true },
-  'パン屋のおじいさん': { kind: 'elder',  skin: 0xe8bc94, robe: 0xf4efe4, trim: 0xc98b4a, hair: 0xf2f2f2, hat: 'baker',    hatColor: 0xffffff, beard: 'white',    prop: 'basket', apron: 0xc98b4a, worried: false },
-  '先代の修行者':     { kind: 'elder',  skin: 0xc9a07a, robe: 0xf0ead8, trim: 0x2a4a7a, hair: null,     hat: 'headband', hatColor: 0xd03030, beard: 'white',    prop: 'cane',   apron: null,     worried: false },
+  'パン屋のおじいさん': { kind: 'elder',  skin: 0xe8bc94, robe: 0xf4efe4, trim: 0xc98b4a, hair: 0xf2f2f2, hat: 'baker',    hatColor: 0xe6d7b8, beard: 'white',    prop: 'basket', apron: 0xc98b4a, worried: false },
+  '先代の修行者':     { kind: 'elder',  skin: 0xc9a07a, robe: 0x33303a, trim: 0xd8c8a0, hair: null,     hat: 'headband', hatColor: 0xd03030, beard: 'white',    prop: 'cane',   apron: null,     worried: false },
   '南国のおばあ':     { kind: 'granny', skin: 0xc99565, robe: 0xe8845a, trim: 0xfff0b0, hair: 0xf0f0f0, hat: 'flower',   hatColor: 0xff6fa0, beard: 'none',     prop: 'basket', apron: null,     worried: false },
   '年老いた漁師':     { kind: 'elder',  skin: 0xb98558, robe: 0x3f6f8f, trim: 0xd8e8f0, hair: 0xe0e0e0, hat: 'straw',    hatColor: 0xe0c070, beard: 'white',    prop: 'rod',    apron: null,     worried: false },
   '港のおかみさん':   { kind: 'woman',  skin: 0xf0c8a0, robe: 0x3a8aa8, trim: 0xe8f4f8, hair: 0x6a3f28, hat: 'kerchief', hatColor: 0xd8505a, beard: 'none',     prop: 'basket', apron: 0xfff6e6, worried: false },
-  '炭焼き職人':       { kind: 'man',    skin: 0xc89a78, robe: 0x4a4a52, trim: 0x9a9aa4, hair: 0x2a2428, hat: 'headband', hatColor: 0xf0f0f0, beard: 'stubble',  prop: 'none',   apron: 0x2e2e34, worried: false, soot: true },
+  '炭焼き職人':       { kind: 'man',    skin: 0xc89a78, robe: 0x4a4a52, trim: 0x9a9aa4, hair: 0x2a2428, hat: 'headband', hatColor: 0xf0f0f0, beard: 'stubble',  prop: 'none',   apron: 0x2e2e34, worried: false },
   'わがし屋の女将':   { kind: 'woman',  skin: 0xf0c8a8, robe: 0x6a4a7a, trim: 0xe8c040, hair: 0x5a4a4a, hat: 'bun',      hatColor: 0xe8c040, beard: 'none',     prop: 'basket', apron: 0xfff6f0, worried: false },
 };
 
@@ -416,8 +416,7 @@ function buildVillagerNPC(opts?: { name?: string }) {
   const torso = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(d.top, d.bot, d.torsoH, 10), robe));
   torso.position.y = torsoY; torso.rotation.x = d.lean; add(torso);
   const midR = (d.top + d.bot) / 2;
-  const band = new THREE.Mesh(new THREE.TorusGeometry(d.top + 0.02, 0.03, 6, 16), trim);
-  band.position.y = d.legH + d.torsoH * 0.92; band.rotation.x = Math.PI / 2; add(band);
+  // 2026/12/20: 首の輪に見える帯は除去
 
   // 前掛け
   if (look.apron != null) {
@@ -566,15 +565,15 @@ function buildVillagerNPC(opts?: { name?: string }) {
   // 持ち物(体の高さの計算には含めない。縮尺は体と同じ k を掛ける)
   if (look.prop === 'cane') {
     const cane = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.85, 6), mat(0x6a4a2a));
-    cane.position.set(midR + 0.1, 0.45, 0.15); add(cane);
+    cane.position.set(midR + 0.02, 0.45, 0.12); // 手に密着 add(cane);
   } else if (look.prop === 'rod') {
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 1.5, 6), mat(0x6a4a2a));
-    rod.position.set(midR + 0.35, armY + 0.45, 0.35); rod.rotation.set(0.9, 0, -0.35); add(rod);
+    rod.position.set(midR + 0.15, armY + 0.4, 0.28); // 手に密着 rod.rotation.set(0.9, 0, -0.35); add(rod);
   } else if (look.prop === 'basket') {
     const bk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.2, 10), mat(0xb08040));
-    bk.position.set(-midR - 0.15, armY - 0.2, 0.25); add(bk);
+    bk.position.set(-midR - 0.03, armY - 0.2, 0.22); // 手に密着 add(bk);
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.02, 6, 12, Math.PI), mat(0x8a6030));
-    handle.position.set(-midR - 0.15, armY - 0.1, 0.25); add(handle);
+    handle.position.set(-midR - 0.03, armY - 0.1, 0.22); add(handle);
   } else if (look.prop === 'broom') {
     const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.1, 6), mat(0x6a4a2a));
     stick.position.set(midR + 0.1, 0.55, 0.2); add(stick);

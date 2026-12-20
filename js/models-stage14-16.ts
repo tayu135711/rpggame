@@ -130,7 +130,7 @@ function buildSoftServeSlime(opts: { ally?: boolean } = {}) {
   syrup.position.set(0.17, 1.19, 0.13);
   g.add(syrup);
 
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xb51f38 });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x2a2a2a }); // 2026/12/20: 目は黒く(赤い目は気持ち悪い)
   [-0.105, 0.105].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
     eye.position.set(ex, 0.72, 0.3); // 2026/12/03 修正(du): 下のスクープの表面の前に出す
@@ -582,7 +582,7 @@ function buildXiaolongbaoBomb(opts: { ally?: boolean } = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2015 : 0x5a1005 });
   [-0.14, 0.14].forEach(ex => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
-    eye.position.set(ex, 0.48, 0.4);
+    eye.position.set(ex, 0.55, 0.4); // 2026/12/20: 顔を上げる
     g.add(eye);
   });
 
@@ -950,8 +950,8 @@ function buildRottenOnigiri(opts: { ally?: boolean } = {}) {
   // カビの斑点
   const moldMat = new THREE.MeshStandardMaterial({ color: 0x4a7a2e, flatShading: true, roughness: 0.8 });
   const moldMat2 = new THREE.MeshStandardMaterial({ color: 0x77994a, flatShading: true, roughness: 0.8 });
-  // 斑点は顔(目・口)のまわりを避けて置く(2026/12/17 夜間点検)
-  [[-0.28, 0.72, 0.2, 0.09], [0.28, 0.42, 0.22, 0.07], [0.02, 0.8, 0.16, 0.08], [-0.3, 0.35, 0.12, 0.06], [0.3, 0.68, 0.05, 0.06]].forEach(([x, y, z, r], i) => {
+  // 斑点は顔のまわりを避けて置く。2026/12/20: カビ玉は3個程度に減らした
+  [[-0.28, 0.72, 0.2, 0.055], [0.28, 0.42, 0.22, 0.045], [0.02, 0.8, 0.16, 0.05]].forEach(([x, y, z, r], i) => {
     const spot = new THREE.Mesh(new THREE.SphereGeometry(r!, 7, 6), i % 2 ? moldMat2 : moldMat);
     spot.position.set(x!, y!, z!);
     g.add(spot);
@@ -963,7 +963,7 @@ function buildRottenOnigiri(opts: { ally?: boolean } = {}) {
   [-1, 1].forEach(side => {
     const eye = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.03), eyeMat);
     eye.position.set(side * 0.13, 0.6, 0.4);
-    eye.rotation.z = side * 0.45;
+    eye.rotation.z = side * 0.3; // 眉をそろえる
     g.add(eye);
   });
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.055, 7, 5), eyeMat);

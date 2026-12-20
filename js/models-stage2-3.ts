@@ -279,12 +279,12 @@ function buildTaiyakiNinjaEvolved() {
 /** はなみ団子三兄弟 (自然属性) */
 function buildMitarashiDangoTrio() {
   const g = new THREE.Group();
-  const glazeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, transparent: true, opacity: 0.5 });
+  const glazeMat = new THREE.MeshStandardMaterial({ color: 0x8a5a28, flatShading: true, transparent: true, opacity: 0.12 }); // 2026/12/20: 三色が茶色に洗われないよう薄く
   const eyeMat   = new THREE.MeshBasicMaterial({ color: 0x2a2a2a });
 
   // 2026/12/03 変更(dg): 三兄弟で色分け (下から よもぎ・プレーン・さくら)。
   // 三色(よもぎ・プレーン・さくら)がはなみ団子らしく見えるよう、つやは共通のままにする。
-  const ballColors = [0xdce0b0, 0xf0e0c0, 0xf0c8c0];
+  const ballColors = [0x7fb069, 0xfff6e8, 0xf28bb4]; // 2026/12/20: はなみ団子の緑・白・ピンクをはっきり
   [0.32, 0.72, 1.12].forEach((y, bi) => {
     const dangoMat = new THREE.MeshStandardMaterial({ color: ballColors[bi]!, flatShading: true });
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.32, 12, 10), dangoMat);
@@ -298,7 +298,7 @@ function buildMitarashiDangoTrio() {
     g.add(glaze);
 
     [-0.1, 0.1].forEach(ex => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), eyeMat);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), eyeMat); // 2026/12/20: 顔を大きく
       eye.position.set(ex, y + 0.02, 0.3);
       g.add(eye);
     });

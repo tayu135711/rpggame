@@ -299,6 +299,14 @@ function buildFoodMonsterModel(key: string): any | null {
       root.updateMatrixWorld(true);
     }
   }
+  // 2026/12/20 監視係判断: 待機中の沈み(bottom<0)と中心ずれ(centerX)を
+  // build時に内側へ寄せて補正する。クラーケンは底が-0.38沈み中心が0.27
+  // ずれていた。補正後は measuredSize.bottom/centerX=0 として扱い、
+  // 戦闘・フィールド・図鑑・冷蔵庫・影・追従の全経路で足元=0・中心=0になる。
+  if (def.visualSize) {
+    root.position.y -= def.visualSize[3];
+    root.position.x -= def.visualSize[4] || 0;
+  }
   const g = new THREE.Group();
   g.add(root);
   if (key === 'chickenBlob') addChickenBanchoCollar(g);
@@ -308,7 +316,8 @@ function buildFoodMonsterModel(key: string): any | null {
   if (def.visualSize) {
     g.userData.measuredSize = {
       width: def.visualSize[0], height: def.visualSize[1],
-      depth: def.visualSize[2], bottom: def.visualSize[3], centerX: def.visualSize[4] || 0,
+      // 沈み・中心ずれは上で補正済みなので bottom/centerX は0
+      depth: def.visualSize[2], bottom: 0, centerX: 0,
     };
   }
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨があればそれを指す。

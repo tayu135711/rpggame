@@ -185,7 +185,7 @@ function nameFixGold(g: any, b: NameFixBox, crown = true): void {
 
 function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1): void {
   const r = Math.min(b.w, b.h) * 0.15 * scale;
-  const y = b.top - r * 0.3; // 2026/12/20: 浮かせず頭に密着させる
+  const y = b.top - r * 0.55; // 2026/12/20: 浮かせず頭に密着させる(骨非追従のため深めに沈める)
   nfCyl(g, kind, r, r * 1.08, r * 0.62, color, b.cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
@@ -778,27 +778,31 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     } else {
       const cols = [0xe83a3a, 0xf28a26, 0xf7d23c, 0x4ac85a, 0x3a9ad8, 0x8a5ad8];
       cols.forEach((col, i) => {
-        nfTorus(g, 'rainbowArc', Math.max(b.w, b.h) * (0.52 - i * 0.055), 0.035, col,
-          b.cx, b.bottom + b.h * 0.72, b.cz - b.d * 0.35, undefined, undefined,
-          { emissive: col, emissiveIntensity: 0.35, roughness: 0.5 }, Math.PI);
+        // 2026/12/20: 虹が頭上へ大きく突出していたため、体の幅内に収まる
+        // 小さめ・細め・発光弱めにする(記号最小限・色は抑える)
+        nfTorus(g, 'rainbowArc', Math.max(b.w, b.h) * (0.34 - i * 0.036), 0.022, col,
+          b.cx, b.bottom + b.h * 0.58, b.cz - b.d * 0.35, undefined, undefined,
+          { emissive: col, emissiveIntensity: 0.18, roughness: 0.6 }, Math.PI);
       });
       const rand = nameFixRand(97);
       cols.slice(0, 3).forEach((col) => {
-        nfSphere(g, 'rainbowFluff', 0.09, col,
-          b.cx + (rand() * 2 - 1) * b.w * 0.38, b.bottom + b.h * (0.7 + rand() * 0.35), b.front - b.d * 0.1,
+        nfSphere(g, 'rainbowFluff', 0.07, col,
+          b.cx + (rand() * 2 - 1) * b.w * 0.34, b.bottom + b.h * (0.62 + rand() * 0.24), b.front - b.d * 0.1,
           [1, 0.85, 0.7], { transparent: true, opacity: 0.9, roughness: 0.9 });
       });
     }
     // わたあめの棒(斜めに添える)
     // 2026/12/20: 棒は体を貫通させず、中心下に短く添える
-    nfCyl(g, 'cottonStick', 0.03, 0.04, b.h * 0.55, 0xf2e0c0,
-      b.cx + b.w * 0.12, b.bottom + b.h * 0.18, b.cz - b.d * 0.2, [0, 0, 0.12]);
+    // 2026/12/20: 棒の下端が地面(bottom)より下へ刺さっていたため短くする
+    nfCyl(g, 'cottonStick', 0.03, 0.04, b.h * 0.38, 0xf2e0c0,
+      b.cx + b.w * 0.12, b.bottom + b.h * 0.24, b.cz - b.d * 0.2, [0, 0, 0.12]);
     // ふわふわの綿
     // 2026/12/19: 中心ずれ修正で体が中心に戻ると、綿が体の中に埋まって
     // 見えなくなったため、顔を避けて頭の周り・体の脇に置く
     const rand = nameFixRand(98);
+    // 2026/12/20: 綿が頭上(top)を超えて切れていたため、体の内側へ収める
     const fluffSpots: Array<[number, number]> = [
-      [-0.42, 0.94], [0.42, 0.97], [-0.5, 0.68], [0.5, 0.65], [-0.24, 1.1], [0.27, 1.12],
+      [-0.38, 0.88], [0.38, 0.9], [-0.44, 0.64], [0.44, 0.62], [-0.2, 0.94], [0.22, 0.95],
     ];
     fluffSpots.forEach(([fx, fy]) => {
       nfSphere(g, 'cottonFluff', 0.1 + rand() * 0.05, ev ? 0xfff0f6 : 0xfbd3e4,

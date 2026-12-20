@@ -474,6 +474,10 @@ function isStageClearPresentationOpen(): boolean {
 }
 
 function measureCelebrationModelHeight(model: any): number {
+  const measuredCeleb = model && model.userData && model.userData.measuredSize;
+  if (measuredCeleb && measuredCeleb.height > 0.1) {
+    return measuredCeleb.height * (Math.abs(model.scale && model.scale.y) || 1);
+  }
   try {
     const box = new THREE.Box3().setFromObject(model);
     const h = box.max.y - box.min.y;
@@ -4369,11 +4373,19 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
     const addBlobShadow = (obj: any) => {
       const box = new THREE.Box3().setFromObject(obj);
-      const sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
+      let sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
+      let shadowCx = (box.max.x + box.min.x) / 2, shadowCz = (box.max.z + box.min.z) / 2;
+      const measuredBlob = obj.userData && obj.userData.measuredSize;
+      if (measuredBlob) {
+        sx = measuredBlob.width * (Math.abs(obj.scale && obj.scale.x) || 1);
+        sz = measuredBlob.depth * (Math.abs(obj.scale && obj.scale.z) || 1);
+        shadowCx = obj.position.x + (measuredBlob.centerX || 0) * (Math.abs(obj.scale && obj.scale.x) || 1);
+        shadowCz = obj.position.z;
+      }
       const r = Math.max(0.2, Math.max(sx, sz) * 0.5 * 0.95);
       const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false }));
       blob.rotation.x = -Math.PI / 2;
-      blob.position.set((box.max.x + box.min.x) / 2, 0.012, (box.max.z + box.min.z) / 2);
+      blob.position.set(shadowCx, 0.012, shadowCz);
       crowd.add(blob);
     };
     if (m1) addBlobShadow(m1);
@@ -4398,7 +4410,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       try { cm = ct.build(); } catch (e) { cm = null; }
       if (!cm) return;
       // 大きすぎる個体はおさえる
-      const h = new THREE.Box3().setFromObject(cm).getSize(new THREE.Vector3()).y;
+      const measuredCrowd = cm.userData && cm.userData.measuredSize;
+      const h = measuredCrowd ? measuredCrowd.height
+        : new THREE.Box3().setFromObject(cm).getSize(new THREE.Vector3()).y;
       const sc = (h > 1.7 ? 1.7 / h : 1) * (0.88 + rnd() * 0.12);
       cm.scale.multiplyScalar(sc);
       cm.position.set(spot[0], 0, spot[1]);

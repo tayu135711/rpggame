@@ -1703,7 +1703,7 @@ function addDeterminedFaceParts(model: any, pairs: any[], modelInverse: any): nu
         return p.center.y < eyeY - diameter * 0.2 && p.center.y > eyeY - diameter * 4.2
           && p.size.x <= diameter * 2.6;
       }
-      return p.lum <= 110 && p.size.x >= diameter * 0.18 && p.size.x <= diameter * 1.7
+      return p.lum <= 190 && p.size.x >= diameter * 0.18 && p.size.x <= diameter * 2.6 // 2026/12/20 夜点検: 明るい口・広い口も既存と認める
         && p.size.y <= diameter * 0.9
         && p.center.y < eyeY - diameter * 0.35 && p.center.y > eyeY - diameter * 2.1;
     });
@@ -1956,7 +1956,7 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
 
   // 円板の目: 見つかったら大きさ調整をして、まばたき・表情の対象に加える。
   // 主人公(userData.openEyes を持つ)は専用の目パーツ切り替えがあるので対象外。
-  if (!model.userData?.openEyes && !model.userData?.faceTuned) {
+  if (!model.userData?.openEyes && !model.userData?.faceTuned && !determinedEyePairs.length) { // 夜点検: 球の目ペアと二重にしない
     const discEyes = findDiscEyeSets(model, modelInverse);
     if (discEyes.length) {
       tuneDiscEyes(model, discEyes);

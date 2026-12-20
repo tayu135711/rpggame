@@ -5446,7 +5446,8 @@ body.dialogue-active #dexstand-talk-hint {       /* ループ30: 列挙漏れ。
 body.boss-dialogue-staging #minimap-wrap,
 body.boss-dialogue-staging #stamina-badge,
 body.boss-dialogue-staging #dash-stamina-badge,
-body.boss-dialogue-staging #stage-guide-hint {
+body.boss-dialogue-staging #stage-guide-hint,
+body.boss-dialogue-staging #map-enemy-labels { /* 2026/12/20 夜点検: 会話中Lvラベルが旧位置に凍結していた */
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.25s ease;

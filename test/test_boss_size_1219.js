@@ -70,7 +70,7 @@ ok(food.indexOf('o.material = Array.isArray(o.material)')
   < food.indexOf("key === 'kraken' || key === 'gingerbreadMan'"),
   '明るさ補正は材質複製の後に当てる(共有材質を汚さない)');
 const nameFixSrc = nameFix;
-ok(nameFixSrc.includes('maxColor: 2.0'), 'ジンジャーの色調整上限が緩められている(maxColor)');
+ok(nameFixSrc.includes('maxColor: 2.4'), 'ジンジャーの色調整上限が緩められている(maxColor)');
 
 // バーガーは会話・フィールド配置・戦闘で巨大化の決まりがそろうこと
 ok((maze.match(/バーガーファイター' \? 5\.6/g) || []).length >= 2, 'バーガー幅上限5.6が会話と配置の両方');

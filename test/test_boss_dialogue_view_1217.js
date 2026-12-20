@@ -125,13 +125,16 @@ check('巨大ボスでも後方へ引き・横へずらし・高さ上限内',
       // 背中の画面占有率(箱の左右幅)。再採点で約40%+頭頂切れが
       // 減点だったため、占有36%以下・左端が中央を大きく越えない・
       // 頭頂が画面内に収まることを固定する。
+      // 2026/12/20 再採点79点: 細いボス(ステージ2・5)は占有24%でも
+      // 背の高さで大きく見えたため、span<=2.6 は占有20%以下に固定する。
       const occupancy = (Math.min(maxX, 1) - Math.max(minX, -1)) / 2;
+      const occupancyCap = span <= 2.6 ? 0.20 : 0.36;
       const pc = project(shot, aspect, 0, 0.85, 1.35);
       const pTop = project(shot, aspect, 0, 1.22, 1.35)[1];
       const pBot = project(shot, aspect, 0, 0, 1.35)[1];
       const camBossDist = Math.hypot(shot.camX, shot.camZ + 1.65);
       check(`主人公発話構図 ${name} aspect=${aspect.toFixed(2)}: 背中占有が小さく頭頂が切れず主人公が中央で読める`,
-        maxX <= 0.85 && minX >= -0.25 && occupancy <= 0.36 && maxY <= 0.9
+        maxX <= 0.85 && minX >= -0.25 && occupancy <= occupancyCap && maxY <= 0.9
           && Math.abs(pc[0]) <= 0.35 && (pTop - pBot) / 2 >= 0.10
           && camBossDist >= Math.max(3.8, span * 1.05),
         `bossNDCx=[${minX.toFixed(2)},${maxX.toFixed(2)}] occ=${(occupancy * 100).toFixed(0)}% `

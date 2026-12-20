@@ -765,7 +765,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       nameFixTint(g, [1.35, 1.28, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.55 }); // 2026/12/20: 深海でも顔が見える明るさへ
     }
     // 王冠は触手の先端(b.top)ではなく頭の上へ。浮いて見えたため下げる
-    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.85, -b.h * 0.24);
+    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 1.0, -b.h * 0.17);
   },
   // タコス/ブリトーファイター: 炎は炎
   93: (g, b, ev) => {

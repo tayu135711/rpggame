@@ -979,12 +979,40 @@ function openNutritionTrialEvent(): void {
       });
       return g;
     };
-    const you = person(0x2e8c96, 0x2e8c96, true);
-    you.position.set(-1.25, 0, 0);
+    // 実キャラ表示(2026/12/20 ユーザー要望): 主人公は選んだ実際の姿、
+    // 相手は証言している村人本人のNPCモデル。読み込み失敗時だけ仮の人形。
+    const fitHeight = (model: any, target: number) => {
+      try {
+        const box = new T.Box3().setFromObject(model);
+        const h = box.max.y - box.min.y;
+        if (h > 0.01) model.scale.multiplyScalar(target / h);
+        const box2 = new T.Box3().setFromObject(model);
+        model.position.y -= box2.min.y;
+      } catch (e) { /* 大きさ調整に失敗しても表示は続ける */ }
+      return model;
+    };
+    let you: any = null;
+    try {
+      if (typeof (window as any).buildHeroModel === 'function') {
+        you = (window as any).buildHeroModel((window as any).TRAINER);
+      }
+    } catch (e) { you = null; }
+    if (!you) you = person(0x2e8c96, 0x2e8c96, true);
+    fitHeight(you, 2.3);
+    you.position.x = -1.25;
+    you.position.z = 0;
     you.rotation.y = Math.PI / 2;
     scene.add(you);
-    const villager = person(0xd6783c, 0xd6783c, false);
-    villager.position.set(1.25, 0, 0);
+    let villager: any = null;
+    try {
+      if (typeof (window as any).buildVillagerNPC === 'function') {
+        villager = (window as any).buildVillagerNPC({ name: 'うわさ好きの村人' });
+      }
+    } catch (e) { villager = null; }
+    if (!villager) villager = person(0xd6783c, 0xd6783c, false);
+    fitHeight(villager, 2.3);
+    villager.position.x = 1.25;
+    villager.position.z = 0;
     villager.rotation.y = -Math.PI / 2;
     scene.add(villager);
     // 話者で切り替わる三人称視点(ボス会話と同じ考え方)

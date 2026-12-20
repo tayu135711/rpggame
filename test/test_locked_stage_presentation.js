@@ -141,7 +141,9 @@ check('やること帳はステージ総数を出さない',
   !todo.includes('${cleared}/${mainStages.length}') && todo.includes('${cleared} ステージクリア'));
 check('やること帳は未解放・未発見の島名を伏せる',
   todo.includes('const nextStageConcealed') && todo.includes('つぎの島を船で探そう')
-  && todo.includes('nextStageConcealed\n        ? `${cleared} ステージクリア・つぎの島を船で探そう`'));
+  && todo.includes('nextStageConcealed\n          ? `${cleared} ステージクリア・つぎの島を船で探そう`')
+  // 2026/12/20: 試練ゲート中だけは船で探す島ではなく試練の進捗を出す
+  && todo.includes('getTrialGateObjectiveInfo'));
 check('やること帳は回廊の総数を出さない',
   !todo.includes('${corridorCount}/${corridorTotal}') && todo.includes('${corridorCount}ステージ分を クリア済み'));
 

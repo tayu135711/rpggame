@@ -189,18 +189,25 @@ function cloneFoodMonsterScene(scene: any, key?: string): any {
       // 1より大きくしてテクスチャごと明るくする(共有材質は汚さない)。
       // ジンジャーはこの後に models-name-fix.ts の色調整(倍率+上限)が
       // 重なるため、そちらの上限も合わせて緩めてある(maxColor)。
-      // クラーケンの発光材質(元から光る部分)は上書きしない。
-      if (key === 'kraken' || key === 'gingerbreadMan') {
+      // 元から光る発光材質は上書きしない。
+      // 同日再採点: 戦闘idleでクラーケンはまだ暗い赤茶、ぷかぷかいかは
+      // 紫背景に沈む淡いピンクだったため、クラーケンをもう一段上げ、
+      // ぷかぷかいかにも補正を足した(会話は光ブーストで明るいため
+      // 上げ幅は控えめ。進化形は models-name-fix.ts 側で相殺する)。
+      if (key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss') {
         const mul: [number, number, number] = key === 'kraken'
-          ? [1.45, 1.36, 1.32] : [1.18, 1.14, 1.10];
+          ? [1.72, 1.60, 1.52]
+          : key === 'squidBoss' ? [1.34, 1.28, 1.24] : [1.18, 1.14, 1.10];
         (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
           if (m.color && typeof m.color.setRGB === 'function') {
             m.color.setRGB(m.color.r * mul[0], m.color.g * mul[1], m.color.b * mul[2]);
           }
-          if (key === 'kraken' && m.emissive && typeof m.emissive.setRGB === 'function'
+          if ((key === 'kraken' || key === 'squidBoss') && m.emissive
+            && typeof m.emissive.setRGB === 'function'
             && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {
-            // 暗い会話でも赤い体が沈まないよう、弱い赤の発光を足す
-            m.emissive.setRGB(0.12, 0.035, 0.03);
+            // 暗い戦闘背景でも体が沈まないよう、弱い発光を足す
+            if (key === 'kraken') m.emissive.setRGB(0.17, 0.05, 0.045);
+            else m.emissive.setRGB(0.08, 0.035, 0.045);
             if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1;
           }
         });

@@ -53,11 +53,13 @@ check('ボス発話は主人公の肩越しからボスを見る(背中で塞が
     `camX=${small.camX.toFixed(2)}`);
 }
 // 2026/12/20 厳し目再評価: 従来はカメラがボスに近すぎて背中・頭が
-// 右前景に大きく切れていた。ボス後方へさらに引き・横へずらし・少し
-// 上げた新構図を固定する(門・壁は既存の壁フェードが薄くする)。
+// 右前景に大きく切れていた。同日再採点でも背中約40%・頭頂切れが
+// 残ったため、さらに引き・横へずらし・高さを下げた構図を固定する
+// (門・壁は既存の壁フェードが薄くする)。
 check('プレイヤー発話はボスの後方へ引いて・少し上から主人公を見る',
-  playerShot.camZ < opts.bossZ - 2.2
-    && playerShot.camY > opts.bossHeight + 1.8
+  playerShot.camZ < opts.bossZ - 2.9
+    && playerShot.camY > opts.bossHeight + 1.0
+    && playerShot.camY < opts.bossHeight + 1.6
     && Math.abs(playerShot.lookX - opts.playerX) < 0.4
     && Math.abs(playerShot.lookZ - opts.playerZ) < 0.4
     && playerShot.lookZ > opts.bossZ,
@@ -73,7 +75,7 @@ const giant = playerShotFn({
   bossHeight: 4.3, bossSpan: 5.5, aspect: 740 / 360, sideSign: 1,
 });
 check('巨大ボスでも後方へ引き・横へずらし・高さ上限内',
-  giant.camZ < -1.65 - 2.2 && giant.camY <= 6.2 && Math.abs(giant.camX) > 2.7
+  giant.camZ < -1.65 - 2.9 && giant.camY <= 5.3 && Math.abs(giant.camX) > 3.7
     && Math.hypot(giant.camX, giant.camZ + 1.65) > 5.5 * 1.05,
   `cam=(${giant.camX.toFixed(2)},${giant.camY.toFixed(2)},${giant.camZ.toFixed(2)})`);
 
@@ -110,22 +112,30 @@ check('巨大ボスでも後方へ引き・横へずらし・高さ上限内',
         bossX: 0, bossZ: -1.65, playerX: 0, playerZ: 1.35,
         bossHeight: height, bossSpan: span, aspect, sideSign: 1,
       });
-      let maxX = -Infinity;
+      let maxX = -Infinity, minX = Infinity, maxY = -Infinity;
       for (const sx of [-span / 2, span / 2]) {
         for (const sy of [0, height]) {
           for (const sz of [-span * 0.3, span * 0.3]) {
-            maxX = Math.max(maxX, project(shot, aspect, sx, sy, -1.65 + sz)[0]);
+            const q = project(shot, aspect, sx, sy, -1.65 + sz);
+            maxX = Math.max(maxX, q[0]); minX = Math.min(minX, q[0]);
+            maxY = Math.max(maxY, q[1]);
           }
         }
       }
+      // 背中の画面占有率(箱の左右幅)。再採点で約40%+頭頂切れが
+      // 減点だったため、占有45%以下・左端が中央を大きく越えない・
+      // 頭頂が画面内に収まることを固定する。
+      const occupancy = (Math.min(maxX, 1) - Math.max(minX, -1)) / 2;
       const pc = project(shot, aspect, 0, 0.85, 1.35);
       const pTop = project(shot, aspect, 0, 1.22, 1.35)[1];
       const pBot = project(shot, aspect, 0, 0, 1.35)[1];
       const camBossDist = Math.hypot(shot.camX, shot.camZ + 1.65);
-      check(`主人公発話構図 ${name} aspect=${aspect.toFixed(2)}: ボスが切れず主人公が中央で読める`,
-        maxX <= 0.95 && Math.abs(pc[0]) <= 0.25 && (pTop - pBot) / 2 >= 0.11
+      check(`主人公発話構図 ${name} aspect=${aspect.toFixed(2)}: 背中占有が小さく頭頂が切れず主人公が中央で読める`,
+        maxX <= 0.75 && minX >= -0.22 && occupancy <= 0.45 && maxY <= 0.85
+          && Math.abs(pc[0]) <= 0.25 && (pTop - pBot) / 2 >= 0.11
           && camBossDist >= Math.max(3.8, span * 1.05),
-        `bossRightNDC=${maxX.toFixed(2)} playerNDC=(${pc[0].toFixed(2)},${pc[1].toFixed(2)}) `
+        `bossNDCx=[${minX.toFixed(2)},${maxX.toFixed(2)}] occ=${(occupancy * 100).toFixed(0)}% `
+          + `topNDC=${maxY.toFixed(2)} playerNDC=(${pc[0].toFixed(2)},${pc[1].toFixed(2)}) `
           + `playerH=${((pTop - pBot) / 2 * 100).toFixed(0)}% camBossDist=${camBossDist.toFixed(2)}`);
     }
   }

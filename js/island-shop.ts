@@ -1604,7 +1604,7 @@ function renderShopQuizRow() {
         <div class="shop-item-name">豆知識クイズ</div>
         <div class="shop-item-desc">正解すると コインか えさを もらえるよ (きょうの のこり ${remaining}かい)</div>
       </div>
-      <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
+      <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled aria-label="いどむ（きょうは おわり）"'}>${remaining > 0 ? 'いどむ' : 'きょうは おわり'}</button>
     </div>`;
 }
 
@@ -2294,7 +2294,7 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
       </div>
     </div>
     <div class="shop-item-row">
-      ${JANKEN_HANDS.map((h) => `<button class="btn shop-buy-btn" id="btn-janken-${h.id}" ${jankenRemaining > 0 ? '' : 'disabled'}>${h.label}</button>`).join('')}
+      ${JANKEN_HANDS.map((h) => `<button class="btn shop-buy-btn" id="btn-janken-${h.id}" ${jankenRemaining > 0 ? '' : `disabled aria-label="${h.label}（きょうは おわり）"`}>${jankenRemaining > 0 ? h.label : h.label + '・おわり'}</button>`).join('')}
     </div>`;
   const walletHtml = `
     <div class="diamond-wallet-bar">

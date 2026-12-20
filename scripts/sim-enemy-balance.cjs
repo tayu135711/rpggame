@@ -344,7 +344,15 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
       charged = false; ultCd = 2; ultCount++;
       const ultMult = (boss.ultMult || ultMultForStage(stage)) * (phase2 ? 1.25 : 1);
       for (const f of alive()) {
-        const dmg = enemyDamage(boss.atk, ultMult, f);
+        let dmg = enemyDamage(boss.atk, ultMult, f);
+        // 2026/12/20 修正: doubleStrike必殺の追撃が抜けていた(実コード battle-ui.ts:
+        // 追撃は atk*0.75*bossAtk*0.45*(0.9..1.2)、ぼうぎょで半減)。
+        // わたあめおばけ(S16)等で勝率を過大評価していたため実式に合わせる。
+        if (boss.ultEffect === 'doubleStrike') {
+          let follow = boss.atk * 0.75 * scale.bossAtk * 0.45 * (0.9 + rand() * 0.3);
+          if (f.defending) follow *= 0.5;
+          dmg += Math.max(1, Math.round(follow));
+        }
         ultHits.push(dmg);
         f.hp -= dmg;
         if (stage === 12 && phase2 && f.hp > 0 && rand() < 0.5) f.sleep = 1;

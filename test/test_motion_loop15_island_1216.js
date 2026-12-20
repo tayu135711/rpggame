@@ -127,10 +127,9 @@ const scene = read('js/island-scene.ts');
 // 2. 独立rAF/タイマーの縦持ち停止
 // 2026/12/16 追随(loop57島): 縦持ちに加え reduced-motion でも止めるため
 // 条件が「縦持ち || reduced ? 0 : …」の形になった。縦持ちdt=0自体は不変。
-check('2 図鑑ビューア・冷蔵庫は縦持ちdt=0',
-  (dex.match(/isPortraitOrientationBlocked\?\.\(\)[\s\S]{0,80}?\? 0/g) || []).length >= 2
-  && dex.includes('_viewerVirtualSec += frameDt;')
-  && dex.includes('boxFridgeVirtualSec += fridgeDt;'));
+check('2 図鑑ビューアは縦持ちdt=0',
+  (dex.match(/isPortraitOrientationBlocked\?\.\(\)[\s\S]{0,80}?\? 0/g) || []).length >= 1
+  && dex.includes('_viewerVirtualSec += frameDt;'));
 check('2 見た目プレビューは縦持ちdt=0',
   appearance.includes('isPortraitOrientationBlocked?.()')
   && appearance.includes('st.virtualMs += frameDtMs;'));
@@ -152,12 +151,6 @@ check('2 食事タイマー(1000/1900/2750/3200ms)は保留経由で長さ不変
   (stomach.match(/fighterEatAnimationTimers\.push\(scheduleStomachHeldTimeout/g) || []).length === 5
   && stomach.includes('}, 1000));') && stomach.includes('}, 1900));')
   && stomach.includes('}, 2750));') && stomach.includes('}, 3200));'));
-
-// 3. 冷蔵庫リサイズ再構築で位相0を描かない
-check('3 再構築は保持仮想秒を初回描画前に復元する',
-  dex.includes('initBoxFridgeScene(canvas, boxFridgeVirtualSec);')
-  && dex.includes('boxFridgeVirtualSec = restoreVirtualSec ?? 0;')
-  && !dex.includes('boxFridgeVirtualSec = keepVirtualSec;'));
 
 // 4. ウキ・糸が竿包絡へ追随
 {

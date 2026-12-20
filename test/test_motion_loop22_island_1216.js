@@ -3,8 +3,7 @@
 //    光輪)が頭から再生される(showを一度外してリフロー)。演出長3200msは不変。
 // 2. 釣り失敗リール: ウキが竿先で等倍のまま二値消失せず、最後の20%(76ms)で
 //    縮んでから消える。軌跡・380ms・判定は不変。
-// 3. 冷蔵庫(ボックス): リサイズ再構築で仲間の向きが初期向きへ跳ばず、
-//    再構築前の向きを引き継ぐ。歩行位相・速度は不変。
+// 3. 旧3D棚の再構築向き引き継ぎは、未使用コード削除に伴い対象外。
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -63,15 +62,6 @@ check('2 失敗リール長380ms・軌跡不変',
   fishing.includes('const FISH_FAIL_MS = 380;')
   && fishing.includes('bx = reel.from.x + (tx - reel.from.x) * e;'));
 
-// 3. 冷蔵庫再構築で向きを引き継ぐ
-check('3 再構築前に向きを控える',
-  dex.includes('const prevRotationY = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.model.rotation.y]));'));
-check('3 控えは破棄より前',
-  dex.indexOf('prevRotationY') < dex.indexOf('disposeBoxFridgeScene();', dex.indexOf('function initBoxFridgeScene')));
-check('3 初回は従来の初期向き、再構築は引き継ぎ',
-  dex.includes('model.rotation.y = prevRotationY.get(fighter) ?? (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);'));
-check('3 選択リング不透明度の引き継ぎも維持',
-  dex.includes('prevRingOpacity.get(fighter)'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

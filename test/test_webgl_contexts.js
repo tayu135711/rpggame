@@ -63,17 +63,11 @@ check('3大レンダラーが台帳に登録されている',
   && /registerWebglContext\('島'/.test(islandSceneSrc)
   && /registerWebglContext\('戦闘'/.test(battleSceneSrc));
 
-/* ---------- A: ジオラマと冷蔵庫 ---------- */
-console.log('\n[A] ジオラマ撮影と冷蔵庫の破棄で forceContextLoss()');
+/* ---------- A: ジオラマ ---------- */
+console.log('\n[A] ジオラマ撮影の破棄で forceContextLoss()');
 check('ジオラマ撮影が toDataURL のあと dispose() + forceContextLoss() する',
   /renderer\.dispose\(\);\s*\n(?:.*\n)*?.*forceContextLoss/.test(islandStageSrc)
   && /getStagePreviewDioramaUrl/.test(islandStageSrc));
-check('冷蔵庫の disposeBoxFridgeScene() が dispose() + forceContextLoss() する',
-  /function disposeBoxFridgeScene[\s\S]*?forceContextLoss/.test(islandDexSrc));
-check('冷蔵庫は台帳に登録され、破棄で登録から外れる',
-  /registerWebglContext\('冷蔵庫'/.test(islandDexSrc) && /unregisterWebglContext\(boxFridgeRenderer\.domElement\)/.test(islandDexSrc));
-check('冷蔵庫は作り直すときに canvas を新しいものに取り替える(ロスト済み canvas の使い回し防止)',
-  /function initBoxFridgeScene[\s\S]*?replaceChild\(freshCanvas, canvas\)/.test(islandDexSrc));
 
 /* ---------- B: 図鑑3Dビューア ---------- */
 console.log('\n[B] 図鑑3Dビューアを閉じたら破棄する');
@@ -185,8 +179,6 @@ check('3大レンダラーは LinearEncoding + NoToneMapping のまま',
   /renderer\.outputEncoding = THREE\.LinearEncoding;\s*\nrenderer\.toneMapping = THREE\.NoToneMapping;/.test(mainSrc)
   && /islandRenderer\.outputEncoding = THREE\.LinearEncoding;\s*\nislandRenderer\.toneMapping = THREE\.NoToneMapping;/.test(islandSceneSrc)
   && /battleRenderer\.outputEncoding = THREE\.LinearEncoding;\s*\nbattleRenderer\.toneMapping = THREE\.NoToneMapping;/.test(battleSceneSrc));
-check('冷蔵庫だけ sRGBEncoding のまま(共用していないので色は変わらない)',
-  /boxFridgeRenderer\.outputEncoding = THREE\.sRGBEncoding;/.test(islandDexSrc));
 
 /* ---------- 外見プレビュー: 2回目オープンで真っ黒になる落とし穴 ---------- */
 console.log('\n[外見プレビュー] forceContextLoss した canvas の使い回し防止');
@@ -206,7 +198,7 @@ const creationSites = [
   ['js/island-dex.ts', islandDexSrc], ['js/island-stage.ts', islandStageSrc], ['js/appearance-chooser.ts', appearanceSrc],
 ];
 const totalRenderers = creationSites.reduce((n, [, src]) => n + count(src, /new THREE\.WebGLRenderer/g), 0);
-check(`WebGLRenderer の作成場所は12か所→9か所(店3→1、撮影2→1) (現在 ${totalRenderers} か所)`, totalRenderers === 9);
+check(`WebGLRenderer の作成場所は12か所→8か所(店3→1、撮影2→1、旧3D棚削除) (現在 ${totalRenderers} か所)`, totalRenderers === 8);
 check('読み込み時に作られる常駐コンテキストは3個(フィールド・島・戦闘)。店と撮影は遅延生成で、作るまでは台帳にも載らない',
   /registerWebglContext\('フィールド'/.test(mainSrc) && /registerWebglContext\('島'/.test(islandSceneSrc)
   && /registerWebglContext\('戦闘'/.test(battleSceneSrc)
@@ -216,15 +208,13 @@ check('読み込み時に作られる常駐コンテキストは3個(フィー�
   && !/registerWebglContext\('ポートレート'/.test(partySrc));
 
 /* ---------- 既存の表示まわりが壊れていない ---------- */
-console.log('\n[既存の表示まわり] 店・図鑑・冷蔵庫・アイコン/ポートレートの入口が残っている');
+console.log('\n[既存の表示まわり] 店・図鑑・アイコン/ポートレートの入口が残っている');
 check('店の開閉関数は残っている',
   /function openItemShop/.test(islandShopSrc) && /function closeItemShop/.test(islandShopSrc)
   && /function openDiamondShop/.test(islandShopSrc) && /function closeDiamondShop/.test(islandShopSrc)
   && /function openFusionShop/.test(islandFusionSrc) && /function closeFusionShop/.test(islandFusionSrc));
 check('図鑑ビューアの開閉関数は残っている',
   /function openDex3DViewer/.test(islandDexSrc) && /function closeDex3DViewer/.test(islandDexSrc));
-check('冷蔵庫の初期化・破棄関数は残っている',
-  /function initBoxFridgeScene/.test(islandDexSrc) && /function disposeBoxFridgeScene/.test(islandDexSrc));
 check('ジオラマ撮影関数は残っている',
   /function getStagePreviewDioramaUrl/.test(islandStageSrc));
 check('外見プレビューの開始・停止関数は残っている',

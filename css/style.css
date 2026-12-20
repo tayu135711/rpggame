@@ -14310,78 +14310,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   background: linear-gradient(135deg, rgb(98,191,208), rgb(52,127,157));
   border-color: rgb(233,252,255);
 }
-.box-fridge-showcase {
-  position: relative;
-  flex: 0 0 auto;
-  margin: 2px 0 7px;
-  padding: 8px 10px 7px;
-  overflow: hidden;
-  border: 2px solid rgba(100, 174, 193, .72);
-  border-radius: 15px;
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.98), transparent 58%),
-    linear-gradient(160deg, rgb(246,254,255) 0%, rgb(217,241,245) 48%, rgb(185,223,232) 100%);
-  box-shadow: inset 0 0 22px rgba(255,255,255,.88), 0 4px 12px rgba(42, 105, 127, .16);
-}
-.box-fridge-showcase::before,
-.box-fridge-showcase::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  pointer-events: none;
-  border-radius: 50%;
-  background: rgba(255,255,255,.6);
-  filter: blur(1px);
-}
-.box-fridge-showcase::before { width: 90px; height: 90px; top: -52px; left: 8%; }
-.box-fridge-showcase::after { width: 130px; height: 130px; bottom: -98px; right: 7%; }
-.box-fridge-heading,
-.box-fridge-caption,
-.box-fridge-more {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  color: rgb(36,90,114);
-  font-size: var(--fs-xs);
-  font-weight: 900;
-}
-.box-fridge-heading { padding: 0 2px 5px; letter-spacing: .04em; }
-.box-fridge-heading span:first-child { font-size: 13px; }
-.box-fridge-heading span:last-child { color: rgb(57,127,153); }
-.box-fridge-canvas {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  height: clamp(145px, 24vh, 205px);
-  border: 1px solid rgba(111, 174, 193, .6);
-  border-radius: 10px;
-  background: linear-gradient(180deg, rgb(233,251,255), rgb(199,232,238));
-  box-shadow: inset 0 2px 14px rgba(52, 119, 142, .16);
-}
-.box-fridge-fallback {
-  min-height: 96px;
-  align-items: center;
-  justify-content: center;
-  color: rgb(57,127,153);
-  font-weight: 900;
-}
-.box-fridge-fallback:not([hidden]) { display: flex; }
-.box-fridge-caption { justify-content: center; padding-top: 5px; color: rgb(71,119,137); font-weight: 800; }
-.box-fridge-more { justify-content: center; padding-top: 2px; color: rgb(49,116,140); }
 .denpa-tab-box .denpa-grid-wrapper { margin-top: 2px !important; }
 .denpa-tab-box .denpa-roster-grid { border: 1px solid rgba(101, 172, 192, .38); border-radius: 10px; background: rgba(238, 251, 253, .72); }
 .denpa-tab-box .denpa-slot { border-color: rgba(94, 166, 188, .58); background: rgba(255,255,255,.82); box-shadow: inset 0 0 8px rgba(129, 199, 213, .18); }
 .denpa-tab-box .denpa-slot.selected { border-color: rgb(45,145,173) !important; box-shadow: 0 0 0 2px rgba(255,255,255,.9), inset 0 0 0 2px rgba(92, 187, 209, .4) !important; }
-@media (max-height: 700px) {
-  .box-fridge-canvas { height: 135px; }
-  .box-fridge-showcase { padding: 5px 8px; margin-bottom: 3px; }
-  .box-fridge-caption { display: none; }
-}
-
 /* ステージ選択: 3つ目のイベントタブ */
 .stage-tab-event {
   background: linear-gradient(180deg, rgb(248,213,109), rgb(217,154,39));
@@ -14632,14 +14564,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #party-box:not(.equipment-mode) .denpa-tab-box { --box-ice-ink: rgb(36,59,73); --box-ice-line: rgba(65,104,119,.28); }
 #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-title { color: rgb(36,59,73); }
 #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tab.active { border-color: rgb(49,93,112); background: rgb(49,93,112); color: rgb(255,255,255); }
-.box-fridge-showcase { margin: 5px 0 10px; padding: 12px 13px 10px; border: 1px solid rgba(70,112,129,.36); border-radius: 7px; background: linear-gradient(180deg, rgb(232,240,241) 0%, rgb(213,226,228) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), inset 0 -18px 28px rgba(57,91,105,.08); }
-.box-fridge-showcase::before, .box-fridge-showcase::after { display: none; }
-.box-fridge-heading { color: rgb(41,73,88); letter-spacing: .07em; }
-.box-fridge-heading span:first-child { font-size: 12px; }
-.box-fridge-heading span:last-child { color: rgb(88,113,123); font-weight: 700; }
-.box-fridge-canvas { border: 1px solid rgba(59,91,105,.38); border-radius: 4px; background: linear-gradient(180deg, rgb(220,233,235), rgb(199,217,220)); box-shadow: inset 0 2px 12px rgba(40,66,78,.12), 0 1px 0 rgba(255,255,255,.85); }
-.box-fridge-caption { color: rgb(80,106,116); font-size: 12px; font-weight: 700; }
-.box-fridge-more { color: rgb(52,91,107); }
 .denpa-tab-box .denpa-roster-grid { border: 1px solid rgba(52,83,96,.20); border-radius: 6px; background: rgba(255,255,255,.58); }
 .denpa-tab-box .denpa-slot { border-color: rgba(65,104,119,.28); border-radius: 5px; background: rgba(250,253,252,.88); box-shadow: none; }
 .denpa-tab-box .denpa-slot.selected { border-color: rgb(49,93,112) !important; box-shadow: inset 0 0 0 1px rgb(49,93,112) !important; }
@@ -15699,48 +15623,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   height: calc(var(--grid-rows, 3) * var(--slot-h) + (var(--grid-rows, 3) - 1) * 6px + 16px);
 }
 .denpa-roster-footer[hidden] {
-  display: none;
-}
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-showcase {
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  flex: 1 1 180px;
-  flex-direction: column;
-  min-height: 96px;
-  max-height: 280px;
-  margin: 4px 0 2px;
-  padding: 6px;
-}
-/* 見出しは絵の左上に小さく重ねる(1行ぶんの高さを節約して、冷蔵庫の絵を大きく見せる) */
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-heading {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 3;
-  padding: 0;
-  pointer-events: none;
-}
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-heading span:first-child {
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(34, 76, 92, .78);
-  color: rgb(255, 255, 255);
-  font-size: 12px;
-}
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-heading span:last-child {
-  display: none;
-}
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-canvas {
-  flex: 1 1 0;
-  height: 0;
-  min-height: 80px;
-}
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-caption {
-  display: none;
-}
-#party-box:not(.equipment-mode) .denpa-tab-box .box-fridge-more:empty {
   display: none;
 }
 /* ボックスは開いた時点で先頭の仲間が選ばれ、操作ボタンが下に出ているので、「仲間を選ぶと…」の案内は要らない */
@@ -21239,10 +21121,6 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 @media (orientation: landscape) and (max-height: 390px) {
   /* 360/300pxでは栄養パネルがあると一覧が帯になるため畳む(栄養メモは通常高さで読める) */
   #party-box #nutrition-status-panel { display: none; }
-}
-@media (orientation: landscape) and (max-height: 430px) {
-  /* ボックスの説明帯があると一覧が帯になるため畳む */
-  #party-box .box-fridge-showcase { display: none; }
 }
 @media (orientation: landscape) and (max-height: 430px) {
   #party-box .roster-role-banner { display: none; }

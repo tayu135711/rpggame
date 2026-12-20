@@ -3,8 +3,8 @@
 // 2. 装備一覧も再生成のため、試着・決定・おまかせで先頭へ戻っていた。
 // 3. 料理の段替えは一覧要素を使い回すため、前段のスクロール位置が残り先頭が隠れていた。
 // 4. 飾り付けの手順ステップ・配置可否・選択時ボタンが二値で替わっていた。
-// 5. 冷蔵庫の歩行と図鑑ビューアの待機モーションが reduced-motion でも動き続けていた。
-// 6. 一覧再描画で冷蔵庫の歩行位相が0へ戻り、全員が跳んでいた。
+// 5. 図鑑ビューアの待機モーションが reduced-motion でも動き続けていた。
+// 6. 旧3D棚の歩行位相は、未使用コード削除に伴い対象外。
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -73,24 +73,13 @@ const block = at > 0 ? css.slice(at) : '';
     && deco.includes('setDecorationActionBtn(pickBtn, !placementActive);'));
 }
 
-// 5. reduced-motion漏れ(数値: fridge仮想時計+1.0秒/秒→0、viewer自動回転0.36rad/秒→0)
+// 5. reduced-motion漏れ(数値: viewer自動回転0.36rad/秒→0)
 {
-  check('5 冷蔵庫はreducedで仮想時計を止め、選択リングは目標値(0/0.95)へ即時反映',
-    dex.includes('let boxFridgeReducedMotion = false;')
-    && dex.includes('|| boxFridgeReducedMotion)')
-    && dex.includes('if (boxFridgeReducedMotion) actor.ringOpacity = ringTarget;'));
   check('5 ビューアはreducedで待機時計と自動回転を止め、押したアクションだけ進める',
     dex.includes('let _viewerReducedMotion = false;')
     && dex.includes("|| (_viewerReducedMotion && _viewerAction === 'idle'))")
     && dex.includes('if (_viewerAutoRotate && !_isDragging && !_viewerReducedMotion) {')
     && dex.includes('delete (_viewerModelWrapper as any).userData.viewerBlendFrom;'));
-}
-
-// 6. 冷蔵庫位相の再描画跳び(数値: 仮想秒10→0で歩行位相が跳んでいたのを保持)
-{
-  check('6 一覧再描画でも保持仮想秒を渡し、歩行位相を0へ戻さない',
-    dex.includes('if (fridgeCanvas) initBoxFridgeScene(fridgeCanvas, boxFridgeVirtualSec);')
-    && dex.includes('boxFridgeVirtualSec = restoreVirtualSec ?? 0;'));
 }
 
 // 横展開: reduced / 縦持ち + loop43〜56再発確認

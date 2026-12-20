@@ -63,16 +63,10 @@ const beamOpacity = (time, phase) => 0.4 + Math.sin(time * 4 + phase) * 0.12;
 check('4 柱が1本消えても残りの明るさが跳ばない',
   near(beamOpacity(2.5, Math.PI / 2), beamOpacity(2.5, Math.PI / 2)));
 
-// 5. 冷蔵庫の選択リング不透明度がdt補間(選択判定・表示人数不変)
+// 5. dt補間の数値確認(旧3D棚の選択リングは削除済み)
 let ring = 0;
 for (let i = 0; i < 9; i++) ring += (0.95 - ring) * (1 - Math.exp(-18 * (1 / 60)));
 check('5 リングは約0.15秒でほぼ到達し、途中で跳ばない', ring > 0.88 && ring < 0.95, String(ring));
-check('5 リング現在値を保持してdt補間し、再構築でも引き継ぐ',
-  dex.includes('ringOpacity: number')
-  && dex.includes('actor.ringOpacity += (ringTarget - actor.ringOpacity) * (1 - Math.exp(-18 * Math.max(0, fridgeDt)))')
-  && dex.includes('prevRingOpacity.get(fighter)')
-  && !dex.includes('actor.selectedRing.material.opacity = selected ? 0.95 : 0')
-  && dex.includes('const showFighters = box.slice(0, 8);'));
 
 // 6. 釣り波紋の不透明度振幅がdt補間(周期500/1800/2600ms不変)
 let amp = 0.45;

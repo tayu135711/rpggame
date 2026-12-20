@@ -478,8 +478,11 @@ function companionScaleFor(model: any, where: 'field' | 'island'): number {
   const fallback = where === 'field' ? 0.65 : 0.48;
   const ref = 1.69 * (where === 'field' ? PLAYER_FIELD_SCALE : PLAYER_ISLAND_SCALE);
   const r = COMPANION_HEIGHT_RATIO[where];
-  const box = new THREE.Box3().setFromObject(model);
-  const rawH = box.max.y - Math.min(0, box.min.y);
+  // 2026/12/20 夜点検: 素材モデルはbind箱と実寸がずれ、パンプキン味方が
+  // 約14%大きかった。実測寸法があれば優先する。
+  const measured = model && model.userData && model.userData.measuredSize;
+  const box = measured ? null : new THREE.Box3().setFromObject(model);
+  const rawH = measured ? measured.height : (box.max.y - Math.min(0, box.min.y));
   if (!Number.isFinite(rawH) || rawH < 0.1) return fallback;
   const h = Math.max(r.min * ref, Math.min(r.max * ref, r.median * ref * Math.sqrt(rawH / COMPANION_REF_RAW_HEIGHT)));
   return h / rawH;

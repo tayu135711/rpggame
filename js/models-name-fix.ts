@@ -150,6 +150,9 @@ function nameFixTint(g: any, mul: [number, number, number],
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     mats.forEach((m: any) => {
       if (!m.color) return;
+      // 2026/12/20 夜点検: 保護印の目(金色の目等)と白目は染めない
+      if (m.userData && m.userData.preserveBossEyeColor) return;
+      if (m.color.r > 0.92 && m.color.g > 0.92 && m.color.b > 0.92) return;
       const c = m.color;
       const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
       const sat = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
@@ -501,7 +504,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nameFixTint(g, [1.28, 0.72, 0.76], { lerpTo: 0xc21030, lerpAmt: 0.2, emissive: 0x550010, emissiveIntensity: 0.18 }); // 2026/12/20: 赤は一部だけ強く
   },
   // おにぎりロード: 黄金は金色
-  40: (g, b, ev) => { if (ev) nameFixGold(g, b); },
+  40: (g, b, ev) => { if (ev) nameFixGold(g, b, false); }, // 本体の金兜と王冠二重にしない(夜点検)
   // マロンライダー: 黄金は金色
   41: (g, b, ev) => { if (ev) nameFixGold(g, b); },
   // ダークモンブラン: 真夜中はより暗く+星と月(目はピンクのまま)

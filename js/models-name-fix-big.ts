@@ -27,8 +27,14 @@ function bigFixMat(color: number, opts: { rough?: number; metal?: number; emissi
   return m;
 }
 
-/** モデルの外接箱(モデル座標)。モデル自体の scale を割り戻して子座標に合わせる */
+/** モデルの外接箱(モデル座標)。2026/12/20 夜点検: 足元オーラ輪・小修正記号を
+ * 含む全体箱だと進化形で顔・王冠が前方へ浮いた。小側 nameFixBox
+ * (オーラ・記号除外+実測寸法優先)にそろえる。 */
 function bigFixBox(model: any): BigFixBox {
+  if (typeof nameFixBox === 'function') {
+    const b = nameFixBox(model);
+    return { w: b.w, h: b.h, d: b.d, cx: b.cx, baseY: b.bottom, frontZ: b.front, topY: b.top };
+  }
   const box = new THREE.Box3().setFromObject(model);
   const sx = model.scale.x || 1, sy = model.scale.y || 1, sz = model.scale.z || 1;
   const px = model.position.x || 0, py = model.position.y || 0, pz = model.position.z || 0;
@@ -178,34 +184,26 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
     const p = new BigFixPainter(model);
     const s = Math.min(p.b.w, p.b.h);
     switch (idx) {
-      case 1: // バースデーケーキ王: ろうそく3本+大きな王冠
-        // 2026/12/20: 城のような大きな王冠+長いろうそくは小さく密着
-        p.crown(1.0, 0.19);
-        [-0.3, 0, 0.3].forEach((x, i) => {
-          p.cyl(s * 0.03, s * 0.03, s * 0.18, [0xff8fb0, 0x7fd0ff, 0xffd75e][i]!, x, 1.02, -p.b.d * 0.18, 'candle');
-          const flame = p.cone(s * 0.032, s * 0.09, 0xffa02e, x, 1.15, -p.b.d * 0.18, 'candleFlame');
-          flame.material = bigFixMat(0xffa02e, { emissive: 0xff8a1e });
-        });
+      case 1: // バースデーケーキ王: 本体に王冠・ろうそく・さくらんぼがあるため
+        // big側で重ねない(2026/12/20 夜点検: 二重付け・浮き解消)
         break;
       case 9: // 羊羹将軍: 切り口の艶面+将軍の記号
         // 2026/12/20: 体を覆う切り口の板は除去し、顔+将軍の記号だけ
-        p.face(0.66, 0.03);
+        // 本体に金色の目・眉・口があるため顔は重ねない(夜点検)
         p.generalGear(0x3a2438, 1.0, evolved ? 2 : 1);
         break;
       case 13: // マスクメロン将軍: 網目の前に顔+将軍の記号
-        p.face(0.58, 0.04);
+        // 本体に目・眉・口があるため顔は重ねない(夜点検)
         p.generalGear(0x3f6b2e, 1.02, evolved ? 2 : 1);
         break;
       case 15: // ケガ二マン: 包帯は small 側の細いものだけ(2026/12/20 二重付け解消)
         break;
       case 16: // 水しぶきの分身: 飛沫+顔
-        p.face(0.55, 0.03, 0x14425e, 0x1a6a8a);
+        // 本体に白い目があるため顔は重ねない(夜点検)
         p.droplets(0x7fd8f2, 6, 0.72);
         p.torus(s * 0.42, s * 0.035, 0xbfeefc, 0, 0.1, -p.b.d * 0.4, 'splashRing').rotation.x = Math.PI / 2;
         break;
-      case 17: // 海の精霊: 顔+波の冠+しぶき
-        // 2026/12/20: 波の冠・枝のような飛沫・足元の輪は除去し、顔だけ戻す
-        p.face(0.62, 0.03, 0x0e3a52, 0x146a8a);
+      case 17: // 海の精霊: 本体に白い目があるため顔は重ねない(夜点検)
         break;
       case 27: // うでぐるぐるソーセージ: 連結した輪を正面へ
         for (let i = 0; i < 7; i++) {
@@ -215,12 +213,7 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         }
         p.face(0.48, 0.14);
         break;
-      case 29: // 溶岩ステーキ王: 焼き目+溶岩のひび+大きな王冠
-        // 2026/12/20: X光線のようなひびは除去し、焼き目は細く
-        [-0.24, 0, 0.24].forEach((x) => {
-          p.box(s * 0.045, p.b.h * 0.36, 0.025, 0x4a2415, x, 0.42, 0.025, 'grillMark', 0.5);
-        });
-        p.crown(1.0, 0.19);
+      case 29: // 溶岩ステーキ王: 本体にシェフ帽と焼き目があるため重ねない(夜点検)
         break;
       case 30: // くるくるクロワッサン: 渦巻きを正面へ+少し大きく
         model.scale.multiplyScalar(1.05);
@@ -240,7 +233,7 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
       case 35: // 大あくびフランスパン将軍 / 目覚めの進化形
       case 73: { // ねむたげフランスパン元帥
         const awake = idx === 35 && evolved;
-        if (awake) p.face(0.55, 0.04); // 眠い形は閉じた目+あくびだけ(二重顔にしない)
+        // 目覚め形は小側の目覚め目+本体の目があるためbig顔は重ねない(夜点検)
         if (!awake) {
           // 眠い目(閉じた弧)+あくびの丸い口+Zzz
           [-1, 1].forEach((side) => {
@@ -257,23 +250,12 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         p.generalGear(idx === 73 ? 0x24304a : 0x4a3220, 1.02, idx === 73 ? 3 : 1);
         break;
       }
-      case 36: case 37: case 38: { // カニ衛兵隊長・壱/弐/参
-        const colors = [0x8a5adf, 0x3a7bd8, 0x3fae5a];
-        const claw = [0xb08ae8, 0x6ab0f0, 0x6fd88a][idx - 36]!;
-        p.crabParts(claw, colors[idx - 36]!);
-        // 2026/12/20: 軍帽+肩章の二重付けはやめ、爪・脚・目玉だけ
+      case 36: case 37: case 38: // カニ衛兵隊長: 本体に爪・脚・目があるため重ねない(夜点検)
+      case 39: // カニロード: 本体に爪・脚・目・王冠があるため重ねない(夜点検)
         break;
-      }
-      case 39: // カニロード: 大きな爪+王冠
-        p.crabParts(0xe84a6a, 0x8a2440);
-        p.crown(1.02, 0.19);
+      case 40: // おにぎりロード: 本体に梅干し・金兜、小側に黄金記号があるため
+        // big王冠は重ねない(2026/12/20 夜点検: 王冠二重解消)
         break;
-      case 40: { // おにぎりロード: 三角の輪郭+海苔+王冠
-        // 2026/12/20: 体を覆う巨大な白三角+海苔+二重顔は除去し、
-        // 王冠だけ小さく密着させる(本体のおにぎり姿を出す)
-        p.crown(1.0, 0.18);
-        break;
-      }
       case 48: // 高野豆腐将軍: 豆腐の面+顔+将軍の記号
         p.box(p.b.w * 0.55, p.b.h * 0.42, 0.025, 0xe8cf9a, 0, 0.45, 0.02, 'tofuFace');
         [[-0.2, 0.62], [0.16, 0.34], [-0.08, 0.26]].forEach(([x, y]) => {

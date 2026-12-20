@@ -8628,7 +8628,7 @@ body.gold-chest-presenting #mobile-action {
 
 #shop-dialogue { width: min(420px, 86vw); }
 #shop-list-panel { max-height: 30vh; }
-/* 2026/11/18 修正: イカ商人がパネルに被らないよう高さを制限。カメラを引いた分
+/* 2026/11/18 修正: 店主がパネルに被らないよう高さを制限。カメラを引いた分
    パネルは下側に収める (max-height を 40vh→32vh に縮小) */
 #diamond-shop-list-panel { max-height: 32vh; }
 #fusion-shop-list-panel { max-height: 42vh; }

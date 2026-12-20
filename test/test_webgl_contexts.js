@@ -150,8 +150,8 @@ check('3つの店のカメラ位置がテーマ表に残っている',
   && /cameraPos: \[0, 1\.5, 2\.9\], cameraLookAt: \[0, 1\.2, -1\.55\]/.test(islandShopSrc));
 check('3体の売り子NPCが作られ、テーマごとに1体だけシーンに置く',
   /const sweetPotatoNPC = buildSweetPotatoNPC\(\)/.test(islandShopSrc)
-  && /const squidMerchantNPC = buildSquidMerchantNPC\(\)/.test(islandShopSrc)
-  && /const fusionMerchantNPC = buildFusionMerchantNPC\(\)/.test(islandShopSrc)
+  && /const diamondShopMukimukiNPC = buildMukimukiManNPC\(\)/.test(islandShopSrc)
+  && /const fusionShopMukimukiNPC = buildMukimukiManNPC\(\)/.test(islandShopSrc)
   && /SHOP_THEME_NPCS/.test(islandShopSrc) && /shopScene\.remove\(currentShopNpc\)/.test(islandShopSrc));
 check('棚の飾りは店ごとに形と色が違う3組を作り、開いている店の組だけ表示する',
   /buildShopCrateGroup/.test(islandShopSrc)
@@ -167,8 +167,7 @@ check('main.ts の animate() は変えずに共用レンダラーで描く(windo
   && /window\.diamondShopRenderer\?\.render\(window\.diamondShopScene, window\.diamondShopCamera\)/.test(mainSrc)
   && /window\.fusionShopRenderer\?\.render\(window\.fusionShopScene, window\.fusionShopCamera\)/.test(mainSrc));
 check('店の待機アニメの関数は残っている',
-  /function updateSweetPotatoIdle/.test(islandShopSrc) && /function updateSquidMerchantIdle/.test(islandShopSrc)
-  && /function updateFusionMerchantIdle/.test(islandFusionSrc));
+  /function updateSweetPotatoIdle/.test(islandShopSrc) && /function updateMukimukiShopIdle/.test(islandShopSrc));
 check('店の共用レンダラーが台帳に登録されている',
   /registerWebglContext\('店'/.test(islandShopSrc));
 

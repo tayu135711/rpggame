@@ -31,32 +31,14 @@ let fusionShopScene: any = (window as any).shopScene || null;
 let fusionShopCamera: any = (window as any).shopCamera || null;
 let fusionShopRenderer: any = (window as any).shopRenderer || null;
 
-let fusionMerchantIdleTime = 0;
-/** シャッフルさんの待機アニメ (鍋のふたがふわふわ上下+腕を軽く揺らす) */
-function updateFusionMerchantIdle(dt: number) {
-  if (!fusionShopScene || !fusionShopUiReady) return;
-  fusionMerchantIdleTime += dt;
-  const npc = fusionShopScene.children.find((child: any) => child.userData && child.userData.isFusionMerchant);
-  if (!npc) return;
-  // 踏み台の上に立つ基準の高さを足す(桜餅・イカ商人と同じ。足さないと下半身が沈む)
-  // 上下動は半周期接地して速度が跳ぶ形をやめ、滑らかな包絡にする
-  // (最大の高さ0.06と上下1往復の周期は従来の浮上区間と同じ)
-  npc.position.y = SHOP_NPC_BASE_Y
-    + (0.5 - 0.5 * Math.cos(fusionMerchantIdleTime * 2.4)) * 0.06;
-  const lidBob = Math.sin(fusionMerchantIdleTime * 2.2) * 0.02;
-  if (npc.userData.potLid) npc.userData.potLid.position.y = 1.28 + lidBob;
-  if (Array.isArray(npc.userData.potPompoms)) npc.userData.potPompoms.forEach((pom: any) => { pom.position.y = 1.48 + lidBob; });
-  if (npc.userData.armR) npc.userData.armR.rotation.x = Math.sin(fusionMerchantIdleTime * 1.8) * 0.12 - 0.1;
-}
-
 function resizeFusionShopCanvas() {
   // 2026/12/03 共用化(cu): 3つの店のリサイズはすべて共用レンダラーのものに集約した。
   if (typeof (window as any).resizeSharedShopCanvas === 'function') (window as any).resizeSharedShopCanvas();
 }
 window.addEventListener('resize', resizeFusionShopCanvas);
 
-// シャッフルさんのセリフ
-const FUSION_MERCHANT_LINES = [
+// 店主ムキムキマンのセリフ
+const FUSION_SHOP_LINES = [
   'おう！ いらっしゃい！ ここは食材合成のお店だぞ！',
   'なかま2体を かけあわせると、あたらしい なかまが うまれるぞ！',
   'かけあわせた 2体は いなくなっちゃうから、よく考えて選んでくれ',
@@ -619,15 +601,15 @@ function openFusionShop() {
   // 2026/12/11 修正: 入店時の挨拶に別れの挨拶が混ざっていたため除く
   // 2026/12/17 修正: 店主変更で別れのセリフが「また来いよ！」になり接頭辞が
   // 変わって再発したため、「また」で始まる行は入店候補から外す
-  const fusionEntryLines = FUSION_MERCHANT_LINES.filter((l) => !l.startsWith('また'));
+  const fusionEntryLines = FUSION_SHOP_LINES.filter((l) => !l.startsWith('また'));
   fusionShopDialogueEl.textContent = fusionEntryLines[Math.floor(Math.random() * fusionEntryLines.length)] ?? '';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
   // 2026/08/17 追加: 顔が隠れる問題の根本対応(どうぐや/ダイヤショップと同じ仕組み)
-  setShopNpcPortrait('fusion-shop-npc-portrait-img', 'fusionmerchant', (typeof buildFusionMerchantNPC === 'function') ? buildFusionMerchantNPC : null);
+  setShopNpcPortrait('fusion-shop-npc-portrait-img', 'mukimukiman', (typeof buildMukimukiManNPC === 'function') ? buildMukimukiManNPC : null);
 
-  // 2026/08/14 追加: お店に初めて入ったときだけ、シャッフルさんが自己紹介+お店の説明をしてくれる
+  // 2026/08/14 追加: お店に初めて入ったときだけ、店主ムキムキマンがお店の説明をしてくれる
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenFusionShopMerchantIntro
       && typeof showDialogueOnce === 'function' && typeof getFusionShopMerchantIntroLines === 'function') {
     showDialogueOnce('seenFusionShopMerchantIntro', getFusionShopMerchantIntroLines());
@@ -658,4 +640,3 @@ if (btnFusionShopExit) {
 window.fusionShopRenderer = fusionShopRenderer;
 window.fusionShopScene    = fusionShopScene;
 window.fusionShopCamera   = fusionShopCamera;
-window.updateFusionMerchantIdle = updateFusionMerchantIdle;

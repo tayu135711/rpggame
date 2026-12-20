@@ -94,7 +94,7 @@ declare global {
   // NOTE (2026/08/25): addAuraRing / addOutline / attachEquipmentVisuals / buildPalmTree は
   // models-common.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): buildTrainerModel / buildVillagerNPC / buildTakeoNPC / buildSweetPotatoNPC /
-  // buildSquidMerchantNPC / buildFusionMerchantNPC / rebuildTrainerVisual / updateWalkAnimation は
+  // buildMukimukiManNPC / rebuildTrainerVisual / updateWalkAnimation は
   // models-trainer.ts で実型定義済みのため削除。
   // NOTE (2026/08/25): log / updateAllyHpList / startBattle / actuallyStartBattle / resolveRound /
   // queueAction / setActionButtons / updateCommandUI / updateHpBar / performEnemyAction / performBossUltimate は

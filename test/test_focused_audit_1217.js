@@ -13,7 +13,7 @@ function check(name, cond) {
 
 // 合成屋: 別れの挨拶が入店候補に入らない(実データで検証)
 const fusion = read('js/island-fusion.ts');
-const linesBlock = fusion.slice(fusion.indexOf('FUSION_MERCHANT_LINES'), fusion.indexOf('];', fusion.indexOf('FUSION_MERCHANT_LINES')));
+const linesBlock = fusion.slice(fusion.indexOf('FUSION_SHOP_LINES'), fusion.indexOf('];', fusion.indexOf('FUSION_SHOP_LINES')));
 const lines = [...linesBlock.matchAll(/'([^']+)'/g)].map(m => m[1]);
 check('合成屋の入店候補に別れの挨拶が含まれない',
   lines.filter(l => !l.startsWith('また')).length === lines.length - 1

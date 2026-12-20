@@ -1002,6 +1002,7 @@ function openNutritionTrialEvent(): void {
     you.position.x = -1.25;
     you.position.z = 0;
     you.rotation.y = Math.PI / 2;
+    you.userData.ntBaseY = you.position.y;
     scene.add(you);
     let villager: any = null;
     try {
@@ -1014,6 +1015,7 @@ function openNutritionTrialEvent(): void {
     villager.position.x = 1.25;
     villager.position.z = 0;
     villager.rotation.y = -Math.PI / 2;
+    villager.userData.ntBaseY = villager.position.y;
     scene.add(villager);
     // 話者で切り替わる三人称視点(ボス会話と同じ考え方)
     if (active === 'villager') {
@@ -1035,13 +1037,17 @@ function openNutritionTrialEvent(): void {
       }
       const t = (performance.now() - started) / 1000;
       const speaker = active === 'villager' ? villager : you;
-      speaker.position.y = Math.abs(Math.sin(t * 5)) * 0.05;
+      speaker.position.y = (speaker.userData.ntBaseY || 0) + Math.abs(Math.sin(t * 5)) * 0.05;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(draw);
     };
     draw();
     nutritionTrialCourtCleanup = () => {
       cancelAnimationFrame(raf);
+      scene.traverse((obj: any) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose && m.dispose());
+      });
       renderer.dispose();
     };
   };

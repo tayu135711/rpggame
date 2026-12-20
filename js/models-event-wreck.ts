@@ -1291,10 +1291,11 @@ function buildMintFallback(bodyColor: number, accentColor: number, opts: { ally?
   body.position.y = 0.55;
   body.castShadow = true;
   g.add(body);
-  const accent = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10),
+  // 2026/12/20: 大きな鼻色の楕円に見えていたため、小さなおなかの模様にする
+  const accent = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10),
     new THREE.MeshStandardMaterial({ color: accentColor, flatShading: true, roughness: 0.55 }));
-  accent.scale.set(1, 0.8, 0.55);
-  accent.position.set(0, 0.5, 0.36);
+  accent.scale.set(1.15, 0.75, 0.35);
+  accent.position.set(0, 0.33, 0.38);
   g.add(accent);
   addMoldyEyes(g, 0.72, 0.4, 0.16, 0.075, opts.ally ? 0x2a2a2a : 0x40202a);
   const smile = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.014, 6, 12, Math.PI),

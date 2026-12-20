@@ -152,10 +152,11 @@ function buildMaguroIttachi() {
   g.add(body);
   // 大トロの霜降り模様
   const fatMat = new THREE.MeshBasicMaterial({ color: 0xffb0b8 });
-  for (let i = 0; i < 5; i++) {
-    const marble = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.02), fatMat);
-    marble.position.set(0, 0.28 + i * 0.11, 0.175);
-    marble.rotation.z = (Math.random() - 0.5) * 0.5;
+  // 2026/12/20: 斜線は顔を横切らないよう3本・目の下だけに
+  for (let i = 0; i < 3; i++) {
+    const marble = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.018, 0.02), fatMat);
+    marble.position.set(0, 0.3 + i * 0.1, 0.175);
+    marble.rotation.z = (i - 1) * 0.12;
     g.add(marble);
   }
   // はちまき
@@ -188,12 +189,11 @@ function buildMaguroIttachi() {
   g.userData.weaponMesh = katana;
   g.userData.weaponKind = 'sword';
   // 目(鋭い三角)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1a22 });
   [-0.14, 0.14].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.03, 3), eyeMat);
-    eye.position.set(ex, 0.62, 0.175);
-    eye.rotation.x = Math.PI / 2;
-    eye.rotation.z = ex < 0 ? 0.4 : -0.4;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(ex, 0.64, 0.18);
+    eye.scale.set(1, 1.15, 0.5);
     g.add(eye);
   });
   return g;

@@ -50,7 +50,7 @@ check('名前記録(図鑑・撃破回数等)の旧名寄せがある',
 
 // ニワトリ番長の番長要素
 check('学ラン襟を付ける', food.includes('function addChickenBanchoCollar') && food.includes("if (key === 'chickenBlob') addChickenBanchoCollar(g);"));
-check('進化形に骨を付ける', food.includes('function addChickenBone') && food.includes("if (key === 'chickenBlob') addChickenBone(model);"));
+check('進化形に浮く骨を付けない(2026/12/20)', !food.includes('addChickenBone'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

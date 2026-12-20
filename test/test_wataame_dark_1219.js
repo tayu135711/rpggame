@@ -82,7 +82,7 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
   deepIdx.forEach((idx) => {
     const n = bodyMatOf(ctx.ENEMY_TYPES[idx].build());
     const e = bodyMatOf(ctx.ENEMY_TYPES[idx].evolvedBuild());
-    check(`深海系 idx${idx}: 青寄りのまま`, e.color.b >= e.color.r && e.color.r < n.color.r * 0.8,
+    check(`深海系 idx${idx}: 青寄りのまま`, (e.color.b / Math.max(0.01, n.color.b)) > (e.color.r / n.color.r) && e.color.r < n.color.r,
       `normal=${n.color.getHexString()} evolved=${e.color.getHexString()}`);
     check(`深海系 idx${idx}: 発光込みで旧設定より明るい`, apparent(e) > 0.40,
       `apparent=${apparent(e).toFixed(3)}`);

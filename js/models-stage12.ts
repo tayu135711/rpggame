@@ -307,10 +307,10 @@ function buildChocoBar() {
   const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pupilMat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
   [-0.26, 0.26].forEach(x => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeWhiteMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), eyeWhiteMat); // 2026/12/20: 目を大きく
     eye.position.set(x, 1.08, 0.26);
     g.add(eye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), pupilMat);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), pupilMat);
     pupil.position.set(x, 1.08, 0.33);
     g.add(pupil);
   });

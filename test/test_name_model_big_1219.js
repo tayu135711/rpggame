@@ -48,8 +48,8 @@ check('年老いた漁師: 麦わら・白ひげ・釣り竿(眼帯海賊では�
   look('年老いた漁師').hat === 'straw' && look('年老いた漁師').beard === 'white' && look('年老いた漁師').prop === 'rod');
 check('わがし屋の女将: 結い上げ髪・着物色・エプロン',
   look('わがし屋の女将').hat === 'bun' && look('わがし屋の女将').apron != null && look('わがし屋の女将').robe === 0x6a4a7a);
-check('先代の修行者: 道着色・鉢巻', look('先代の修行者').hat === 'headband' && look('先代の修行者').robe === 0xf0ead8);
-check('炭焼き職人: 煤・前掛け', look('炭焼き職人').soot === true && look('炭焼き職人').apron != null);
+check('先代の修行者: 黒装束・鉢巻', look('先代の修行者').hat === 'headband' && look('先代の修行者').robe === 0x33303a);
+check('炭焼き職人: 顔の汚れなし・前掛け', !look('炭焼き職人').soot && look('炭焼き職人').apron != null);
 check('名前つき村人はブロック/Mini素材で上書きされない',
   V(`['村の老人','パン屋のおじいさん','先代の修行者','年老いた漁師','炭焼き職人'].every(n => villagerBlockySkin(n, resolveVillagerLook(n)) === null)`) &&
   !fs.readFileSync(path.join(root, 'js/models-villagers.ts'), 'utf8').includes("'わがし屋の女将': 'female-c'"));
@@ -60,20 +60,20 @@ console.log('=== 大きな作り直し(idxで引く飾り) ===');
 const props = (idx, evolved) => JSON.parse(V(`(function(){const m=ENEMY_TYPES[${idx}].${evolved ? 'evolvedBuild' : 'build'}();const s=new Set();m.traverse(o=>{if(o.userData&&o.userData.nameFixProp)s.add(o.userData.nameFixProp)});return JSON.stringify([...s])})()`));
 const has = (idx, evolved, ...names) => names.every(n => props(idx, evolved).includes(n));
 check('バースデーケーキ王(idx1): ろうそく+王冠', has(1, false, 'candle', 'candleFlame', 'crownBand'));
-check('羊羹将軍(idx9): 切り口+将軍の記号', has(9, false, 'yokanCutFace', 'generalCap', 'epaulette', 'medal'));
+check('羊羹将軍(idx9): 顔+将軍の記号', has(9, false, 'faceEye', 'generalCap', 'epaulette', 'medal') && !props(9, false).includes('yokanCutFace'));
 check('マスクメロン将軍(idx13): 顔+将軍の記号', has(13, false, 'faceEye', 'generalCap'));
-check('ケガ二マン(idx15): 包帯が正面', has(15, false, 'bandage', 'bandagePad', 'bandageCross'));
+check('ケガ二マン(idx15): big側の大きな包帯なし', props(15, false).length === 0);
 check('水しぶきの分身(idx16): 飛沫+顔', has(16, false, 'droplet', 'faceEye', 'splashRing'));
-check('海の精霊(idx17): 顔+波の冠', has(17, false, 'faceEye', 'waveCrest', 'droplet'));
+check('海の精霊(idx17): 顔だけ', has(17, false, 'faceEye') && !props(17, false).includes('waveCrest'));
 check('うでぐるぐるソーセージ(idx27): 連結した輪', has(27, false, 'sausageLink'));
-check('溶岩ステーキ王(idx29): 焼き目+溶岩+王冠', has(29, false, 'grillMark', 'lavaCrack', 'crownBand'));
+check('溶岩ステーキ王(idx29): 焼き目+王冠', has(29, false, 'grillMark', 'crownBand') && !props(29, false).includes('lavaCrack'));
 check('くるくるクロワッサン(idx30): 渦巻き', has(30, false, 'croissantSwirl'));
 check('くいしんぼうバゲット(idx33): 切り込み+大きな口', has(33, false, 'baguetteSlash', 'bigMouth'));
 check('フランスパン将軍(idx35): 眠い目+あくび+将軍の記号', has(35, false, 'sleepyEye', 'yawnMouth', 'zzz', 'generalCap'));
-check('目覚めのフランスパン将軍(idx35進化): 眠気なし+太陽', has(35, true, 'awakeSun', 'generalCap') && !props(35, true).includes('zzz'));
-check('カニ衛兵隊長(idx36-38): 爪・脚・目玉・軍帽', [36, 37, 38].every(i => has(i, false, 'crabClaw', 'crabLeg', 'crabEye', 'generalCap')));
+check('目覚めのフランスパン将軍(idx35進化): 眠気なし+顔', has(35, true, 'faceEye', 'generalCap') && !props(35, true).includes('zzz') && !props(35, true).includes('awakeSun'));
+check('カニ衛兵隊長(idx36-38): 爪・脚・目玉', [36, 37, 38].every(i => has(i, false, 'crabClaw', 'crabLeg', 'crabEye') && !props(i, false).includes('generalCap')));
 check('カニロード(idx39): 爪+王冠', has(39, false, 'crabClaw', 'crownBand'));
-check('おにぎりロード(idx40): 三角+海苔+王冠', has(40, false, 'onigiriTriangle', 'onigiriNori', 'crownBand'));
+check('おにぎりロード(idx40): 王冠だけ', has(40, false, 'crownBand') && !props(40, false).includes('onigiriTriangle'));
 check('高野豆腐将軍(idx48): 豆腐の面+将軍の記号', has(48, false, 'tofuFace', 'generalCap'));
 check('龍のひげ飴の精(idx51): 細い束のひげ+角+顔', has(51, false, 'beardCandyStrand', 'dragonHorn', 'faceEye'));
 check('寄生虫ビブリオ(idx68): コンマ型+鞭毛', has(68, false, 'vibrioComma', 'flagellum'));
@@ -83,7 +83,7 @@ check('冷凍庫の番人(idx75): 扉・取っ手・霜', has(75, false, 'freeze
 check('チーズケーキの精(idx84): ミントの葉(王冠なし)', has(84, false, 'mintLeaf') && !props(84, false).includes('crownBand'));
 check('バタークロワッサンぼうや(idx85): バター', has(85, false, 'butterBlock'));
 check('かがみもちさま(idx87): 餅の重なり+橙', has(87, false, 'mochiLower', 'mochiUpper', 'mochiOrange'));
-check('ジンジャーブレッド将軍(idx90): アイシング+ボタン+将軍の記号', has(90, false, 'icingDots', 'icingButton', 'generalCap'));
+check('ジンジャーブレッド将軍(idx90): big側の二重飾りなし', props(90, false).length === 0);
 check('ぷかぷかいか(idx91)は改名に合わせ大将の飾りを付けない', props(91, false).length === 0);
 check('対象外の種族(idx0)には飾りが付かない', props(0, false).length === 0);
 check('名前文字列に依存しない(idxで引く)',

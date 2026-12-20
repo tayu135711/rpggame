@@ -889,6 +889,10 @@ window.changeFridgePage = function(delta: number): void {
 };
 
 /** 棚のタップ(詳細)とドラッグ(つまんで引っ張る移動)を両立させる */
+// 2026/12/20 修正(夜のバグ点検・キャンセル系): ドラッグ中のポインタは1本だけ。
+// 2本目の指で別のマスを触ると、両方のドラッグが同時に走ってゴーストが二重に
+// 出たり、先に離した側の再描画で後ろのドラッグが壊れたりしていた。
+let fridgeDragPointerId: number | null = null;
 function bindFridgeShelfInteractions(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>('.fridge-slot[data-fridge-box-idx]').forEach(slotEl => {
     slotEl.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -900,8 +904,10 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
     });
     slotEl.addEventListener('pointerdown', (event: PointerEvent) => {
       if (event.button !== undefined && event.button !== 0) return;
+      if (fridgeDragPointerId !== null) return;
       const fighter = box[Number(slotEl.dataset.fridgeBoxIdx)];
       if (!fighter) return;
+      fridgeDragPointerId = event.pointerId;
       const startX = event.clientX;
       const startY = event.clientY;
       const startAt = performance.now();
@@ -912,6 +918,7 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
       try { slotEl.setPointerCapture(event.pointerId); } catch (e) { /* noop */ }
       const clearDrop = () => { dropEl?.classList.remove('drop-target'); dropEl = null; };
       const onMove = (moveEvent: PointerEvent) => {
+        if (moveEvent.pointerId !== event.pointerId) return;
         const dx = moveEvent.clientX - startX;
         const dy = moveEvent.clientY - startY;
         if (!dragging && Math.hypot(dx, dy) < 9) return;
@@ -942,6 +949,9 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
         slotEl.removeEventListener('pointermove', onMove);
         slotEl.removeEventListener('pointerup', onUp);
         slotEl.removeEventListener('pointercancel', onCancel);
+        window.removeEventListener('blur', onWindowBlur);
+        window.removeEventListener('keydown', onDragKeyDown, true);
+        if (fridgeDragPointerId === pointerId) fridgeDragPointerId = null;
         try { slotEl.releasePointerCapture(pointerId); } catch (e) { /* noop */ }
         clearDrop();
         ghost?.remove();
@@ -950,9 +960,20 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
       // キャンセル(電話着信・ジェスチャ競合等)はドロップでもタップでもない。
       // 置き場所も選択も変えず、後始末だけする(2026/12/20 バグ点検)
       const onCancel = (cancelEvent: PointerEvent) => {
+        if (cancelEvent.pointerId !== event.pointerId) return;
         cleanupDrag(cancelEvent.pointerId);
       };
+      // 画面を離れる(Alt+Tab・通知)・Escape でも同じくキャンセル扱い。
+      // pointerup が来ないままゴーストとドラッグ状態が残るのを防ぐ
+      const onWindowBlur = () => cleanupDrag(event.pointerId);
+      const onDragKeyDown = (keyEvent: KeyboardEvent) => {
+        if (keyEvent.key !== 'Escape') return;
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        cleanupDrag(event.pointerId);
+      };
       const onUp = (upEvent: PointerEvent) => {
+        if (upEvent.pointerId !== event.pointerId) return;
         const wasDragging = dragging;
         const target = dropEl;
         cleanupDrag(upEvent.pointerId);
@@ -984,6 +1005,8 @@ function bindFridgeShelfInteractions(root: HTMLElement): void {
       slotEl.addEventListener('pointermove', onMove);
       slotEl.addEventListener('pointerup', onUp);
       slotEl.addEventListener('pointercancel', onCancel);
+      window.addEventListener('blur', onWindowBlur);
+      window.addEventListener('keydown', onDragKeyDown, true);
     });
   });
 }
@@ -1063,7 +1086,10 @@ function markWrapPracticeSeen(): void {
 }
 /** 実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
 function openWrapPractice(onProceed: (() => void) | null): void {
-  document.getElementById('fridge-wrap-practice')?.remove();
+  // 2026/12/20 修正(夜のバグ点検・キャンセル系): 実習を開いている間の
+  // 二重起動(フォーカスが残ったボタンのEnter等)で本番へ進む処理が
+  // 差し替わらないよう、開いている間は開き直さない
+  if (document.getElementById('fridge-wrap-practice')) return;
   const overlay = document.createElement('div');
   overlay.id = 'fridge-wrap-practice';
   overlay.className = 'fridge-practice-overlay';
@@ -1080,11 +1106,29 @@ function openWrapPractice(onProceed: (() => void) | null): void {
     </span>`;
   const filmHtml = (result: string | null) => result && result !== 'fail'
     ? `<span class="fridge-wrap-film big${result === 'great' ? ' great' : ''}"><span class="fridge-wrap-shine"></span></span>` : '';
+  let settled = false;
   const finish = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('keydown', onPracticeKeyDown, true);
     markWrapPracticeSeen();
     overlay.remove();
     if (onProceed) onProceed();
   };
+  // Escapeは「とばす」ではなくキャンセル。本番判定へ進まず、済みにもしない
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('keydown', onPracticeKeyDown, true);
+    overlay.remove();
+  };
+  const onPracticeKeyDown = (keyEvent: KeyboardEvent) => {
+    if (keyEvent.key !== 'Escape') return;
+    keyEvent.preventDefault();
+    keyEvent.stopPropagation();
+    cancel();
+  };
+  window.addEventListener('keydown', onPracticeKeyDown, true);
   const render = () => {
     const dots = [1, 2, 3, 4].map(n => `<span class="fridge-practice-dot${n === step ? ' on' : ''}"></span>`).join('');
     let body = '';
@@ -1203,8 +1247,9 @@ function practiceFoodHtml(color: string, extra = ''): string {
       <span class="fridge-practice-mouth"></span>${extra}
     </span>`;
 }
-function makePracticeOverlay(id: string, label: string): HTMLElement {
-  document.getElementById(id)?.remove();
+function makePracticeOverlay(id: string, label: string): HTMLElement | null {
+  // 開いている間の二重起動では開き直さない(本番へ進む処理の差し替え防止)
+  if (document.getElementById(id)) return null;
   const overlay = document.createElement('div');
   overlay.id = id;
   overlay.className = 'fridge-practice-overlay';
@@ -1226,16 +1271,35 @@ function practiceHeadHtml(label: string, step: number, total: number): string {
 /** 捕獲の実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
 function openCapturePractice(onProceed: (() => void) | null): void {
   const overlay = makePracticeOverlay('capture-practice', '捕獲の実習');
+  if (!overlay) return;
   let step = 1;
   let hpPct = 100;
   let result: 'success' | 'fail' | null = null;
   // 練習の成功率は本番の基本式(0.15 + 減ったHP割合×0.65、catchMod=1)と同じ目安で出す
   const practiceChance = () => Math.min(0.95, 0.15 + (1 - hpPct / 100) * 0.65);
+  let settled = false;
   const finish = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('keydown', onPracticeKeyDown, true);
     markPracticeSeen('seenCapturePractice');
     overlay.remove();
     if (onProceed) onProceed();
   };
+  // Escapeはキャンセル。本番の捕獲へ進まず、回数も済みフラグも消費しない
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('keydown', onPracticeKeyDown, true);
+    overlay.remove();
+  };
+  const onPracticeKeyDown = (keyEvent: KeyboardEvent) => {
+    if (keyEvent.key !== 'Escape') return;
+    keyEvent.preventDefault();
+    keyEvent.stopPropagation();
+    cancel();
+  };
+  window.addEventListener('keydown', onPracticeKeyDown, true);
   const render = () => {
     let body = '';
     if (step === 1) {
@@ -1313,13 +1377,32 @@ window.capturePracticeBefore = function(onProceed: () => void): void {
 /** 期限探しの実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
 function openExpiryPractice(onProceed: (() => void) | null): void {
   const overlay = makePracticeOverlay('expiry-practice', '期限探しの実習');
+  if (!overlay) return;
   let step = 1;
   let looked: string | null = null;
+  let settled = false;
   const finish = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('keydown', onPracticeKeyDown, true);
     markPracticeSeen('seenExpiryPractice');
     overlay.remove();
     if (onProceed) onProceed();
   };
+  // Escapeはキャンセル。本番の期限探しへ進まず、済みにもしない
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    window.removeEventListener('keydown', onPracticeKeyDown, true);
+    overlay.remove();
+  };
+  const onPracticeKeyDown = (keyEvent: KeyboardEvent) => {
+    if (keyEvent.key !== 'Escape') return;
+    keyEvent.preventDefault();
+    keyEvent.stopPropagation();
+    cancel();
+  };
+  window.addEventListener('keydown', onPracticeKeyDown, true);
   const render = () => {
     const found = looked === 'back';
     let body = '';
@@ -3838,9 +3921,9 @@ function setupViewerControls() {
 
   dexViewerCanvasWrapEl.addEventListener('pointermove', (e: PointerEvent) => {
     if (!_isDragging) return;
-    if (_viewerPointers.has(e.pointerId)) {
-      _viewerPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
+    // 押していないポインタ(マウス移動等)の動きで回転させない
+    if (!_viewerPointers.has(e.pointerId)) return;
+    _viewerPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (_viewerPointers.size >= 2) {
       // ピンチ中は回転を入れず、指間距離の比でズームだけを効かせる
       // (ズーム範囲・回転速度は不変)。前回位置も更新し、1本に戻った
@@ -3883,6 +3966,26 @@ function setupViewerControls() {
   };
   dexViewerCanvasWrapEl.addEventListener('pointerup', endDrag);
   dexViewerCanvasWrapEl.addEventListener('pointercancel', endDrag);
+  // 2026/12/20 追加(夜のバグ点検・キャンセル系): 画面を離れると pointerup が
+  // 来ないことがあり、ドラッグ中状態とポインタ記録が残って戻ったときに
+  // 回転が跳んでいた。blur / 非表示でドラッグを終わらせる。
+  const cancelViewerDrag = () => {
+    _viewerPointers.clear();
+    _isDragging = false;
+    _pinchStartDist = 0;
+  };
+  window.addEventListener('blur', cancelViewerDrag);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') cancelViewerDrag();
+  });
+  // Escapeでビューア(期限探し含む)を閉じる。後ろの画面まで閉じないよう止める
+  window.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    if (dexViewerModalEl.style.display !== 'flex') return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeDex3DViewer();
+  }, true);
 
   // マウスホイールズーム
   dexViewerCanvasWrapEl.addEventListener('wheel', (e: WheelEvent) => {
@@ -3919,6 +4022,11 @@ function setupViewerControls() {
       }
     }
   }, { passive: false });
+  // タッチがOSに奪われたらピンチ基準を捨てる(次のピンチで倍率が跳ばない)
+  dexViewerCanvasWrapEl.addEventListener('touchcancel', () => { _pinchStartDist = 0; });
+  dexViewerCanvasWrapEl.addEventListener('touchend', (e: TouchEvent) => {
+    if (e.touches.length < 2) _pinchStartDist = 0;
+  });
 }
 
 function updateViewerCamera() {

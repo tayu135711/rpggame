@@ -10099,6 +10099,8 @@ interface ClownTheaterState {
   resultAt: number;
   reduced: boolean;
   charging: boolean;
+  // ため始めた入力(キー名 or pointer:<id>)。別の入力を離しても投げないため
+  chargeSource: string | null;
   chargeAt: number;
   power: number;
   windSeed: number;
@@ -10568,10 +10570,11 @@ function finishClownTheater(result: ClownDartResult | null): void {
   applyClownRouletteResult(elder, result, sceneChanged);
 }
 
-function startClownDartCharge(): void {
+function startClownDartCharge(source: string): void {
   const state = clownTheaterState;
   if (!state || state.phase !== 'aim' || state.charging) return;
   state.charging = true;
+  state.chargeSource = source;
   state.chargeAt = state.elapsed;
   state.power = 0;
 }
@@ -10586,6 +10589,7 @@ function throwClownDart(): void {
   // 力ゲージ: 緑の帯(50〜75)で離すと狙いどおり。弱いと落ち、強いと上がる。
   state.power = clownDartPower(state);
   state.charging = false;
+  state.chargeSource = null;
   const powerOffsetY = (62.5 - state.power) * 0.004 * aim.r;
   let hitX = aim.x;
   let hitY = aim.y + powerOffsetY;
@@ -10631,6 +10635,7 @@ function openClownTheaterDarts(elder: any): boolean {
     resultAt: 0,
     reduced,
     charging: false,
+    chargeSource: null,
     chargeAt: 0,
     power: 0,
     windSeed: Math.random() * Math.PI * 2,
@@ -10652,7 +10657,7 @@ function openClownTheaterDarts(elder: any): boolean {
       event.stopPropagation();
     }
     if (key === 'escape') { finishClownTheater(null); return; }
-    if ((key === 'z' || key === ' ' || key === 'enter') && !event.repeat) { startClownDartCharge(); return; }
+    if ((key === 'z' || key === ' ' || key === 'enter') && !event.repeat) { startClownDartCharge(`key:${key}`); return; }
     state.keys.add(key);
     state.targetX = null;
     state.targetY = null;
@@ -10660,7 +10665,8 @@ function openClownTheaterDarts(elder: any): boolean {
   const onKeyUp = (event: KeyboardEvent) => {
     const key = event.key.toLowerCase();
     state.keys.delete(key);
-    if ((key === 'z' || key === ' ' || key === 'enter') && state.charging) throwClownDart();
+    // ため始めたキー自体を離したときだけ投げる(別の入力の離しでは投げない)
+    if ((key === 'z' || key === ' ' || key === 'enter') && state.charging && state.chargeSource === `key:${key}`) throwClownDart();
   };
   const pointerToStage = (event: PointerEvent) => {
     const rect = canvas.getBoundingClientRect();
@@ -10670,10 +10676,17 @@ function openClownTheaterDarts(elder: any): boolean {
     state.targetX = (x - 0.65) / 0.40 * (canvas.width / Math.max(1, canvas.height));
     state.targetY = (y - 0.45) / 0.40;
   };
-  let dragging = false;
-  const onPointerDown = (event: PointerEvent) => { dragging = true; canvas.setPointerCapture?.(event.pointerId); pointerToStage(event); };
-  const onPointerMove = (event: PointerEvent) => { if (dragging) pointerToStage(event); };
-  const onPointerUp = () => { dragging = false; };
+  let draggingPointerId: number | null = null;
+  const onPointerDown = (event: PointerEvent) => {
+    if (draggingPointerId !== null) return;
+    draggingPointerId = event.pointerId;
+    canvas.setPointerCapture?.(event.pointerId);
+    pointerToStage(event);
+  };
+  const onPointerMove = (event: PointerEvent) => { if (draggingPointerId === event.pointerId) pointerToStage(event); };
+  const onPointerUp = (event: PointerEvent) => {
+    if (draggingPointerId === event.pointerId) draggingPointerId = null;
+  };
   const moveButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-clown-move]'));
   const buttonHandlers: Array<{ el: HTMLButtonElement; down: (e: PointerEvent) => void; up: () => void }> = [];
   for (const btn of moveButtons) {
@@ -10686,22 +10699,36 @@ function openClownTheaterDarts(elder: any): boolean {
     btn.addEventListener('pointercancel', up);
     buttonHandlers.push({ el: btn, down, up });
   }
-  const onThrowDown = (event: PointerEvent) => { event.preventDefault(); startClownDartCharge(); };
-  const onThrowUp = () => { if (state.charging) throwClownDart(); };
+  const onThrowDown = (event: PointerEvent) => { event.preventDefault(); startClownDartCharge(`pointer:${event.pointerId}`); };
+  const onThrowUp = (event: PointerEvent) => {
+    if (state.charging && state.chargeSource === `pointer:${event.pointerId}`) throwClownDart();
+  };
   // 2026/12/20 修正(全体バグ点検・同系統横展開): キャンセル(電話着信・
   // ジェスチャ競合等)やボタン外へ指がずれた場合は投げず、ためを解くだけにする。
   // 以前は pointercancel / pointerleave も onThrowUp で処理され、意図しない
   // 投擲が確定して結果(おにごっこ等)まで進んでいた(冷蔵庫ドラッグと同じ形)。
-  const onThrowCancel = () => {
+  const onThrowCancel = (event?: PointerEvent) => {
     if (!state.charging) return;
+    // キーでためている最中にボタンから指がずれただけでは、ためを解かない
+    if (event && state.chargeSource !== `pointer:${event.pointerId}`) return;
     state.charging = false;
+    state.chargeSource = null;
     state.power = 0;
     const statusEl = document.getElementById('clown-theater-status');
     if (statusEl) statusEl.textContent = '狙いを動かして、長押しで力をためて離して投げよう';
   };
+  // 画面を離れる(Alt+Tab・通知)と keyup / pointerup が来ないことがある。
+  // 移動キーとためをキャンセル扱いで消し、戻ったときに勝手に動いたり
+  // ため続けたままになったりしないようにする(投げはしない)
+  const onWindowBlur = () => {
+    state.keys.clear();
+    draggingPointerId = null;
+    onThrowCancel();
+  };
   const onCancel = () => finishClownTheater(null);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('blur', onWindowBlur);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -10716,6 +10743,7 @@ function openClownTheaterDarts(elder: any): boolean {
   state.cleanup = () => {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
+    window.removeEventListener('blur', onWindowBlur);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);

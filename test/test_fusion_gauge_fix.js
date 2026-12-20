@@ -33,7 +33,7 @@ check('島帰還の片付けで潮バッジと追跡の暗転も消す', /stage6
 // --- 入店時の挨拶 ---
 check('合成屋の入店挨拶から別れの挨拶を除く', /fusionEntryLines/.test(fusion) && /startsWith\('また'\)/.test(fusion)); // 2026/12/17 店主変更で接頭辞が変わり再発したため「また」で除く
 check('どうぐやの入店挨拶から別れの挨拶を除く', /SWEET_POTATO_LINES\.filter\(\(l\) => !l\.startsWith\('また きてね'\)\)/.test(shop));
-check('ダイヤショップの入店挨拶から別れの挨拶を除く', /SQUID_MERCHANT_LINES\.filter\(\(l\) => !l\.startsWith\('また きてね'\)\)/.test(shop));
+check('ダイヤショップの入店挨拶から別れの挨拶を除く', /SQUID_MERCHANT_LINES\.filter\(\(l\) => !l\.startsWith\('また'\)\)/.test(shop)); // 2026/12/20 別れのセリフ全般を除く形へ変更済み
 
 // --- 合成屋の候補グリッド ---
 check('合成屋パネルは固定で候補グリッドだけスクロールする', /#fusion-shop-list-panel \{[^}]*overflow: hidden/.test(css) && /#fusion-shop-list-panel \.fusion-grid \{[^}]*overflow-y: auto/.test(css));

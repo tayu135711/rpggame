@@ -183,9 +183,9 @@ function nameFixGold(g: any, b: NameFixBox, crown = true): void {
   if (crown) nameFixCrown(g, b, 'goldCrown', 0xf7c948);
 }
 
-function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1): void {
+function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1, yOff = 0): void {
   const r = Math.min(b.w, b.h) * 0.15 * scale;
-  const y = b.top - r * 0.3; // 2026/12/20: 浮かせず頭に密着させる
+  const y = b.top - r * 0.3 + yOff; // 2026/12/20: 浮かせず頭に密着させる
   nfCyl(g, kind, r, r * 1.08, r * 0.62, color, b.cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
@@ -707,21 +707,21 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     // テクスチャ素材のため上限1だと倍率が効かず暗いままだった(2026/12/20)。
     // maxColor で上限を緩め、複製時の明るさ補正(models-food-monsters.ts)と
     // 合わせて実効約1.95/1.65/1.38倍にする。
-    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55, maxColor: 2.0 });
+    nameFixTint(g, [1.9, 1.62, 1.38], { emissive: 0x6e3d16, emissiveIntensity: 0.85, maxColor: 2.4 });
     // アイシングの縁取り(頭と胴の輪郭)
     // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
     // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)
-    nfTorus(g, 'gingerIcing', b.w * 0.23, 0.028, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.35,
+    nfTorus(g, 'gingerIcing', b.w * 0.23, 0.045, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.35,
       undefined, [0.9, 1.05, 0.6], { roughness: 0.5 });
     // ボタン
     [0.62, 0.5, 0.38].forEach((fy, i) => {
-      nfSphere(g, 'gingerIcing', 0.07, [0xe83a3a, 0x3a9a5a, 0xf2c14e][i], b.cx, b.bottom + b.h * fy, b.front + 0.02,
+      nfSphere(g, 'gingerIcing', 0.09, [0xe83a3a, 0x3a9a5a, 0xf2c14e][i], b.cx, b.bottom + b.h * fy, b.front + 0.02,
         [1, 1, 0.55], { roughness: 0.35 });
     });
     // にっこり口のアイシング
     nfTorus(g, 'gingerIcing', 0.09, 0.028, 0xfff6e8, b.cx, b.bottom + b.h * 0.76, b.front + 0.01,
       [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
-    nfBox(g, 'gingerIcing', b.w * 0.5, 0.07, 0.04, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
+    nfBox(g, 'gingerIcing', b.w * 0.5, 0.1, 0.05, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
     nameFixSpots(g, b, 'gingerIcing', 0xfff6e8, 4, 0.028, 90, 0.35, 0.85);
     // 軍帽は実測寸法基準のこちらだけ(big側と二重にしない。2026/12/20)
     if (!ev) {
@@ -747,6 +747,13 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, ev ? 0x35609c : 0x2a4f82, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
     nfSphere(g, 'squidCap', 0.06, 0xf2c14e, b.cx, b.top - b.h * 0.05, b.front - b.d * 0.1, [1, 1, 0.5],
       { metalness: 0.55, roughness: 0.3 });
+    // 顔が後ろ姿に見えたため、既存の目の高さに頬と口を足して正面と読めるようにする
+    [-1, 1].forEach((sgn) => {
+      nfSphere(g, 'squidCheek', 0.06, 0xf28aa8, b.cx + sgn * b.w * 0.21,
+        b.bottom + b.h * 0.3, b.front - b.d * 0.16, [1.15, 0.75, 0.4], { roughness: 0.6 });
+    });
+    nfTorus(g, 'squidMouth', 0.07, 0.022, 0x7a3a4a, b.cx, b.bottom + b.h * 0.3,
+      b.front - b.d * 0.02, [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
   },
   // クラーケン大王: 王冠。深海は深海色
   92: (g, b, ev) => {
@@ -757,7 +764,8 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       // 2026/12/20: 本体側の明るさ補正を上げた分、深海形は少し戻す
       nameFixTint(g, [1.35, 1.28, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.55 }); // 2026/12/20: 深海でも顔が見える明るさへ
     }
-    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.75);
+    // 王冠は触手の先端(b.top)ではなく頭の上へ。浮いて見えたため下げる
+    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.85, -b.h * 0.24);
   },
   // タコス/ブリトーファイター: 炎は炎
   93: (g, b, ev) => {

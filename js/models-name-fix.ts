@@ -846,11 +846,17 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   },
   // いか大将: 大将の帽子。深海は深海色
   91: (g, b, ev) => {
-    if (ev) nameFixDeepSea(g, b);
+    if (ev) {
+      nameFixDeepSea(g, b);
+      // 2026/12/20: 本体側(models-food-monsters.ts)の明るさ補正が
+      // 進化形にも乗るため、深海形が明るくなりすぎないよう少し戻す
+      nameFixTint(g, [0.88, 0.92, 1.0]);
+    }
     // 2026/12/19: 深海形の帽子が暗く沈んでいたため明るくした
-    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x1e4478 : 0x2a4a7a, b.cx, b.top - b.h * 0.06, b.cz,
+    // 2026/12/20: 通常形の帽子も戦闘で暗く沈むためもう一段明るくした
+    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x2a5a96 : 0x35609c, b.cx, b.top - b.h * 0.06, b.cz,
       [0.12, 0, 0.08]);
-    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, ev ? 0x2a5a96 : 0x1e3a62, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
+    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, ev ? 0x35609c : 0x2a4f82, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
     nfSphere(g, 'squidCap', 0.06, 0xf2c14e, b.cx, b.top - b.h * 0.05, b.front - b.d * 0.1, [1, 1, 0.5],
       { metalness: 0.55, roughness: 0.3 });
   },
@@ -860,7 +866,8 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       nameFixDeepSea(g, b);
       // 2026/12/19: 赤い体に深海色を重ねると黒く沈むため、深海形だけ
       // 明るさを持ち上げる(青寄りは維持。実測で暗い画素率を確認)
-      nameFixTint(g, [1.35, 1.25, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.5 });
+      // 2026/12/20: 本体側の明るさ補正を上げた分、深海形は少し戻す
+      nameFixTint(g, [1.24, 1.16, 1.44], { emissive: 0x1a3a6e, emissiveIntensity: 0.5 });
     }
     nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.95);
   },

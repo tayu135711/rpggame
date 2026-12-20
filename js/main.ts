@@ -790,8 +790,9 @@ if (typeof window !== 'undefined') (window as any).bossDialogueSideScore = bossD
  * 背景は門・壁・地面そのもの(ボス発話の構図と同じ)。
  * 2026/12/20 厳し目再評価: 従来はカメラがボスに近すぎ(back最大1.75)、
  * 全ボスで背中・頭が右前景に大きく切れて画面の約半分を塞いでいた。
- * ボス後方へさらに引き・横へずらし・少し上げて、ボスは前景の肩として
- * 小さめに収まり、主人公が中央で読める構図にした。門や壁が視線に
+ * 同日再採点でも背中が右約40%・頭頂切れが残ったため、さらに引き・
+ * 横へずらし・高さを下げて、ボスの箱占有を約3〜4割に抑え、主人公が
+ * 中央で読める構図にした。門や壁が視線に
  * 入る分は既存の壁フェード(fadeBossDialogueWalls、両視点対象)が
  * 薄くする。ボス発話側の構図は変えていない。
  */
@@ -812,24 +813,26 @@ function computeBossDialoguePlayerShot(opts: {
   // 間隔が大きいほど後方への引きを弱める(横ずらしは肩越し維持のため
   // 弱め方は控えめ)。通常の門(間隔約3)では弱めない。
   const wide = Math.max(0, Math.min(1, (axisLen - 3.5) / 6));
-  // ボス後方への引き: 従来1.3〜1.75 → 2.2〜3.6。ボスの幅が大きいほど
-  // 引き、カメラとボス中心の距離を確保して背中・頭の切れを防ぐ。
-  const back = Math.max(2.2, Math.min(3.6, (1.6 + opts.bossSpan * 0.34) * aspectPull))
-    * (1 - wide * 0.5);
-  // 横ずらし: 従来1.55〜4.8 → 2.7〜6.2。ボスを前景の肩として画面の
-  // 端へ寄せ、主人公を中央に残す。横に広いボスほど大きくずらす。
-  const sideOff = Math.max(2.7, Math.min(6.2, (1.45 + opts.bossSpan * 0.72) * aspectPull))
-    * (1 - wide * 0.25);
+  // ボス後方への引き: 2.2〜3.6 → 2.9〜5.2(2026/12/20 再採点対応)。
+  // PR #691版でも実画面で背中が右約40%を占め頭頂が切れていたため、
+  // もう一段引く。ボスの幅が大きいほど引き、背中・頭の切れを防ぐ。
+  const back = Math.max(2.9, Math.min(5.2, (2.3 + opts.bossSpan * 0.52) * aspectPull))
+    * (1 - wide * 0.55);
+  // 横ずらし: 2.7〜6.2 → 3.7〜8.4。ボスを前景の肩として画面右へ寄せ、
+  // 主人公を中央に残す。横に広いボスほど大きくずらす。壁・門に視線が
+  // 入る分は既存の壁フェード(両視点対象)が薄くする。
+  const sideOff = Math.max(3.7, Math.min(8.4, (2.05 + opts.bossSpan * 0.98) * aspectPull))
+    * (1 - wide * 0.4);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
-  // 高さ: 従来「身長+1.7(3.6〜5.4)」→「身長+2.05(4.2〜6.2)」。
-  // 少し上げて頭頂が画面を覆わず、肩越しに主人公の体まで見える形にする。
-  const camY = Math.max(4.2, Math.min(6.2, opts.bossHeight + 2.05));
+  // 高さ: 「身長+2.05(4.2〜6.2)」→「身長+1.25(3.3〜5.3)」。
+  // 高すぎると見下ろしになってボスの頭頂が画面上部を覆うため下げ、
+  // 注視点を少し上げて(1.05→1.28)頭頂を画面内に収める。
+  const camY = Math.max(3.3, Math.min(5.3, opts.bossHeight + 1.25));
   // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
-  // (従来0.2→0.35。引いた分、主人公が中央から外れないよう寄せ直す)
   const lookX = opts.playerX - axisX * 0.35;
   const lookZ = opts.playerZ - axisZ * 0.35;
-  const lookY = 1.05;
+  const lookY = 1.28;
   return {
     axisX, axisZ,
     bossX: opts.bossX, bossZ: opts.bossZ,

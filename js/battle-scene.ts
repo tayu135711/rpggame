@@ -45,7 +45,9 @@ function updateBattleClock(): void {
   let realDt = nowReal - battleClockLastReal;
   battleClockLastReal = nowReal;
   if (realDt < 0) realDt = 0;
-  if (realDt > 250) realDt = 250; // タブが非アクティブだった場合等の巨大ジャンプを防ぐ
+  // 2026/12/20 夜点検: 戦闘外・縦持ち・タブ非表示の間は時計が止まるため、
+  // 復帰初フレームで上限250ms分モーションだけ跳んでいた。長い空白は進めない。
+  if (realDt > 250) realDt = 0;
   if (battleSlowMoUntilReal && nowReal >= battleSlowMoUntilReal) {
     battleAnimTimeScale = BATTLE_ANIMATION_BASE_SCALE * ((typeof window.battleTimeScale === 'number') ? window.battleTimeScale : 1);
     battleSlowMoUntilReal = 0;
@@ -3205,6 +3207,11 @@ function placeBattleModels(): void {
         const targetRatio = 0.70 / rawH;
         calculatedScale = defaultAllyScale * 0.65 + targetRatio * 0.35;
         calculatedScale = Math.max(0.52, Math.min(0.80, calculatedScale));
+        // 2026/12/20 夜点検: 横広素材ボス味方に横幅上限がなく隣を隠していた。
+        // 対戦側の幅1.65上限とそろえる(高さ下限より幅上限を優先)。
+        if (measuredAlly && measuredAlly.width > 0) {
+          calculatedScale = Math.min(calculatedScale, 1.65 / (measuredAlly.width * crowdScale));
+        }
       }
     }
 

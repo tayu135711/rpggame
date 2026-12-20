@@ -5446,7 +5446,8 @@ body.dialogue-active #dexstand-talk-hint {       /* ループ30: 列挙漏れ。
 body.boss-dialogue-staging #minimap-wrap,
 body.boss-dialogue-staging #stamina-badge,
 body.boss-dialogue-staging #dash-stamina-badge,
-body.boss-dialogue-staging #stage-guide-hint {
+body.boss-dialogue-staging #stage-guide-hint,
+body.boss-dialogue-staging #map-enemy-labels { /* 2026/12/20 夜点検: 会話中Lvラベルが旧位置に凍結していた */
   opacity: 0 !important;
   pointer-events: none !important;
   transition: opacity 0.25s ease;
@@ -21034,9 +21035,23 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   .settings-save-subrow { margin-top: 6px; }
   .settings-save-subrow .btn { white-space: nowrap; font-size: 12px; padding-left: 4px; padding-right: 4px; }
   #cloud-settings-section .btn { min-height: 40px; }
-  #conflict-backup-entry { margin-top: 6px !important; }
-  #conflict-backup-summary { line-height: 1.35 !important; }
-  #cloud-settings-section > p { margin: 0 0 6px !important; line-height: 1.35 !important; }
+  /* 2026/12/20 夜のバグ点検: 控え入口と「この端末の続きで保存する」が
+     同時に出ると、740x360/740x300でセーブタブがスクロール必須だった。
+     控えの説明とボタンを横並びにして高さを稼ぐ */
+  #conflict-backup-entry { margin-top: 6px !important; display: flex; align-items: center; gap: 8px; }
+  #conflict-backup-summary { line-height: 1.35 !important; flex: 1 1 auto; margin: 0 !important; }
+  #btn-restore-conflict-backup { flex: 0 0 auto; white-space: nowrap; }
+  #btn-cloud-keep-local, #btn-cloud-start { margin-top: 6px !important; }
+  /* 控え入口と保存ボタン同時表示でも収まるよう、保存ボタンと
+     説明の折りたたみを横並びにする(開いたときは全幅に戻す) */
+  #cloud-settings-section { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; align-items: start; }
+  #cloud-settings-section > p,
+  #cloud-settings-section > div,
+  #cloud-settings-section > #btn-cloud-start { grid-column: 1 / -1; }
+  #cloud-settings-section > details[open] { grid-column: 1 / -1; }
+  #btn-cloud-keep-local { font-size: 12px; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+  .settings-save-subrow { margin-top: 2px; }
+  #cloud-settings-section > p { margin: 0 0 4px !important; line-height: 1.35 !important; }
   .settings-save-side details { margin-top: 4px !important; }
   #cloud-settings-section details { margin-top: 4px !important; }
   .gfx-presets { margin-top: 6px; }

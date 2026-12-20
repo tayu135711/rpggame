@@ -61,7 +61,8 @@ check('表示名ボタン連打でダイアログが重ならない', () => {
 
 check('設定のEscapeは手前のダイアログがある間は閉じない', () => {
   assert.match(gfx, /const front = \[\.\.\.document\.querySelectorAll\('body > \.modal-overlay'\)\]/);
-  assert.match(gfx, /if \(!front\) gfxCloseSettings\(\);/);
+  assert.match(gfx, /if \(front\) return;/);
+  assert.match(gfx, /if \(event\.key === 'Escape'\) \{ gfxCloseSettings\(\); return; \}/);
 });
 
 check('設定を開くたびに折りたたみが閉じた状態から始まる', () => {
@@ -115,6 +116,41 @@ check('初期設定案内のあとで・Escapeは起動時に出た場合だけ7
   // 起動時だけフラグを立て、設定の「自動保存を始める」経由は既定値（抑制なし）。
   assert.match(cloud, /cloudShowSetupDialog\(!hasLocal, true\)/);
   assert.match(cloud, /cloudShowSetupDialog\(!cloudLocalSaveData\(\)\)/);
+});
+
+// ---- 2026/12/20 夜のバグ点検 ----
+const confirmDialog = fs.readFileSync(path.join(root, 'js', 'confirm-dialog.ts'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+
+check('設定モーダルはTabが外へ抜けず閉じたらフォーカスが戻る', () => {
+  assert.match(gfx, /gfxSettingsPreviouslyFocused/);
+  assert.match(gfx, /if \(event\.key !== 'Escape' && event\.key !== 'Tab'\) return;/);
+  assert.match(gfx, /focusables\[idx <= 0 \? focusables\.length - 1 : idx - 1\]/);
+  // 手前にダイアログがある間は設定側でTab/Escapeを処理しない
+  assert.match(gfx, /window as any\)\.confirmDialogOpen/);
+});
+
+check('確認ダイアログはTabが外へ抜けず閉じたらフォーカスが戻る', () => {
+  assert.match(confirmDialog, /confirmDialogPreviouslyFocused/);
+  assert.match(confirmDialog, /if \(key === 'tab'\) \{/);
+  // 3つ目の選択肢も矢印・決定で届く
+  assert.match(confirmDialog, /btnConfirmDialogAlt && document\.activeElement === btnConfirmDialogAlt/);
+});
+
+check('表示名の保存中は連打で複数回飛ばない', () => {
+  assert.match(cloud, /let saving = false;/);
+  assert.match(cloud, /if \(saving\) return;/);
+  assert.match(cloud, /okBtn\.disabled = true;/);
+});
+
+check('前の続き一覧は「とじる」が常に見える', () => {
+  assert.match(cloud, /closeBtn\.style\.position = 'sticky';/);
+  assert.match(cloud, /closeBtn\.id = 'cloud-generations-close';/);
+});
+
+check('控え入口と保存ボタン同時表示でも低高さで横並びになる', () => {
+  assert.match(css, /#conflict-backup-entry \{[^}]*display: flex;/);
+  assert.match(css, /#btn-cloud-keep-local, #btn-cloud-start \{ margin-top: 6px !important; \}/);
 });
 
 console.log(`設定・引き継ぎ点検のテスト: ${passed}件 合格 / 0件 不合格`);

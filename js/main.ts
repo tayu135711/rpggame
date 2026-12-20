@@ -865,6 +865,19 @@ if (typeof window !== 'undefined') (window as any).computeBossDialoguePlayerShot
  * ボスの少し上後方('player')。地の文(話者なし)は直前の視点を保ち、
  * タケオ等その他の話者はボス側の構図で両者を見せる。
  */
+/**
+ * 選択肢表示中の注視点の下げ量(純粋関数・テスト対象、2026/12/20 夜点検)。
+ * スマホ横持ち740x360では選択肢ボックス上端が主人公の頭頂より上にあり、
+ * 主人公が全身隠れていた。横長画面のときだけ注視点を下げて主人公を
+ * 画面上方へ持ち上げる。PCではボックスが足元より下なので変えない。
+ */
+function bossDialogueChoiceLookLift(aspect: number, choiceOpen: boolean): number {
+  if (!choiceOpen) return 0;
+  const phone = Math.max(0, Math.min(1, ((aspect || 1.78) - 1.85) / 0.2));
+  return -0.65 * phone;
+}
+if (typeof window !== 'undefined') (window as any).bossDialogueChoiceLookLift = bossDialogueChoiceLookLift;
+
 function bossDialogueViewTarget(
   speaker: string, choiceOpen: boolean, prev: 'boss' | 'player',
 ): 'boss' | 'player' {
@@ -928,6 +941,7 @@ interface BossDialogueStagingState {
   viewFromT: number;
   viewStartedAt: number;
   viewDurationMs: number;
+  choiceLift: number; // 選択肢表示中の注視点下げ量(なめらかに寄せる)
   fadedWallObjs: any[];
   blend: number;
   phaseStartedAt: number;
@@ -1245,6 +1259,7 @@ function startBossDialogueStaging(opts: {
     viewFromT: 0,
     viewStartedAt: 0,
     viewDurationMs: 680,
+    choiceLift: 0,
     fadedWallObjs: [],
     blend: 0,
     phaseStartedAt: performance.now(),
@@ -1659,6 +1674,10 @@ function applyBossDialogueCamera(normalPos: any, normalLook: any): boolean {
   }
   const shakeForArc = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
   const viewShot = bossDialogueViewShotAt(st.shot, st.playerShot, st.viewT, shakeForArc);
+  // 選択肢ボックスに主人公が隠れないよう注視点を下げる(横長画面のみ)
+  const choiceLiftTarget = bossDialogueChoiceLookLift(camera.aspect, !!(window as any).dialogueChoiceOpen) * st.viewT;
+  st.choiceLift += (choiceLiftTarget - st.choiceLift) * 0.14;
+  viewShot.lookY += st.choiceLift;
   camera.position.set(
     normalPos.x + (viewShot.camX - normalPos.x) * e,
     normalPos.y + (viewShot.camY - normalPos.y) * e,

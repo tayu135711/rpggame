@@ -311,6 +311,11 @@ function updateCommandTurnRing(activeAllyMesh: BattleObject3DLike | null): void 
 }
 
 /** 特技フィニッシュ時の光の柱バースト */
+// 2026/12/20 夜点検: 対戦再生は battleState が無いため、開始時にあった戦闘が
+// 消えたときだけ終了する(属性エフェクトの battleAtFx と同じ判定)。
+function battleFxStillAlive(startState: any): boolean {
+  return !startState || (window as any).battleState === startState;
+}
 function spawnFinishPillarFX(targetMesh: BattleObject3DLike, element: string = 'light', opts: { fxProfile?: any; sourceMesh?: BattleObject3DLike | null } = {}): void {
   const bScene = window.battleScene;
   if (!targetMesh || !bScene || typeof THREE === 'undefined') return;
@@ -340,6 +345,7 @@ function spawnFinishPillarFX(targetMesh: BattleObject3DLike, element: string = '
   group.position.set(targetMesh.position.x, 0, targetMesh.position.z);
   bScene.add(group);
   const start = battleNow();
+  const startState = (window as any).battleState;
   const dur = 320;
   function tickPillar(): void {
     const t = Math.min(1, (battleNow() - start) / dur);
@@ -347,7 +353,7 @@ function spawnFinishPillarFX(targetMesh: BattleObject3DLike, element: string = '
     group.scale.set(0.75 + ease * 0.65, 0.6 + ease * 0.6, 0.75 + ease * 0.65);
     cylMat.opacity = 0.45 * (1 - t);
     coreMat.opacity = 0.65 * (1 - t);
-    if (t < 1 && window.battleState) {
+    if (t < 1 && battleFxStillAlive(startState)) {
       requestAnimationFrame(tickPillar);
     } else {
       bScene.remove(group);
@@ -390,6 +396,7 @@ function spawnDashTrailFX(mesh: BattleObject3DLike): void {
   }
   bScene.add(group);
   const start = battleNow();
+  const startState = (window as any).battleState;
   const dur = 240;
   function tickDash(): void {
     const t = Math.min(1, (battleNow() - start) / dur);
@@ -398,7 +405,7 @@ function spawnDashTrailFX(mesh: BattleObject3DLike): void {
       pt.m.position.set(pt.sx + pt.vx * ease, pt.sy + pt.vy * ease, pt.sz + pt.vz * ease);
       pt.mat.opacity = 0.85 * (1 - t);
     });
-    if (t < 1 && window.battleState) {
+    if (t < 1 && battleFxStillAlive(startState)) {
       requestAnimationFrame(tickDash);
     } else {
       bScene.remove(group);
@@ -430,10 +437,11 @@ function triggerHitEmissiveFlash(mesh: BattleObject3DLike, big: boolean = false)
   if (targets.length === 0) return;
   const flashHex = big ? 0xffe89e : 0xffffff;
   const start = battleNow();
+  const startState = (window as any).battleState;
   const dur = big ? 110 : 75;
   function tickFlash(): void {
     const t = Math.min(1, (battleNow() - start) / dur);
-    if (t < 1 && window.battleState) {
+    if (t < 1 && battleFxStillAlive(startState)) {
       const blend = 1 - t;
       targets.forEach(({ mat, origHex }) => {
         mat.emissive.setHex(origHex).lerp(new THREE.Color(flashHex), blend * 0.72);
@@ -465,9 +473,13 @@ function spawnSlashArcFX(targetMesh: BattleObject3DLike, element: string = 'ligh
   const slashSpin = slashProfile && typeof slashProfile.fxSpin === 'number' ? slashProfile.fxSpin : 1;
   const slashSpeed = slashProfile && typeof slashProfile.fxSpeed === 'number' ? slashProfile.fxSpeed : 1;
   const group: any = markBattleTransient(new THREE.Group());
-  const box = new THREE.Box3().setFromObject(targetMesh);
-  const cy = box.isEmpty() ? 0.9 : (box.min.y + box.max.y) * 0.52;
-  const radius = box.isEmpty() ? 0.85 : Math.max(0.7, (box.max.y - box.min.y) * 0.58) * (opts.scale || 1.0);
+  // 2026/12/20 夜点検: 素材ボスはbind箱だと実寸より小さく弧が低く小さい。
+  // 実測寸法×現在倍率を優先する(computeSizePullbackFromEnemyBoundsと同じ)。
+  const measured = (targetMesh as any).userData && (targetMesh as any).userData.measuredSize;
+  const box = measured ? null : new THREE.Box3().setFromObject(targetMesh);
+  const effH = measured ? measured.height * Math.abs(targetMesh.scale.y || 1) : (box && !box.isEmpty() ? box.max.y - box.min.y : 0);
+  const cy = effH > 0 ? effH * 0.52 : 0.9;
+  const radius = effH > 0 ? Math.max(0.7, effH * 0.58) * (opts.scale || 1.0) : 0.85;
 
   const mat = new THREE.MeshBasicMaterial({
     color,
@@ -499,6 +511,7 @@ function spawnSlashArcFX(targetMesh: BattleObject3DLike, element: string = 'ligh
   bScene.add(group);
 
   const start = battleNow();
+  const startState = (window as any).battleState;
   const dur = Math.max(150, Math.round(240 / slashSpeed));
   function tickSlash(): void {
     const t = Math.min(1, (battleNow() - start) / dur);
@@ -509,7 +522,7 @@ function spawnSlashArcFX(targetMesh: BattleObject3DLike, element: string = 'ligh
     const alpha = Math.max(0, 1 - Math.pow(t, 1.6));
     mat.opacity = 0.92 * alpha;
     coreMat.opacity = 0.95 * alpha;
-    if (t < 1 && window.battleState) {
+    if (t < 1 && battleFxStillAlive(startState)) {
       requestAnimationFrame(tickSlash);
     } else {
       bScene.remove(group);
@@ -8354,6 +8367,15 @@ function spawnEmberEruptionFX(mesh: BattleObject3DLike, opts: { awakened?: boole
 window.spawnEmberEruptionFX = spawnEmberEruptionFX;
 
 function updateAttackMotions() {
+  // 2026/12/20 夜点検: 表を a.type で直接引くと normal が未定義になり、敵の
+  // 通常攻撃でも味方側0.55で伸縮・パーツが出ていた。陣営込みキーで引く。
+  const attackStrikeRatioFor = (a: any): number => {
+    if (typeof a.travelStrike === 'number') return a.travelStrike;
+    const key = (a.type === 'normal' || a.type === undefined)
+      ? (a.isEnemy ? 'normal_enemy' : 'normal_ally') : a.type;
+    return (typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined'
+      ? (ATTACK_MOTION_STRIKE_RATIOS as any)[key] : undefined) ?? 0.55;
+  };
   // 2026/12/16 軽量化: 更新対象の一覧は使い回しの作業用配列へ詰める。
   // 撃破完了で defeatingModels から外れる等、更新中に元の配列が変わっても
   // そのフレームの対象が飛ばないよう、従来どおり開始時点の一覧で回す。
@@ -9883,7 +9905,7 @@ function updateAttackMotions() {
       if (cp && cp.swingSharp && t > 0 && t < 1 && !a.lordSmash) {
         const pulseStrikeT = a.type === 'bolt' ? 0.46
           : a.type === 'doubleSlap' ? 0.415
-          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+          : attackStrikeRatioFor(a);
         const pulse = sharpBodyPulse(t, pulseStrikeT);
         mesh.scale.set(mesh.scale.x * pulse.sxz, mesh.scale.y * pulse.sy, mesh.scale.z * pulse.sxz);
       }
@@ -9894,7 +9916,7 @@ function updateAttackMotions() {
       if (a.explosion && t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate) {
         const exStrikeT = a.type === 'bolt' ? 0.46
           : a.type === 'doubleSlap' ? 0.415
-          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+          : attackStrikeRatioFor(a);
         const ex = explosionBodyPulse(t, exStrikeT);
         mesh.scale.set(mesh.scale.x * ex.sxz, mesh.scale.y * ex.sy, mesh.scale.z * ex.sxz);
         const exDirLen = Math.hypot(a.dir.x, a.dir.z) || 1;
@@ -9923,7 +9945,7 @@ function updateAttackMotions() {
       if (a.chargeRelease && t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate) {
         const crStrikeT = a.type === 'bolt' ? 0.46
           : a.type === 'doubleSlap' ? 0.415
-          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+          : attackStrikeRatioFor(a);
         const cr = chargeReleasePulse(t, crStrikeT);
         mesh.scale.set(mesh.scale.x * cr.sxz, mesh.scale.y * cr.sy, mesh.scale.z * cr.sxz);
         if (cr.swell > 0) mesh.position.x += Math.sin(t * 120) * 0.008 * cr.swell;
@@ -9939,7 +9961,7 @@ function updateAttackMotions() {
       if (a.desperateIntensity > 0 && t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate) {
         const dStrikeT = a.type === 'bolt' ? 0.46
           : a.type === 'doubleSlap' ? 0.415
-          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+          : attackStrikeRatioFor(a);
         const inten = a.desperateIntensity;
         if (t < dStrikeT) {
           // loop50: 膨らみ(sx最大1.05・sy1.03)と震えが着弾瞬間に
@@ -9969,7 +9991,7 @@ function updateAttackMotions() {
         } else if (t > 0) {
           const partStrikeT = a.type === 'bolt' ? 0.46
             : a.type === 'doubleSlap' ? 0.415
-            : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+            : attackStrikeRatioFor(a);
           applyMotionParts(mesh, t, partStrikeT, a.type, cp);
         }
       }
@@ -9996,7 +10018,7 @@ function updateAttackMotions() {
         const pdz = a.dir.z / dirLenP;
         const strikeRatios: number[] = a.type === 'bolt' ? [0.46]
           : a.type === 'doubleSlap' ? [0.415, 0.645]
-          : [typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55)];
+          : [attackStrikeRatioFor(a)];
         for (const strikeT of strikeRatios) {
           // 打撃: 当たる瞬間に前へ伸びて潰れる
           const dt = (t - strikeT) / 0.055;

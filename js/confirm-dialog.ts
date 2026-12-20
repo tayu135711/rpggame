@@ -61,6 +61,7 @@ let confirmDialogYesCallback: (() => void) | null = null;
 let confirmDialogNoCallback: (() => void) | null = null;
 let confirmDialogAltCallback: (() => void) | null = null;
 let confirmDialogKeyboardFollowsFocus = false;
+let confirmDialogPreviouslyFocused: HTMLElement | null = null;
 
 const confirmDialogPanel     = document.getElementById('generic-confirm-panel');
 const confirmDialogMessageEl = document.getElementById('generic-confirm-message');
@@ -75,6 +76,9 @@ const btnConfirmDialogAlt    = document.getElementById('btn-generic-confirm-alt'
  * 呼び出し側は、true が返ったときだけ promptOpen を立てること。 */
 function openConfirmDialog(opts: ConfirmDialogOptions): boolean {
   if (confirmDialogOpen) return false;
+  // 2026/12/20 夜のバグ点検: 閉じたときに元の場所へフォーカスを戻す
+  const active = document.activeElement as HTMLElement | null;
+  confirmDialogPreviouslyFocused = (active && active !== document.body) ? active : null;
   confirmDialogOpen = true;
   window.confirmDialogOpen = true;
   confirmDialogCurrentId   = opts.id || null;
@@ -125,6 +129,12 @@ function closeConfirmDialog(id?: string): void {
   confirmDialogAltCallback = null;
   confirmDialogKeyboardFollowsFocus = false;
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'none';
+  const prev = confirmDialogPreviouslyFocused;
+  confirmDialogPreviouslyFocused = null;
+  if (prev && document.contains(prev)
+    && typeof prev.focus === 'function') {
+    prev.focus();
+  }
 }
 window.closeConfirmDialog = closeConfirmDialog;
 
@@ -155,19 +165,42 @@ if (btnConfirmDialogNo) {
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!confirmDialogOpen) return;
   const key = event.key.toLowerCase();
+  // 2026/12/20 夜のバグ点検: Tabで後ろの画面のボタンへフォーカスが
+  // 抜けて押せてしまった。確認ダイアログのボタンの中だけで循環させる。
+  if (key === 'tab') {
+    const buttons = [btnConfirmDialogYes, btnConfirmDialogNo, btnConfirmDialogAlt]
+      .filter((b): b is HTMLElement => !!b && b.style.display !== 'none');
+    if (!buttons.length) return;
+    const idx = buttons.indexOf(document.activeElement as HTMLElement);
+    event.preventDefault();
+    event.stopPropagation();
+    const next = event.shiftKey
+      ? buttons[idx <= 0 ? buttons.length - 1 : idx - 1]
+      : buttons[idx < 0 || idx === buttons.length - 1 ? 0 : idx + 1];
+    if (next) next.focus();
+    return;
+  }
   // keyboardFollowsFocus の確認では、矢印キーで選択を移し、決定はフォーカス側を実行する
   if (confirmDialogKeyboardFollowsFocus) {
     if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
       event.preventDefault();
       event.stopPropagation();
-      const focusedNo = document.activeElement === btnConfirmDialogNo;
-      (focusedNo ? btnConfirmDialogYes : btnConfirmDialogNo)?.focus();
+      // 3つ目の選択肢があるときも矢印で届くように循環させる
+      const buttons = [btnConfirmDialogYes, btnConfirmDialogNo, btnConfirmDialogAlt]
+        .filter((b): b is HTMLElement => !!b && b.style.display !== 'none');
+      const idx = buttons.indexOf(document.activeElement as HTMLElement);
+      const dir = (key === 'arrowleft' || key === 'arrowup') ? -1 : 1;
+      const next = buttons[(idx + dir + buttons.length) % buttons.length] || btnConfirmDialogNo;
+      next?.focus();
       return;
     }
     if (key === 'enter' || key === 'z' || key === ' ') {
       event.preventDefault();
       event.stopPropagation();
-      const cb = document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback : confirmDialogYesCallback;
+      const cb = document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback
+        : (btnConfirmDialogAlt && document.activeElement === btnConfirmDialogAlt
+          && btnConfirmDialogAlt.style.display !== 'none')
+          ? confirmDialogAltCallback : confirmDialogYesCallback;
       closeConfirmDialog();
       if (cb) cb();
       return;

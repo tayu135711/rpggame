@@ -246,9 +246,15 @@ function updateCommandShoulderCameraTarget(): void {
   const targetEnemy = typeof currentEnemyFn === 'function' ? currentEnemyFn() : null;
   const targetMesh = targetEnemy && typeof enemyMeshFn === 'function' ? enemyMeshFn(targetEnemy) : null;
   if (targetMesh && targetMesh.position) {
-    const bounds = new THREE.Box3().setFromObject(targetMesh);
-    const size = bounds.isEmpty() ? new THREE.Vector3(1.6, 1.6, 1.6) : bounds.getSize(new THREE.Vector3());
-    const center = bounds.isEmpty() ? targetMesh.position : bounds.getCenter(new THREE.Vector3());
+    // 2026/12/20 夜点検: 素材ボスはbind箱だと引き不足・注視ずれ。実測優先。
+    const measuredT = targetMesh.userData && targetMesh.userData.measuredSize;
+    const bounds = measuredT ? null : new THREE.Box3().setFromObject(targetMesh);
+    const size = measuredT
+      ? new THREE.Vector3(measuredT.width * Math.abs(targetMesh.scale.x || 1), measuredT.height * Math.abs(targetMesh.scale.y || 1), measuredT.depth * Math.abs(targetMesh.scale.z || 1))
+      : (bounds.isEmpty() ? new THREE.Vector3(1.6, 1.6, 1.6) : bounds.getSize(new THREE.Vector3()));
+    const center = measuredT
+      ? new THREE.Vector3(targetMesh.position.x, targetMesh.position.y + size.y / 2, targetMesh.position.z)
+      : (bounds.isEmpty() ? targetMesh.position : bounds.getCenter(new THREE.Vector3()));
     const allyCount = Array.isArray(window.allyModels) ? window.allyModels.length : 1;
     const camAspect = (window.battleCamera && typeof window.battleCamera.aspect === 'number') ? window.battleCamera.aspect : 1.78;
     const frame = calculateBattleCommandCameraTargets(

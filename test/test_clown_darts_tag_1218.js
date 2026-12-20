@@ -30,7 +30,7 @@ check('照準をWASD/矢印/ドラッグ/ボタンで動かせる',
   maze.includes("state.keys.has('a')") && maze.includes("state.keys.has('arrowleft')")
   && maze.includes('pointerToStage') && maze.includes("querySelectorAll<HTMLButtonElement>('[data-clown-move]')"));
 check('Z/Space/Enterとボタンの長押しで力をため、離して投げられる',
-  maze.includes('startClownDartCharge()')
+  maze.includes('startClownDartCharge(`key:${key}`)') && maze.includes('startClownDartCharge(`pointer:${event.pointerId}`)')
   && maze.includes('function throwClownDart()')
   && maze.includes('powerOffsetY'));
 check('的が回り続け、着弾時の角度で結果が決まる',
@@ -138,10 +138,26 @@ check('投げるボタンの pointercancel / pointerleave は投げずにため�
   && maze.includes("throwBtn.addEventListener('pointerleave', onThrowCancel)")
   && !maze.includes("throwBtn.addEventListener('pointercancel', onThrowUp)")
   && !maze.includes("throwBtn.addEventListener('pointerleave', onThrowUp)")
-  && maze.includes('const onThrowCancel = () => {')
+  && maze.includes('const onThrowCancel = (event?: PointerEvent) => {')
   && maze.includes("throwBtn.removeEventListener('pointercancel', onThrowCancel)"));
 check('離したとき(pointerup)だけ投げる',
   maze.includes("throwBtn.addEventListener('pointerup', onThrowUp)"));
+
+// 夜のバグ点検(2026/12/20)キャンセル系: ための持ち主・blur・照準ドラッグ
+check('ため始めた入力を離したときだけ投げる',
+  maze.includes('chargeSource: string | null;')
+  && maze.includes("state.chargeSource === `key:${key}`")
+  && maze.includes('state.chargeSource === `pointer:${event.pointerId}`'));
+check('キーでためている最中のボタン外ずれでためを解かない',
+  maze.includes('if (event && state.chargeSource !== `pointer:${event.pointerId}`) return;'));
+check('blurで移動キーとためをキャンセルし投げない',
+  maze.includes('const onWindowBlur = () => {')
+  && maze.includes("window.addEventListener('blur', onWindowBlur);")
+  && maze.includes("window.removeEventListener('blur', onWindowBlur);")
+  && maze.includes('state.keys.clear();'));
+check('照準ドラッグは1本のポインタだけ',
+  maze.includes('let draggingPointerId: number | null = null;')
+  && maze.includes('if (draggingPointerId === event.pointerId) pointerToStage(event);'));
 
 console.log(`\ntest_clown_darts_tag_1218: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed > 0 ? 1 : 0);

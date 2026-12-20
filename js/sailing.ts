@@ -9860,7 +9860,10 @@ function sailHudGuidance(
   // 2026/12/10 追加(段階開示): 入っていない海域の名前は案内でも伏せる
   revealed: (areaId: number) => boolean = () => true,
   // 2026/12/11 追加: つぎの目的 (海図の行き先が無いときの常時表示)
-  objective: SailChartTarget | null = null
+  objective: SailChartTarget | null = null,
+  // 2026/12/20追加: 試練ゲート中(ステージ10解放済み・11未解放)の目的ラベル。
+  // 海に目的の島が無いため、近い島案内だけに落とさず短く伝える。
+  trialObjectiveLabel: string | null = null
 ): { text: string; arrived: boolean } {
   const arrowTo = (tx: number, tz: number) =>
     sailBearingArrow(sailAngleDiff(camYaw, sailBearingTo(bx, bz, tx, tz)));
@@ -9889,6 +9892,10 @@ function sailHudGuidance(
       const via = objective.areaId !== areaId ? `・${point.name}へ` : '';
       return { text: `🎯 船に乗って ${objective.name}をさがそう ${arrowTo(point.x, point.z)} あと${shown}m${via}`, arrived: false };
     }
+  }
+  // 試練ゲート中は船で探す島が無い。島にもどって試練に挑む案内を出す
+  if (trialObjectiveLabel) {
+    return { text: `🎯 つぎの目的：${trialObjectiveLabel}・島にもどって挑戦しよう`, arrived: false };
   }
   const near = sailNearestGates(bx, bz, areaId, gates, isOpen);
   // 近い閉じたゲートは、解放条件つきで知らせる (開いていないことが分かりにくい、への対応)
@@ -9952,6 +9959,8 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     stageNo => typeof isStageCleared === 'function' && isStageCleared(stageNo)
   );
   const objective = sailObjectiveTarget(objectiveStageNo, SAIL_PORTS, isSailPortVisited);
+  const trialGate = (typeof getTrialGateObjectiveInfo === 'function')
+    ? getTrialGateObjectiveInfo() : null;
   const guidance = sailHudGuidance(
     bx, bz, sailCamYaw, sailCurrentAreaId, sailChartTarget,
     SAIL_PORTS, SAIL_GATES,
@@ -9960,7 +9969,8 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     sailIsStage11Visible(),
     SAIL_HOME_DOCK,
     sailIsAreaRevealed,
-    objective
+    objective,
+    trialGate ? trialGate.label : null
   );
   if (guidance.arrived) sailChartTarget = null;
   // 敵船が近いときは警告を添える (2026/12/06)。追跡中はその旨を出す (2026/12/07)
@@ -11154,13 +11164,22 @@ function getSailLayout(): any {
 };
 (window as any).getSailHudGuidance = (): { text: string; arrived: boolean } => {
   const boat = sailBoat();
+  const objectiveStageNo = sailNextObjectiveStageNo(
+    SAIL_PORT_NOS,
+    sailIsStageUnlocked,
+    stageNo => typeof isStageCleared === 'function' && isStageCleared(stageNo)
+  );
+  const trialGate = (typeof getTrialGateObjectiveInfo === 'function')
+    ? getTrialGateObjectiveInfo() : null;
   return sailHudGuidance(
     boat ? boat.position.x : 0, boat ? boat.position.z : 0,
     sailCamYaw, sailCurrentAreaId, sailChartTarget,
     SAIL_PORTS, SAIL_GATES,
     areaId => sailIsAreaOpen(sailAreaById(areaId)),
     isSailPortVisited, sailIsStage11Visible(), SAIL_HOME_DOCK,
-    sailIsAreaRevealed
+    sailIsAreaRevealed,
+    sailObjectiveTarget(objectiveStageNo, SAIL_PORTS, isSailPortVisited),
+    trialGate ? trialGate.label : null
   );
 };
 

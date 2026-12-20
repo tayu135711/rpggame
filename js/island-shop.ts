@@ -1061,15 +1061,19 @@ function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) {
     const pendCredit = pend.id === 'btn-buy-potion';
     const count = pend.bulk ? shopBulkCount(pend.unitPrice, pend.current, pendCredit) : 1;
     const total = pend.unitPrice * Math.max(count, 0);
-    const creditNote = (pendCredit && coins < pend.unitPrice && count > 0)
-      ? `（ツケ・上限まであと${potionCreditRoom(pend.current)}こ）` : '';
+    // 2026/12/20修正: 購入前の残り上限を出すと「買ったあと○こ」と食い違って読めるため、
+    // 購入後に上限まであと何こかを出す。実判定・金額は不変。
+    const onCredit = pendCredit && coins < pend.unitPrice;
+    const creditRoom = onCredit ? potionCreditRoom(pend.current) : 0;
+    const creditNote = (creditRoom > 0 && count > 0)
+      ? `（ツケ・買ったあと上限まであと${Math.max(0, creditRoom - count)}こ）` : '';
     itemShopListEl.innerHTML = `${head('かくにん')}
       <div class="shop-confirm-box">
         <div class="shop-item-name">${pend.name}</div>
         ${pend.bulk ? `<div class="shop-category-bar" aria-label="買う個数">
           <span style="align-self:center;font-size:12px;">買う個数</span>
           ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
-          <span style="align-self:center;font-size:12px;">（上限99こ）</span></div>` : ''}
+          <span style="align-self:center;font-size:12px;">${onCredit ? `（ツケであと${creditRoom}こまで）` : '（上限99こ）'}</span></div>` : ''}
         <div class="shop-item-desc">${count > 0 ? (pend.id === 'btn-buy-rod' ? `${total}コインで買う（所持金 ${coinCount}コイン → ${coinCount - total}コイン）` : `${total}コインで ${count}こ買う（買ったあと ${pend.current + count}こ）${creditNote}`) : 'いまは買えないよ（コイン不足か上限）'}</div>
         <div class="shop-confirm-actions">
           <button class="btn shop-entry-btn" id="btn-item-shop-confirm-buy" ${count <= 0 ? 'disabled' : ''}>買う</button>

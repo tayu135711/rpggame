@@ -3914,13 +3914,21 @@ function showGateConfirm() {
   // 2026/12/20修正: S12ボス門・S9衛兵門は見た目が階段(kind:'stairs')のため
   // 門前警告が一切出ていなかった。bossAhead の階段門もボス門として扱う
   const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;
-  if (bossAheadGate && !(gate as any).foodPoisonWarned
+  // 2026/12/20修正: 試練の鳥居は「解放だけ」のとき戦闘にならないため食中毒警告を出さない
+  // (挑戦時は従来どおり)。非戦闘ゲートは他に通常階段(bossAheadなし)だけで、そちらは
+  // bossAheadGate=false で既に対象外。
+  const altarUnlockOnly = gate.kind === 'altar' && (gate as any).altarAction === 'unlock';
+  if (bossAheadGate && !altarUnlockOnly && !(gate as any).foodPoisonWarned
     && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive()) {
     const opened = openConfirmDialog({
+      id: 'boss-gate-food-poison-warning',
       message: '食中毒のまま ボスと 戦うと、コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバーだよ。\nそれでも すすむ？（島へ戻れば 食中毒は 治るよ）',
       yesLabel: 'すすむ',
       noLabel: '引き返す',
       initialFocus: 'no',
+      // 2026/12/20修正: 近づくと出る警告のため、決定キー(Enter/Z/Space)も
+      // 初期選択の「引き返す」を実行する(誤爆でボス戦へ進まない)
+      keyboardFollowsFocus: true,
       onYes: () => {
         (gate as any).foodPoisonWarned = true;
         gate.promptOpen = false;
@@ -4002,18 +4010,24 @@ function showGateConfirm() {
           return skills.some((s: any) => s && (s.role === 'heal' || (typeof s.healPct === 'number' && s.healPct >= 0.3)));
         } catch { return !!(f.skillProfile && f.skillProfile.role === 'heal'); }
       };
-      const noStrong = !companions.some(isStrongAlly);
-      const noHealer = !companions.some(isHealer);
+      // 2026/12/20修正: 倒れている(HP0)仲間はボス級/回復役として数えない。
+      // ゲスト参戦の仮オブジェクトはHP未設定のため、そのまま数える。
+      const aliveCompanions = companions.filter((f: any) => typeof f.hp !== 'number' || f.hp > 0);
+      const noStrong = !aliveCompanions.some(isStrongAlly);
+      const noHealer = !aliveCompanions.some(isHealer);
       if (noStrong && noHealer) lacks.push('👑 ボス級の仲間と 回復役が いない');
       else if (noStrong) lacks.push('👑 ボス級の仲間が いない（再戦で捕まえよう）');
       else if (noHealer) lacks.push('💚 回復とくぎの仲間が いない');
     }
     if (lacks.length > 0) {
       const opened = openConfirmDialog({
+        id: 'boss-gate-prep-warning',
         message: `このまま ボスと 戦う？\n${lacks.join('\n')}`,
         yesLabel: 'すすむ',
         noLabel: '引き返す',
         initialFocus: 'no',
+        // 2026/12/20修正: 食中毒警告と同じく、決定キーも「引き返す」を実行する
+        keyboardFollowsFocus: true,
         onYes: () => {
           (gate as any).prepWarned = true;
           gate.promptOpen = false;

@@ -268,14 +268,21 @@ function todoEntries(): TodoEntry[] {
   const nextStageConcealed = !!nextStage && (!nextStage.unlocked
     || (typeof (window as any).isSailDiscoveryBlocked === 'function'
       && (window as any).isSailDiscoveryBlocked(nextStage.no)));
+  // 2026/12/20修正: 試練ゲート中(ステージ10解放済み・11未解放)は、船で探す島では
+  // なく試練の進捗が目的。ステージ選択・航行HUDと共通判定を使う。
+  const trialGate = (typeof getTrialGateObjectiveInfo === 'function')
+    ? getTrialGateObjectiveInfo() : null;
   pushEntry({
     id: 'main-stage',
-    title: nextStage ? `ステージ${nextStage.no}へ進む` : 'メインステージを すべて攻略',
-    detail: nextStage
-      ? (nextStageConcealed
-        ? `${cleared} ステージクリア・つぎの島を船で探そう`
-        : `${cleared} ステージクリア・${nextStage.name}を めざそう`)
-      : `${cleared} ステージクリア`,
+    title: trialGate ? trialGate.label
+      : nextStage ? `ステージ${nextStage.no}へ進む` : 'メインステージを すべて攻略',
+    detail: trialGate
+      ? `${cleared} ステージクリア・試練をあと${trialGate.needed - trialGate.cleared}つ乗り越えると ステージ11が開く`
+      : nextStage
+        ? (nextStageConcealed
+          ? `${cleared} ステージクリア・つぎの島を船で探そう`
+          : `${cleared} ステージクリア・${nextStage.name}を めざそう`)
+        : `${cleared} ステージクリア`,
     state: 'active',
     tiers: [
       { id: 's4', label: 'ステージ4クリア', achieved: stageClearedNo(4), reward: todoReward(todoDiamond(5), todoItem('potion', 3)) },

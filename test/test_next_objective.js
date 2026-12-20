@@ -18,6 +18,7 @@ const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const sailing = read('js/sailing.ts');
 const islandStage = read('js/island-stage.ts');
+const islandTodo = read('js/island-todo.ts');
 const indexHtml = read('index.html');
 const config = read('js/config.ts');
 
@@ -139,8 +140,10 @@ const needed = neededMatch ? Number(neededMatch[1]) : 7;
 const stageCtx = loadCtx([
   extractFunction(islandStage, 'getStageUnlockConditionText'),
   extractFunction(islandStage, 'getStageUnlockHint'),
+  extractFunction(islandStage, 'getTrialGateObjectiveInfo'),
   extractFunction(islandStage, 'getNextObjectiveInfo'),
 ], {
+  exStageState: [],
   window: { FEATURE_FLAGS: { exStages: true } },
   EX_STAGES_NEEDED_FOR_STAGE11: needed,
   STAGES: [
@@ -181,6 +184,99 @@ check('やること帳の近い目標を出す', info.todoLabel.includes('ステ
 stageCtx.isTodoTierClaimable = (e, t) => t.id === 's4';
 const info2 = T('getNextObjectiveInfo()');
 check('受け取れる報酬があればそちらを優先する', info2.todoLabel.includes('受け取れる'), info2.todoLabel);
+
+// ---------- 試練ゲート (S9クリア後〜S11解放前) 2026/12/20 ----------
+{
+  const mkStages = (unlockedUpTo) => Array.from({ length: 17 }, (_, i) => ({
+    no: i + 1, name: `ステージ${i + 1}`, unlocked: i + 1 <= unlockedUpTo,
+  }));
+  const setExCleared = (n) => {
+    stageCtx.exStageState = Array.from({ length: 9 }, (_, i) => ({ unlocked: i < n, cleared: i < n }));
+  };
+  // S9クリア直後: S10解放・S11未解放・試練0/7
+  stageCtx.STAGES = mkStages(10);
+  stageCtx.isStageCleared = (n) => n <= 9;
+  stageCtx.window.FEATURE_FLAGS.exStages = true;
+  setExCleared(0);
+  let infoT = T('getNextObjectiveInfo()');
+  check('S9クリア直後は試練の進捗(0/7)を目的にする',
+    infoT.stageLabel === `ステージ10の試練（0/${needed}）` && !infoT.stageLabel.includes('すべて攻略'),
+    JSON.stringify(infoT));
+  check('S9クリア直後の2行目は試練の解放条件と矛盾しない',
+    infoT.lockedLabel.includes(`ステージ10の試練を${needed}つ乗り越えると解放`), infoT.lockedLabel);
+  // 試練6/7
+  setExCleared(6);
+  infoT = T('getNextObjectiveInfo()');
+  check('試練6/7は進捗(6/7)を出す', infoT.stageLabel === `ステージ10の試練（6/${needed}）`, JSON.stringify(infoT));
+  // やること帳も同じ目的(実走)
+  const todoCtx = loadCtx([
+    extractFunction(islandStage, 'getTrialGateObjectiveInfo'),
+    extractFunction(islandTodo, 'todoEntries'),
+  ], {
+    window: { FEATURE_FLAGS: { exStages: true } },
+    EX_STAGES_NEEDED_FOR_STAGE11: needed,
+    STAGES: mkStages(10),
+    exStageState: stageCtx.exStageState,
+    openedChestIds: new Set([1,2,3,4,5,6,7,8,9].map(n => `stage-cleared:${n}`)),
+    todoStageCount: () => 9,
+    countOpenedChests: () => 0,
+    isTodoEntryComplete: () => false,
+    todoReward: (...g) => ({ grants: g, label: '' }),
+    todoDiamond: (amount) => ({ kind: 'diamond', amount }),
+    todoCoins: (amount) => ({ kind: 'coins', amount }),
+    todoItem: (itemKey, amount) => ({ kind: 'item', itemKey, amount }),
+    todoBait: (amount) => ({ kind: 'bait', amount }),
+    todoBerry: (amount) => ({ kind: 'berry', amount }),
+    todoNuts: (amount) => ({ kind: 'nuts', amount }),
+    todoTrophy: () => ({ kind: 'trophy', amount: 1 }),
+    todoTreasureMap: () => ({ kind: 'treasureMap', amount: 1 }),
+    todoShopFurniture: () => ({ kind: 'shopFurniture', amount: 1 }),
+    todoChestFurniture: () => ({ kind: 'chestFurniture', amount: 1 }),
+    CORRIDOR_STAGE_NOS: [],
+    clearedCorridors: new Set(),
+    fishingRodTier: 0,
+    DECORATION_SLOTS: [],
+    placedDecorations: {},
+    storyFlags: {},
+  });
+  const mainEntry = vm.runInContext("todoEntries().find(e => e.id === 'main-stage')", todoCtx);
+  check('やること帳の目的も試練の進捗(6/7)',
+    !!mainEntry && mainEntry.title === `ステージ10の試練（6/${needed}）`, JSON.stringify(mainEntry));
+  check('やること帳詳細は試練条件を出し「船で探そう」と言わない',
+    !!mainEntry && mainEntry.detail.includes('試練をあと1つ乗り越えると ステージ11が開く')
+      && !mainEntry.detail.includes('船で探そう'), mainEntry && mainEntry.detail);
+  // 航行HUD: 試練ゲート中は近い島案内だけに落とさない
+  const hudTrial = S(`sailHudGuidance(1985, 40, Math.PI, 3, null, __ports, __gates, () => true, () => false, true, {x:0,z:0}, () => true, null, 'ステージ10の試練（6/${needed}）')`);
+  check('航行HUDは試練ゲートの案内を出す',
+    hudTrial.text.includes(`ステージ10の試練（6/${needed}）`) && hudTrial.text.includes('島にもどって挑戦')
+      && !hudTrial.text.includes('？？？の島'), hudTrial.text);
+  const hudTrialChart = S(`sailHudGuidance(1985, 40, Math.PI, 3, __chartTarget, __ports, __gates, () => true, () => true, true, {x:0,z:0}, () => true, null, 'ステージ10の試練（6/${needed}）')`);
+  check('航行HUDは海図の行き先を試練案内より優先する',
+    hudTrialChart.text.includes('パン屋さんの島') && !hudTrialChart.text.includes('試練'), hudTrialChart.text);
+  // 7/7でS11解放後: 目的はステージ11
+  stageCtx.STAGES = mkStages(11);
+  setExCleared(7);
+  infoT = T('getNextObjectiveInfo()');
+  check('試練7/7でS11解放後はステージ11が目的',
+    infoT.stageLabel.includes('11') && !infoT.stageLabel.includes('試練（'), JSON.stringify(infoT));
+  check('S11解放後は試練ゲート判定が消える', T('getTrialGateObjectiveInfo()') === null);
+  // EX非表示時: 解放付け替え前でも「すべて攻略」にしない
+  stageCtx.STAGES = mkStages(10);
+  stageCtx.window.FEATURE_FLAGS.exStages = false;
+  setExCleared(0);
+  infoT = T('getNextObjectiveInfo()');
+  check('EX非表示時は解放条件を目的にし「すべて攻略」にしない',
+    infoT.stageLabel === 'ステージ9を クリアして解放' && infoT.lockedLabel === ''
+      && T('getTrialGateObjectiveInfo()') === null, JSON.stringify(infoT));
+  stageCtx.window.FEATURE_FLAGS.exStages = true;
+  // 全メインクリア後だけ「すべて攻略」
+  stageCtx.STAGES = mkStages(17);
+  stageCtx.isStageCleared = () => true;
+  setExCleared(9);
+  infoT = T('getNextObjectiveInfo()');
+  check('全メインクリア後は「すべて攻略」',
+    infoT.stageLabel === 'メインステージを すべて攻略' && infoT.lockedLabel === '', JSON.stringify(infoT));
+}
 
 // ---------- 配線 ----------
 check('ステージ選択に目的バナーの置き場がある', indexHtml.includes('id="stage-select-objective"'));

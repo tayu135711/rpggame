@@ -28,7 +28,7 @@ check('S9衛兵門2か所はbossAhead', (stage9.match(/bossAhead: true/g) || [])
 check('spawnBossGateがbossAheadを保持', gen.includes('bossAhead: !!opts.bossAhead,'));
 check('食中毒・準備警告ともbossAhead門を対象にする',
   main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;")
-  && main.includes('if (bossAheadGate && !(gate as any).foodPoisonWarned')
+  && main.includes('if (bossAheadGate && !altarUnlockOnly && !(gate as any).foodPoisonWarned')
   && main.includes("if (bossAheadGate && gate.kind !== 'altar' && !(gate as any).prepWarned)"));
 check('通常の階段・試練の鳥居では出ないまま',
   main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;")

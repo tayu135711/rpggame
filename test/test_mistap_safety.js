@@ -79,12 +79,35 @@ const safeConfirms = [
   ['js/character-draw.ts', 'ally-draw-clear-confirm', 'お絵かき全消し'],
   ['js/coop-battle.ts', 'coop-leave-confirm', '協力の部屋を出る'],
   ['js/online-room.ts', 'pvp-close-confirm', '対戦画面を閉じる'],
+  // 2026/12/20 夜のバグ点検: ボス門前警告2件は initialFocus:'no' だけで
+  // keyboardFollowsFocus が無く、決定キーが常に「すすむ」を実行していた
+  ['js/main.ts', 'boss-gate-food-poison-warning', 'ボス門前の食中毒警告'],
+  ['js/main.ts', 'boss-gate-prep-warning', 'ボス門前の準備不足警告'],
 ];
 for (const [file, id, label] of safeConfirms) {
   const block = confirmBlock(read(file), id);
   check(`${label}: initialFocus:'no' + keyboardFollowsFocus`,
     block.includes("initialFocus: 'no'") && block.includes('keyboardFollowsFocus: true'),
     block.slice(0, 200));
+}
+{
+  // 2026/12/20 横展開: initialFocus:'no' の確認は全件、決定キーも安全側を
+  // 実行すること(1件でも欠けると誤爆防止が効かない)。コメント中の言及は除く。
+  const jsDir = path.join(root, 'js');
+  const offenders = [];
+  let scanned = 0;
+  for (const file of fs.readdirSync(jsDir).filter(f => f.endsWith('.ts'))) {
+    const src = read('js/' + file);
+    for (const m of src.matchAll(/initialFocus: 'no',/g)) {
+      scanned++;
+      const after = src.slice(m.index, m.index + 200);
+      if (!after.includes('keyboardFollowsFocus: true')) {
+        offenders.push(`${file}:${src.slice(0, m.index).split('\n').length}`);
+      }
+    }
+  }
+  check(`initialFocus:'no' の全確認(${scanned}件)が keyboardFollowsFocus つき`,
+    scanned > 30 && offenders.length === 0, offenders.join(', '));
 }
 {
   // 2026/12/11 実機動画: 村のぶきやで購入確認が店の後ろに隠れ「いま 確認中だよ」だけ出た。

@@ -813,22 +813,28 @@ function computeBossDialoguePlayerShot(opts: {
   // 間隔が大きいほど後方への引きを弱める(横ずらしは肩越し維持のため
   // 弱め方は控えめ)。通常の門(間隔約3)では弱めない。
   const wide = Math.max(0, Math.min(1, (axisLen - 3.5) / 6));
-  // 2026/12/20 再採点79点: 細いボス(ステージ2 span2.51・5 span2.19)は
-  // 箱占有24%でも背の高さが画面の6〜7割を占めて大きく見えた。
-  // spanが小さいほど追加で引き、背中占有を2割以下へ下げる。
-  // 主人公は画面高さの1割以上を保つ(幾何テストで固定)。横に広い
-  // ボス(span>=3.2)は従来どおりで、衛兵会話の弱め(wide)も維持する。
+  // 2026/12/20 監視係判断: 細いボス(ステージ2 span2.51・5 span2.19)は
+  // 箱占有が小さくても背の高さで大きく見え、スマホ横持ち(aspect約2.06)
+  // ではステージ2・5・16(高さ3.24〜3.6)の背中が上端近くまで占めた。
+  // spanが小さいほど・背が高いほど・画面が横に長いほど追加で引き、
+  // 背中が上端で切れない形にする。主人公は画面高さの1割以上を保つ
+  // (幾何テストで固定)。横に広く低いボスは従来どおり。
   const narrow = Math.max(0, Math.min(1, (3.2 - opts.bossSpan) / 1.2));
+  const tall = Math.max(0, Math.min(1, (opts.bossHeight - 2.9) / 0.8));
+  // 横に広いボス(クラーケン span5.6等)は既に十分引いており、追加で
+  // 引くと主人公が小さくなりすぎるため、span4.2以下だけに効かせる。
+  const phone = Math.max(0, Math.min(1, ((opts.aspect || 1.78) - 1.85) / 0.25))
+    * Math.max(0, Math.min(1, (4.2 - opts.bossSpan) / 0.6));
   // ボス後方への引き: 2.9〜5.2 → 3.4〜6.0(2026/12/20 再々採点対応)。
   // 細いボス(ステージ2・5・16)でも背中が右前景を大きく占めたため、
   // 下限を上げて全ボスで占有をさらに減らす。
   const back = Math.max(3.4, Math.min(6.0, (2.7 + opts.bossSpan * 0.55) * aspectPull))
-    * (1 + narrow * 0.55) * (1 - wide * 0.55);
+    * (1 + narrow * 0.55 + phone * (0.10 + tall * 0.22)) * (1 - wide * 0.55);
   // 横ずらし: 3.7〜8.4 → 4.4〜9.2。ボスを前景の肩として画面右へ寄せ、
   // 主人公を中央寄りに残す。壁・門に視線が入る分は既存の壁フェード
   // (両視点対象)が薄くする。
   const sideOff = Math.max(4.4, Math.min(9.8, (2.6 + opts.bossSpan * 1.18) * aspectPull))
-    * (1 + narrow * 0.38) * (1 - wide * 0.4);
+    * (1 + narrow * 0.38 + phone * (0.06 + tall * 0.14)) * (1 - wide * 0.4);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
   // 高さ: 「身長+2.05(4.2〜6.2)」→「身長+1.25(3.3〜5.3)」。

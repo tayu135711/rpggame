@@ -29,7 +29,8 @@ for (const [stage, val] of [[6, '1.20'], [8, '1.28'], [9, '1.38'], [12, '1.45'],
   const re = new RegExp(`^\\s*${stage}:\\s*\\{[^}]*bossAtk: ${val.replace('.', '\\.')} \\}`, 'm');
   check(`S${stage} bossAtk=${val}`, re.test(config));
 }
-check('S13・S16は据え置き', /13: \{[^}]*bossAtk: 2\.00 \}/.test(config) && /16: \{[^}]*bossAtk: 1\.94 \}/.test(config));
+// 2026/12/20: S16は必殺追撃込み再測で1.94→1.75へ是正(config.ts参照)。S13は据え置き。
+check('S13は据え置き・S16は1.75へ是正', /13: \{[^}]*bossAtk: 2\.00 \}/.test(config) && /16: \{[^}]*bossAtk: 1\.75 \}/.test(config));
 check('是正の根拠がconfigに記録されている', config.includes('装備不可の仲間モンスター全員へ装備合計を'));
 
 console.log('--- 装備リンクの小数id修正 ---');

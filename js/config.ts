@@ -1976,6 +1976,17 @@ const ENEMY_ATK_MULT = 0.75;
  * (「回復しないと追い付けない」は維持)。雑魚倍率・ボスHP・経験値・コイン・
  * 捕獲・解放条件・推奨Lv表示は不変。S7・S11・S13・S16は中間編成で
  * 88〜100%のため据え置き。
+ * 2026/12/20 追加(S16通常編成0%の掘り下げ): 据え置きの根拠だったsimが
+ * わたあめおばけの必殺追撃(doubleStrike、追撃0.45倍)を再現しておらず、
+ * 追撃込みで測り直すと推奨Lv76・中間編成・対処ありは89%ではなく75%で、
+ * 通常編成は0%・ボス残HP平均74%だった。通常編成の崖は仲間攻撃力
+ * (直近帯捕獲は攻24〜37)とボスHP6922が主因で、bossAtkを1.30まで下げても
+ * 通常18%に対して中間100%と門番が消えるため、編成門番自体は維持し、
+ * S16だけ突出していたbossAtk 1.94→1.75へ寄せた(隣接帯S14=1.70・S15=1.60)。
+ * 調整後(追撃込み・4000試行): 通常0%・中間91%・ボス級100%・
+ * 中間回復なし4%で、回復必須と門前警告の案内はそのまま効く。
+ * sim側にもdoubleStrike追撃を入れて今後の測定が実コードとずれないようにした。
+ * 雑魚倍率・ボスHP・経験値・コイン・捕獲・解放条件・推奨Lv表示は不変。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   1:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
@@ -1990,7 +2001,7 @@ const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: numbe
   13: { hp: 3.35, atk: 2.35, bossHp: 1.65, bossAtk: 2.00 },
   14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.70 },
   15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.60 },
-  16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.94 },
+  16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.75 },
   17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.15 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {

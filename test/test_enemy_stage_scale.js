@@ -96,16 +96,17 @@ check(getScale(12).hp === 3.00 && getScale(12).atk === 2.00,
   'ステージ12の雑魚はHP×3.00・こうげき×2.00(2026/12/14 硬さ調整)');
 // 2026/12/13 再調整: マロンライダーが簡単すぎるとの実機感想を受け、中盤以降の
 // ボス全体を引き上げた(scripts/sim-enemy-balance.cjs で測定)。
-check(getScale(12).bossHp === 1.40 && getScale(12).bossAtk === 1.60,
-  'ステージ12ボス(マロンライダー)はHP×1.40・こうげき×1.60(2026/12/14 終盤ボス威力引き上げ)');
+check(getScale(12).bossHp === 1.40 && getScale(12).bossAtk === 1.45,
+  'ステージ12ボス(マロンライダー)はHP×1.40・こうげき×1.45(2026/12/19 sim是正)');
 check(getScale(7).bossAtk > 1 && getScale(8).bossAtk > 1,
   'ステージ7・8のボスも引き上げ対象(前回は必殺頻度の見積もり違いで据え置きだった)');
 for (const s of [6, 7, 8, 9, 12, 13, 14, 15, 16]) {
   const v = getScale(s);
-  check(v.bossHp >= 1.3 && v.bossAtk >= 1.3, `ステージ${s}のボスはHP×${v.bossHp}・こうげき×${v.bossAtk}`);
+  // 2026/12/19 是正でS6・S8のbossAtkは1.3未満になったため下限を1.2へ
+  check(v.bossHp >= 1.3 && v.bossAtk >= 1.2, `ステージ${s}のボスはHP×${v.bossHp}・こうげき×${v.bossAtk}`);
 }
-check(getScale(17).bossHp === 1.05 && getScale(17).bossAtk === 1.26,
-  'ステージ17ボス(菌王)は小幅な引き上げのみ(弱い編成ではすでに厳しいため)');
+check(getScale(17).bossHp === 1.05 && getScale(17).bossAtk === 1.15,
+  'ステージ17ボス(菌王)は小幅な引き上げのみ(2026/12/19 sim是正で1.26→1.15)');
 // 2026/12/13 追加指示: ステージ13以降の道中の敵をもっと上げる
 check(getScale(13).hp === 3.35 && getScale(13).atk === 2.35, 'ステージ13の雑魚はHP×3.35・こうげき×2.35(2026/12/14 硬さ調整)');
 check(getScale(16).hp === 3.45 && getScale(16).atk === 2.55, 'ステージ16の雑魚はHP×3.45・こうげき×2.55(2026/12/14 硬さ調整)');
@@ -165,12 +166,12 @@ check(marron.name === 'マロンライダー' && marron.baseHp === 420 && marron
 const pretzel = types[34];
 check(pretzel.baseHp === 132 && pretzel.atk === 22, 'プレッツェルの騎士の種族定義は不変');
 // マロンライダーの実数値: HP=420×7.7×1.40=4528(第2形態で同量復活し総計9056)、
-// 必殺平均=攻撃58×ENEMY_ATK_MULT0.75×bossAtk1.60×乱数平均1.05×必殺2.35≒172
+// 必殺平均=攻撃58×ENEMY_ATK_MULT0.75×bossAtk1.45×乱数平均1.05×必殺2.35≒156
 // (2026/12/14 終盤ボス威力引き上げ。変更前はbossAtk1.55・必殺2.2で約147)。
 const marronHp = Math.round(marron.baseHp * 7.7 * getScale(12).bossHp);
 check(marronHp === 4528, `マロンライダーの出現HPは4528(第2形態込み総計9056): ${marronHp}`);
 const marronUltAvg = Math.round(marron.atk * 1.6) * 0.75 * getScale(12).bossAtk * 1.05 * 2.35;
-check(marronUltAvg > 165 && marronUltAvg < 180, `マロンライダーの必殺平均は約172: ${marronUltAvg.toFixed(1)}`);
+check(marronUltAvg > 148 && marronUltAvg < 164, `マロンライダーの必殺平均は約156: ${marronUltAvg.toFixed(1)}`);
 
 // 2026/12/16 序盤のやわらかさ調整: ボス出現HPの実数値と報酬基準の固定
 const bossHpOf = (stage, mult) => Math.round(types[CFG.STAGE_BOSS_TYPE_IDX[stage]].baseHp * mult * getScale(stage).bossHp);

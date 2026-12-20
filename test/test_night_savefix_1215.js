@@ -124,7 +124,7 @@ function load(save) {
   const render = cloud.slice(cloud.indexOf('function cloudRenderSettings'), cloud.indexOf('function cloudRefreshDisplayName'));
   check('13 状態表示ではプロフィールGETしない', !render.includes('players/me') && cloud.includes('function cloudRefreshDisplayName') && gfx.includes('refreshDisplayName'));
   check('14 設定詳細に180日・1回限り・再発行無効・旧端末', html.includes('180日間・1回だけ') && html.includes('前に発行したコードは使えなくなります') && html.includes('前の端末では自動保存が止まります'));
-  check('14 ファイル読み込み確認に保存日時・ステージ・証', save.includes('importSavedAtText') && save.includes('証 ${importProofs}個'));
+  check('14 ファイル読み込み確認に保存日時・ステージ・証', save.includes('summarizeSaveDataForConfirm(data)') && save.includes('証 ${proofs}個'));
   check('14 方向案内の逆を修正', cloud.includes("showToast('「自動保存を始める」から始めてください')") && cloud.includes('自動保存はまだ始まっていません。「自動保存を始める」を押してください'));
   check('14 セーブボタン連打で完了表示が残らない', save.includes('saveCompleteTimer') && save.includes('originalLabel'));
   check('14 413はファイル書き出しへ誘導', cloud.includes('くわしい人向けのバックアップ') && cloud.includes('413'));

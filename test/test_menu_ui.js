@@ -184,15 +184,16 @@ check('設定画面のセーブまわりの文言に「クラウド」が残っ�
   assert.ok(!details.textContent.includes('クラウド'), 'ファイル折りたたみに「クラウド」が残っている');
   assert.match(cloud.textContent, /セーブの引き継ぎ/);
 });
-check('設定の並び: あそびやすさ→セーブの引き継ぎ→バックアップ→サウンド', () => {
+check('設定の並び: あそびやすさ→サウンド→画質→セーブの引き継ぎ→バックアップ', () => {
   const modal = document.querySelector('#audio-settings-modal');
   const heads = [...modal.querySelectorAll('.settings-heading')].map(h => h.textContent.trim());
   const iPlay = heads.indexOf('あそびやすさ');
   const iCloud = heads.indexOf('セーブの引き継ぎ');
   const iFile = heads.indexOf('くわしい人向けのバックアップ');
   const iSound = heads.indexOf('サウンド');
-  assert.ok(iPlay >= 0 && iPlay < iCloud && iCloud < iFile && iFile < iSound, '設定セクションの並びが想定と違う: ' + heads.join(','));
-  assert.match(modal.textContent, /画質・音量・セーブの引き継ぎを、この端末に合わせて調整できます/);
+  const iGfx = heads.indexOf('画質');
+  assert.ok(iPlay >= 0 && iPlay < iSound && iSound < iGfx && iGfx < iCloud && iCloud < iFile, '設定セクションの並びが想定と違う: ' + heads.join(','));
+  assert.ok(!modal.textContent.includes('GAME SETTINGS'), '英語の飾り見出しが残っている');
 });
 check('自動保存の開始ボタンが設定にある(初期は隠れている)', () => {
   const btn = document.querySelector('#btn-cloud-start');
@@ -204,7 +205,7 @@ check('セーブまわりの文言に「復元」「復旧」「ふっき」が�
   const modal = document.querySelector('#audio-settings-modal');
   for (const w of ['復元', '復旧', 'ふっき']) assert.ok(!modal.textContent.includes(w), `設定画面に「${w}」が残っている`);
   assert.match(modal.textContent, /コードで引き継ぐ/);
-  assert.match(modal.textContent, /🔄 今すぐ保存/);
+  assert.match(modal.textContent, /今すぐ保存/);
 });
 check('島メニューに「直前に戻す」ボタンが無い(2026/12/09 廃止)', () => {
   assert.equal(document.querySelector('#btn-restore-save'), null);
@@ -226,6 +227,65 @@ check('セーブ読み込み成功時にタイトル/島の表示を更新する
   const main = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
   assert.match(main, /btn-audio-settings-close[\s\S]{0,200}refreshTitleSaveButtons/);
 });
+// ---- 2026/12/19 厳し目評価(設定・引き継ぎ・スマホ横持ち) ----
+check('設定タブは「あそぶ」「画質」「セーブ」の3つで、あそびかた(ヘルプ)と混ざらない', () => {
+  const tabs = [...document.querySelectorAll('#settings-tabs .cooking-tab')].map(t => t.textContent.trim());
+  assert.deepEqual(tabs, ['あそぶ', '画質', 'セーブ']);
+});
+check('画質セクションは画質タブ、あそびやすさとサウンドはあそぶタブにある', () => {
+  const panelOf = (label) => document.querySelector(`#audio-settings-modal [aria-label="${label}"]`)?.dataset.settingsPanel;
+  assert.equal(panelOf('画質'), 'gfx');
+  assert.equal(panelOf('あそびやすさとサウンド'), 'play');
+  assert.equal(panelOf('セーブの引き継ぎ'), 'save');
+});
+check('引き継ぎの練習ボタンがセーブタブにある', () => {
+  const btn = document.querySelector('#btn-cloud-practice');
+  assert.ok(btn, '#btn-cloud-practice がない');
+  assert.match(btn.textContent, /引き継ぎの練習をする/);
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /cloudOpenPracticeDialog/);
+  assert.match(cloud, /練習コード：/);
+  assert.match(cloud, /cloudMaybePracticeBeforeIssue/);
+});
+check('コード表示は控えた確認チェックまで閉じられない', () => {
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /cloud-code-saved-check/);
+  assert.match(cloud, /コードをコピーした／メモした/);
+  assert.match(cloud, /closeBtn\.disabled = !savedCheck\.checked/);
+});
+check('セーブタブの主操作(発行・引き継ぐ)が状態表示・表示名より先にある', () => {
+  const cloud = document.querySelector('.settings-save-grid');
+  const ids = [...cloud.querySelectorAll('button')].map(b => b.id);
+  assert.ok(ids.indexOf('btn-cloud-issue-code') >= 0 && ids.indexOf('btn-cloud-issue-code') < ids.indexOf('btn-cloud-sync-now'), '発行ボタンが今すぐ保存より後にある: ' + ids.join(','));
+  assert.ok(ids.indexOf('btn-cloud-redeem') < ids.indexOf('btn-cloud-display-name'), '引き継ぐボタンが表示名より後にある: ' + ids.join(','));
+});
+check('セーブまわりのボタンに絵文字が付いていない', () => {
+  const modal = document.querySelector('#audio-settings-modal');
+  const labels = [...modal.querySelectorAll('[data-settings-panel="save"] button')].map(b => b.textContent.trim());
+  for (const label of labels) assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(label), 'ボタンに絵文字が残っている: ' + label);
+});
+check('データ削除ボタンは説明の折りたたみの中にある(常時表示しない)', () => {
+  const btn = document.querySelector('#btn-cloud-delete');
+  assert.ok(btn, '#btn-cloud-delete がない');
+  const details = btn.closest('details');
+  assert.ok(details, '削除ボタンが折りたたみの外にある');
+  assert.equal(details.hasAttribute('open'), false, '削除を含む折りたたみが初期状態で開いている');
+});
+check('画質の個別項目は折りたたみの中で、プリセットが先に見える', () => {
+  const details = document.querySelector('#audio-settings-modal .gfx-details');
+  assert.ok(details, '.gfx-details がない');
+  assert.equal(details.hasAttribute('open'), false, 'くわしい画質設定が初期状態で開いている');
+  assert.equal(details.querySelector(':scope > summary').textContent.trim(), 'くわしい画質設定');
+  assert.ok(details.querySelector('[data-gfx-key="renderScale"]'), '解像度の行が折りたたみにない');
+  assert.ok(!details.querySelector('[data-gfx-preset]'), 'プリセットが折りたたみの中にある');
+});
+check('白画面の記録は専門用語なしの見出しになっている', () => {
+  const details = document.querySelector('#white-screen-diagnostics-details');
+  assert.ok(details, '#white-screen-diagnostics-details がない');
+  assert.equal(details.querySelector(':scope > summary').textContent.trim(), '画面が白くなったときの記録');
+  assert.ok(!details.textContent.includes('context-lost'), '専門用語が残っている');
+  assert.ok(!details.textContent.includes('診断ログ'), '専門用語が残っている');
+});
 check('自動保存開始ボタンの表示切替と配線がある', () => {
   const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
   assert.match(cloud, /btn-cloud-start/);
@@ -235,6 +295,35 @@ check('自動保存開始ボタンの表示切替と配線がある', () => {
 check('会話文に「リタイアボタン」の呼び方が残っていない', () => {
   const src = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8');
   assert.ok(!src.includes('リタイアボタン'));
+});
+
+check('設定から開く引き継ぎダイアログは設定モーダルより上に出る', () => {
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /overlay\.style\.zIndex = 'calc\(var\(--z-modal\) \+ 2\)'/,
+    'cloudBuildModal の z-index が設定モーダル(z-modal+1)より上になっていない');
+});
+check('スマホ横持ちで選択ボタンの文字が縦に折れない幅配分がある', () => {
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  assert.match(css, /\.settings-grid \.gfx-seg button \{ white-space: nowrap;/);
+  assert.match(css, /grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+  assert.match(css, /#audio-settings-box \{ width: min\(724px, calc\(100vw - 16px\)\); \}/);
+});
+check('740x300でもセーブタブが収まるよう折りたたみ見出しの余白を外す', () => {
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  assert.match(css, /#file-backup-details summary, #white-screen-diagnostics-details summary \{ padding: 0 !important; \}/);
+});
+
+check('控えがあるときも740x360/300でセーブタブがスクロールなしに収まる形になっている', () => {
+  const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+  // 要約と「もうひとつの続きに戻す」を横並びにして縦積みのはみ出しをなくす
+  assert.match(css, /#conflict-backup-entry \{ display: flex; align-items: center; gap: 8px; \}/);
+  assert.match(css, /#btn-restore-conflict-backup \{[^}]*flex: 0 0 150px; min-height: 40px;/);
+  // 740x300では控えがあるときだけ冒頭説明を畳む
+  assert.match(css, /#cloud-settings-section:has\(> #conflict-backup-entry:not\(\[style\*="none"\]\)\) > p \{ display: none; \}/);
+  // 要約文は短く保つ(詳しい説明は確認ダイアログ側)
+  const save = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
+  assert.match(save, /もうひとつの続き: \$\{summarizeSaveDataForConfirm\(state\.data\)\}/);
+  assert.ok(!save.includes('別の続きが選ばれたときに残した控えがあります'));
 });
 
 console.log(`メニューUIのテスト: ${passed}件 合格 / 0件 不合格`);

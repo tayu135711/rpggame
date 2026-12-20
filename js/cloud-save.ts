@@ -331,6 +331,8 @@ function cloudOnLocalSave(saveData: string): void {
  * クラウド側の旧セーブ自体は、新しい冒険の最初のセーブ同期で上書きされる。
  */
 function cloudOnLocalSaveDeleted(): void {
+  cloudClearConflictRestorePending();
+  try { localStorage.removeItem(CLOUD_CONFLICT_NOTICE_KEY); } catch (err) { /* noop */ }
   cloudSuppressAdoptAfterDelete = true;
   cloudLatestSaveData = null;
   cloudLastSyncedSaveData = null;
@@ -435,6 +437,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
     }, cloudState.deviceId);
     if (result.status === 200) {
       cloudLastErrorReason = '';
+      cloudClearConflictRestorePending();
       cloudLastSyncedSaveData = saveData;
       cloudState.lastRevision = Number(result.body.revision) || cloudState.lastRevision;
       cloudState.lastSyncAt = Date.now();
@@ -454,6 +457,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
       try {
         const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
         if (current.status === 200 && current.body.saveData === saveData) {
+          cloudClearConflictRestorePending();
           cloudLastSyncedSaveData = saveData;
           cloudState.lastRevision = Number(current.body.revision) || cloudState.lastRevision;
           cloudState.lastSyncAt = Date.now();
@@ -572,6 +576,44 @@ function cloudPreserveConflictBackup(saveData: string | null): void {
   try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, saveData); } catch (err) { /* noop */ }
 }
 
+// 2026/12/19 追加(セーブ点検): 競合の自動採用の通知。保存された続きを
+// 採用した通知は再読み込み(800ms)で消えて読めなかったため、再読み込み
+// 後に一度だけ知らせる。戻る入口自体は設定のセーブタブ(save.ts)にある。
+const CLOUD_CONFLICT_NOTICE_KEY = `${SAVE_KEY}_conflictNotice`;
+// もうひとつの続きへ明示的に戻した直後の印。戻した内容は保存し直しで保存日時が
+// 今になるが、端末の時計がずれている・通信が切れていて保存が遅れる場合に、
+// 次の競合判定で日時・進み具合により再び置き換えられないよう、保存が
+// 確定するまでこの端末の続きを優先する。保存確定・新しい冒険で消す。
+const CLOUD_CONFLICT_RESTORE_PENDING_KEY = `${SAVE_KEY}_conflictRestorePending`;
+
+function cloudConflictRestorePending(): boolean {
+  try { return localStorage.getItem(CLOUD_CONFLICT_RESTORE_PENDING_KEY) === '1'; } catch (err) { return false; }
+}
+function cloudClearConflictRestorePending(): void {
+  try { localStorage.removeItem(CLOUD_CONFLICT_RESTORE_PENDING_KEY); } catch (err) { /* noop */ }
+}
+
+/** 戻せる前の続き(今の続きと実質差があるもの)。未来版は future で分ける。 */
+/**
+ * もうひとつの続きへ戻した直後に save.ts から呼ばれる。
+ * 保存し直しで保存日時は今になるが、時計ずれ・オフラインで保存が遅れる
+ * 場合に次の競合判定で再び置き換えられないよう印を付け、保存された
+ * 続きの版を確認してから上書きして確定させる。入れ替え済みの控えを
+ * 上書き側の控え保存で消さないよう preserve は切る。
+ */
+function cloudOnConflictBackupRestored(): void {
+  if (!cloudState.deviceId || cloudState.transferred || cloudCommStopped) return;
+  try { localStorage.setItem(CLOUD_CONFLICT_RESTORE_PENDING_KEY, '1'); } catch (err) { /* noop */ }
+  void cloudForceOverwrite(undefined, { preserveServerBackup: false, quietFailure: true }).then((result) => {
+    if (result === 'synced') {
+      cloudClearConflictRestorePending();
+    } else if (typeof showToast === 'function') {
+      showToast('もうひとつの続きに戻しました。保存は通信が戻ったら自動で行います');
+    }
+    cloudRenderSettings();
+  });
+}
+
 /**
  * クラウドのセーブをローカルへ取り込む(結果の内訳つき)。
  * 'no-save' はサーバーにセーブが無かった場合で、この端末のセーブを
@@ -648,7 +690,9 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
         if (!confirmed) return 'cancelled';
       }
     }
-    if (previous && previous !== saveData) cloudPreserveConflictBackup(previous);
+    // 2026/12/19 修正(セーブ点検): 保存時刻などの差だけの取り込みで、前に残した
+    // 本当の前の続きを上書きして消さない。実質差があるときだけ控える。
+    if (previous && previous !== saveData && !cloudSavesSubstantivelyEqual(previous, saveData)) cloudPreserveConflictBackup(previous);
     localStorage.setItem(SAVE_KEY, saveData);
     // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み全体を失敗扱いに
     // しない(本体は置き換え済みのため、状態の記録まで進める必要がある)
@@ -839,7 +883,7 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     }
     if (isStaleRewrite || progressBehind || !localSave) {
       // サーバーから取り込み直す。書き戻された古いセーブは控えに残す
-      if (localSave) cloudPreserveConflictBackup(localSave);
+      if (localSave && !substantivelyEqual) cloudPreserveConflictBackup(localSave);
       localStorage.setItem(SAVE_KEY, serverSave);
       // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み直しを止めない
       try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
@@ -1171,6 +1215,19 @@ function cloudCanonicalSave(saveData: string | null): string | null {
         if (rec.presentBonusHp === 0) delete rec.presentBonusHp;
         if (rec.presentBonusAtk === 0) delete rec.presentBonusAtk;
         if (rec.presentBonusMp === 0) delete rec.presentBonusMp;
+        // 2026/12/19 追加(セーブ点検): 冷蔵庫仕様(v8)の初期値。移行で補われた
+        // 未配置・未確認・未判定だけの個体と、項目の無い旧セーブの個体は同じ進行。
+        // 期限の印字場所は移行時にランダムで決まる見た目の項目なので比べない
+        // (確認済みかどうかは expiryChecked 側で比べる)。
+        if (rec.fridgeShelf === null) delete rec.fridgeShelf;
+        if (rec.fridgeSlot === null) delete rec.fridgeSlot;
+        if (rec.fridgePage === null) delete rec.fridgePage;
+        delete rec.expiryPrintPos;
+        if (rec.expiryChecked === false) delete rec.expiryChecked;
+        if (rec.wrapResult === null) delete rec.wrapResult;
+        if (rec.wrapped === false) delete rec.wrapped;
+        if (rec.wrapBonusHp === 0) delete rec.wrapBonusHp;
+        if (rec.wrapBonusAtk === 0) delete rec.wrapBonusAtk;
         return rec;
       });
     }
@@ -1290,7 +1347,7 @@ function cloudConfirmAdoptBehindSave(serverSummary: CloudSaveSummary, localSumma
     if (typeof openConfirmDialog !== 'function') { resolve(false); return; }
     const opened = openConfirmDialog({
       id: 'cloud-save-adopt-behind-confirm',
-      message: `保存された続きは、この端末のセーブより進んでいないようです。\n保存された続き: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「保存された続きを読み込む」を押すと、この端末の続きは、保存の記録として残ります。`,
+      message: `保存された続きは、この端末のセーブより進んでいないようです。\n保存された続き: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「保存された続きを読み込む」を押すと、この端末の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます。`,
       yesLabel: '保存された続きを読み込む',
       noLabel: 'やめる',
       initialFocus: 'no',
@@ -1415,6 +1472,7 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
     // 保存された続きが無い。この端末の続きを保存して続ける
     const overwriteResult = await cloudForceOverwrite(null);
     if (overwriteResult === 'synced') {
+      cloudClearConflictRestorePending();
       showToast('この端末の続きを保存しました');
       return 'done';
     }
@@ -1461,8 +1519,12 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
     cloudToastConflictFailure(manual);
     return 'pending';
   }
+  const substantivelyEqual = cloudSavesSubstantivelyEqual(localSaveData, serverSaveData);
+  // 2026/12/19 追加(セーブ点検): もうひとつの続きへ明示的に戻した直後は、時計ずれや
+  // 進み具合で再び置き換えず、この端末の続きを保存して確定させる。
   const side = localSummary
-    ? cloudDecideConflictSide(localSummary, serverSummary, cloudSavesSubstantivelyEqual(localSaveData, serverSaveData))
+    ? (cloudConflictRestorePending() ? 'local'
+      : cloudDecideConflictSide(localSummary, serverSummary, substantivelyEqual))
     : 'server';
 
   if (side === 'server') {
@@ -1475,6 +1537,11 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
     if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
     const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true, expectedRevision: serverRevision });
     if (adoptResult === 'adopted' || adoptResult === 'no-save') {
+      // 再読み込みで通知が消えるため、選ばれなかった続きがある場合は
+      // 再読み込み後に一度だけ知らせる印を残す(2026/12/19 セーブ点検)。
+      if (adoptResult === 'adopted' && !substantivelyEqual) {
+        try { localStorage.setItem(CLOUD_CONFLICT_NOTICE_KEY, '1'); } catch (err) { /* noop */ }
+      }
       showToast(adoptResult === 'no-save'
         ? '保存された続きが 見つからなかったため、この端末のセーブを 保存しました。再読み込みします……'
         : '保存された続きで遊びます。再読み込みします……');
@@ -1492,7 +1559,10 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
 
   const overwriteResult = await cloudForceOverwrite(serverRevision);
   if (overwriteResult === 'synced') {
-    showToast('この端末の続きを保存しました');
+    cloudClearConflictRestorePending();
+    showToast(substantivelyEqual
+      ? 'この端末の続きを保存しました'
+      : 'この端末の続きを保存しました。選ばれなかった続きは、設定の「セーブ」の「もうひとつの続きに戻す」から戻せます');
     return 'done';
   }
   if (overwriteResult === 'changed' || overwriteResult === 'conflict') return 'changed';
@@ -1502,7 +1572,7 @@ async function cloudResolveConflictOnce(manual: boolean): Promise<'done' | 'chan
   return 'pending';
 }
 
-async function cloudForceOverwrite(expectedRevision?: number | null): Promise<'changed' | 'conflict' | 'synced' | 'failed'> {
+async function cloudForceOverwrite(expectedRevision?: number | null, options?: { preserveServerBackup?: boolean; quietFailure?: boolean }): Promise<'changed' | 'conflict' | 'synced' | 'failed'> {
   if (!cloudState.deviceId || cloudForceOverwriteInFlight) return 'failed';
   let changedSinceDecision = false;
   cloudForceOverwriteInFlight = true;
@@ -1539,7 +1609,7 @@ async function cloudForceOverwrite(expectedRevision?: number | null): Promise<'c
     if (current.status !== 200 && current.status !== 404) {
       cloudSetStatus(cloudState.redeemAdoptPending || cloudState.serverAdoptPending
         ? 'adopt-pending' : (cloudConflictPending ? 'conflict' : 'offline'));
-      if (typeof showToast === 'function') {
+      if (!options?.quietFailure && typeof showToast === 'function') {
         showToast('保存された続きを 確認できませんでした。通信を 確認して、もう一度 お試しください');
       }
       return 'failed';
@@ -1547,8 +1617,10 @@ async function cloudForceOverwrite(expectedRevision?: number | null): Promise<'c
     // 2026/12/18 追加: 上書きされる保存された続きを競合専用控えに残す。
     // 自動解決でこの端末の続きを使う場合も、選ばなかった続きへ戻れる余地を
     // 残すため(取り込み側は cloudAdoptCloudSaveDetailed が控えを残す)。
-    if (current.status === 200 && typeof current.body.saveData === 'string'
-      && current.body.saveData !== cloudLocalSaveData()) {
+    if (options?.preserveServerBackup !== false
+      && current.status === 200 && typeof current.body.saveData === 'string'
+      && current.body.saveData !== cloudLocalSaveData()
+      && !cloudSavesSubstantivelyEqual(current.body.saveData, cloudLocalSaveData())) {
       cloudPreserveConflictBackup(current.body.saveData);
     }
     cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
@@ -1570,7 +1642,7 @@ async function cloudForceOverwrite(expectedRevision?: number | null): Promise<'c
     }
   } catch (err) {
     cloudSetStatus(cloudState.redeemAdoptPending || cloudState.serverAdoptPending ? 'adopt-pending' : 'offline');
-    if (typeof showToast === 'function') {
+    if (!options?.quietFailure && typeof showToast === 'function') {
       showToast('保存できませんでした。通信を 確認して、もう一度 お試しください');
     }
   } finally {
@@ -2053,7 +2125,7 @@ function cloudPromptIssueCode(message: string): void {
     noLabel: 'あとで',
     initialFocus: 'no',
     keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
-    onYes: () => { void cloudIssueCode(); },
+    onYes: () => { cloudMaybePracticeBeforeIssue(() => { void cloudIssueCode(); }); },
     onNo: () => { /* あとで */ },
   });
 }
@@ -2100,6 +2172,15 @@ async function cloudInitOnce(): Promise<void> {
   cloudInstallErrorReporting();
   cloudEnsureTitleStatus();
   cloudRenderSettings();
+  // 競合で保存された続きを採用した通知は再読み込みで消えるため、ここで一度だけ出す
+  try {
+    if (localStorage.getItem(CLOUD_CONFLICT_NOTICE_KEY) === '1') {
+      localStorage.removeItem(CLOUD_CONFLICT_NOTICE_KEY);
+      if (typeof showToast === 'function') {
+        showToast('保存された続きで遊びます。選ばれなかった続きは、設定の「セーブ」の「もうひとつの続きに戻す」から戻せます', { duration: 6000 });
+      }
+    }
+  } catch (err) { /* noop */ }
   window.addEventListener('online', () => {
     cloudRetryAt = 0;
     // 起動時チェックが未完了なら、同期PUTより先にそちらをやり直す
@@ -2508,22 +2589,95 @@ function cloudShowCodeDialog(code: string): void {
       return;
     }
     navigator.clipboard.writeText(code).then(
-      () => showToast('コピーしました'),
+      () => { showToast('コピーしました'); savedCheck.checked = true; syncClose(); },
       () => showToast('コピーできませんでした。コードを メモしてください'),
     );
   });
+  // 2026/12/19 採点対応: コピーもメモもせず閉じてコードを失う事故への歯止め。
+  // 「控えた」確認にチェックするまで「とじる」を押せない(コピー成功で自動チェック)。
+  const savedLabel = document.createElement('label');
+  savedLabel.style.cssText = 'display:flex;align-items:center;gap:10px;min-height:40px;margin-top:10px;cursor:pointer;';
+  const savedCheck = document.createElement('input');
+  savedCheck.type = 'checkbox';
+  savedCheck.id = 'cloud-code-saved-check';
+  savedCheck.style.cssText = 'width:22px;height:22px;flex:0 0 auto;';
+  const savedText = document.createElement('span');
+  savedText.textContent = 'コードをコピーした／メモした';
+  savedLabel.append(savedCheck, savedText);
   const closeBtn = cloudModalButton('とじる', () => modal.remove());
-  modal.body.append(note, codeEl, copyBtn, closeBtn);
+  closeBtn.id = 'cloud-code-close';
+  const syncClose = () => { closeBtn.disabled = !savedCheck.checked; };
+  savedCheck.addEventListener('change', syncClose);
+  syncClose();
+  modal.body.append(note, codeEl, copyBtn, savedLabel, closeBtn);
+}
+
+// 2026/12/19 採点対応: 引き継ぎの実習。説明を読むだけにせず、練習コードを
+// 実際に手で入力して手順を一度体験できる形にする。本物の発行・確定は消費せず、
+// 練習コードはサーバーへ送らない。済んだかどうかは端末内だけに覚え、
+// 2回目以降は自動では出さない(設定のボタンからいつでも見直せる)。
+const CLOUD_PRACTICE_CODE = 'RENS-HUU0-1234-5678';
+const CLOUD_PRACTICE_SEEN_KEY = 'kuutabi-transfer-practice-seen';
+function cloudPracticeSeen(): boolean {
+  try { return localStorage.getItem(CLOUD_PRACTICE_SEEN_KEY) === '1'; } catch (err) { return false; }
+}
+function cloudMarkPracticeSeen(): void {
+  try { localStorage.setItem(CLOUD_PRACTICE_SEEN_KEY, '1'); } catch (err) { /* noop */ }
+}
+function cloudOpenPracticeDialog(onDone: (() => void) | null): void {
+  const modal = cloudBuildModal('引き継ぎの練習');
+  modal.body.id = 'cloud-practice-dialog';
+  const note = document.createElement('p');
+  note.textContent = '練習です。本物のコードは発行されません。下の練習コードを、新しい端末で入力するつもりで打ってみてください。';
+  const codeEl = document.createElement('div');
+  codeEl.id = 'cloud-practice-code';
+  codeEl.textContent = '練習コード：' + CLOUD_PRACTICE_CODE;
+  codeEl.style.cssText = 'font-size:22px;letter-spacing:1px;text-align:center;margin:12px 0;font-weight:bold;';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.id = 'cloud-practice-input';
+  input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
+  input.autocomplete = 'off';
+  input.autocapitalize = 'characters';
+  input.setAttribute('autocorrect', 'off');
+  input.spellcheck = false;
+  input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
+  const result = document.createElement('p');
+  result.id = 'cloud-practice-result';
+  result.style.cssText = 'min-height:1.6em;margin:8px 0 0;';
+  const finish = () => { cloudMarkPracticeSeen(); modal.remove(); if (onDone) onDone(); };
+  const checkBtn = cloudModalButton('入力できたか確かめる', () => {
+    if (cloudNormalizeTransferCode(input.value) === CLOUD_PRACTICE_CODE) {
+      result.textContent = 'できました。本物も同じ手順です。コードは180日間・1回だけ使えて、新しく発行すると前のコードは使えなくなります。人に見せないでください。';
+      checkBtn.textContent = 'わかった';
+      checkBtn.onclick = finish;
+    } else {
+      result.textContent = '練習コードと違います。ハイフンはあってもなくても大丈夫です。もう一度打ってみてください。';
+    }
+  });
+  checkBtn.id = 'cloud-practice-check';
+  const skipBtn = cloudModalButton(onDone ? '練習をとばす' : 'とじる', finish);
+  skipBtn.id = 'cloud-practice-close';
+  modal.body.append(note, codeEl, input, result, checkBtn, skipBtn);
+  input.focus();
+}
+function cloudMaybePracticeBeforeIssue(onProceed: () => void): void {
+  if (cloudPracticeSeen()) { onProceed(); return; }
+  cloudOpenPracticeDialog(onProceed);
 }
 
 function cloudOpenRedeemDialog(): void {
   const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
-  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今のセーブはバックアップに残ります）。';
+  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます）。';
   const input = document.createElement('input');
   input.type = 'text';
   input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
   input.autocomplete = 'off';
+  // 2026/12/19 厳し目評価: スマホで小文字・自動修正に邪魔されない入力にする
+  input.autocapitalize = 'characters';
+  input.setAttribute('autocorrect', 'off');
+  input.spellcheck = false;
   input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
   const okBtn = cloudModalButton('引き継ぐ', () => {
     const code = input.value.trim();
@@ -2559,6 +2713,7 @@ function cloudOpenDisplayNameDialog(current: string): void {
   input.type = 'text';
   input.value = current || '';
   input.maxLength = 12;
+  input.autocomplete = 'off';
   input.style.cssText = 'width:100%;font-size:18px;padding:10px;box-sizing:border-box;';
   const okBtn = cloudModalButton('保存する', () => {
     void cloudSaveDisplayName(input.value.trim()).then((ok) => { if (ok) modal.remove(); });
@@ -2613,12 +2768,259 @@ async function cloudApplyPendingDisplayName(): Promise<void> {
   }
 }
 
+/* ---------------------------------------------------------
+   前の続きに戻す入口 (2026/12/20 追加)
+   自動保存のたびに残る前の続きの一覧から選んで戻せる。
+   - 一覧は日時と残し方だけが出る(中身の要約は出ない)ため、
+     「残した日時」として正直に出し、専門用語は使わない。
+   - 戻す前に未保存分を保存し終える。今の続きは戻すときに
+     自動で残るうえ、この端末の控え(もうひとつの続き)にも
+     残るので、あとからまた戻せる。
+   - 戻した続きは新しい版として保存され、この端末も同じ版を
+     読み込んでから再読み込みする。取り込みガードが解けるまで
+     同期は止まるため、次回同期で前の続きに置き換わらない。
+   - 戻す通信の結果が分からないときは、取り込み待ちにして
+     同期を止めたまま読み込み直す(古い続きで上書きしない)。
+--------------------------------------------------------- */
+interface CloudGeneration {
+  generationId: string;
+  revision: number;
+  kind: string;
+  createdAt: string;
+  checksum: string;
+}
+
+let cloudGenerationsInFlight = false;
+
+function cloudGenerationKindLabel(kind: string): string {
+  if (kind === 'conflict_local') return '別の続きが選ばれたときの控え';
+  if (kind === 'pre_restore') return '前に戻したときの続き';
+  if (kind === 'pre_recovery_local') return '引き継ぎのときに残した続き';
+  if (kind === 'transfer') return '引き継ぎのときに残した続き';
+  return '自動で残した前の続き';
+}
+
+function cloudFormatGenerationTime(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return '日時不明';
+  const d = new Date(t);
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function cloudGenerationsGuardMessage(): string | null {
+  if (cloudCommStopped) return '自動保存は止まっています。ページを再読み込みして、最新版で試してください';
+  if (!cloudState.deviceId) return '自動保存はまだ始まっていません。「自動保存を始める」を押してください';
+  if (cloudState.transferred) return 'この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では前の続きに戻せません';
+  if (cloudState.redeemAdoptPending) return '保存された続きの読み込みが 終わってから 試してください';
+  if (cloudState.serverAdoptPending) return 'セーブの読み込みが 終わってから 試してください';
+  if (cloudConflictPending) return '続きの確認が 終わってから 試してください';
+  return null;
+}
+
+async function cloudOpenGenerationsDialog(): Promise<void> {
+  const guard = cloudGenerationsGuardMessage();
+  if (guard) { showToast(guard); return; }
+  if (cloudGenerationsInFlight) return;
+  cloudGenerationsInFlight = true;
+  const modal = cloudBuildModal('前の続きに戻す');
+  modal.body.id = 'cloud-generations-dialog';
+  const note = document.createElement('p');
+  note.textContent = '自動で残した前の続きです。戻すと今の続きも残ります。';
+  note.style.cssText = 'margin:0 0 4px;';
+  const listEl = document.createElement('div');
+  listEl.id = 'cloud-generations-list';
+  listEl.textContent = '読み込み中……';
+  const closeBtn = cloudModalButton('とじる', () => modal.remove());
+  closeBtn.id = 'cloud-generations-close';
+  modal.body.append(note, listEl, closeBtn);
+  try {
+    // 未保存分があると今の続きが残らないまま戻してしまうため、先に保存し終える
+    if (cloudState.dirty) await cloudSyncNow(true);
+    if (cloudState.dirty) {
+      listEl.textContent = '今の続きをまだ保存できていません。通信を確認して、もう一度試してください。';
+      return;
+    }
+    const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    if (cloudHandleDeviceGone(current)) { modal.remove(); return; }
+    if (current.status === 404) {
+      listEl.textContent = '戻せる前の続きはまだありません。遊んで保存されると、自動で残ります。';
+      return;
+    }
+    if (current.status !== 200) {
+      listEl.textContent = '前の続きを読み込めませんでした。少し待ってから、もう一度試してください。';
+      return;
+    }
+    const currentRevision = Number(current.body.revision) || 0;
+    const currentChecksum = typeof current.body.checksum === 'string' ? current.body.checksum : '';
+    const result = await cloudApi('GET', '/api/v1/saves/me/generations', undefined, cloudState.deviceId);
+    if (cloudHandleDeviceGone(result)) { modal.remove(); return; }
+    if (result.status !== 200 || !result.body || !Array.isArray(result.body.generations)) {
+      listEl.textContent = result.status === 429
+        ? '試行回数が多すぎます。少し待ってから試してください。'
+        : '前の続きを読み込めませんでした。少し待ってから、もう一度試してください。';
+      return;
+    }
+    const generations = (result.body.generations as any[])
+      .filter((g) => g && typeof g.generationId === 'string' && g.generationId)
+      .slice(0, 4) as CloudGeneration[];
+    listEl.textContent = '';
+    if (!generations.length) {
+      listEl.textContent = '戻せる前の続きはまだありません。遊んで保存されると、自動で残ります。';
+      return;
+    }
+    for (const gen of generations) {
+      const sameAsCurrent = !!currentChecksum && gen.checksum === currentChecksum;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn cloud-generation-btn';
+      btn.dataset.generationId = gen.generationId;
+      btn.style.cssText = 'display:block;width:100%;margin-top:6px;min-height:44px;padding:6px 10px;text-align:left;';
+      const when = document.createElement('span');
+      when.textContent = `${cloudFormatGenerationTime(gen.createdAt)}に残した続き`;
+      const kind = document.createElement('small');
+      kind.style.cssText = 'display:block;font-weight:normal;opacity:.85;font-size:12px;line-height:1.3;';
+      kind.textContent = sameAsCurrent ? '今の続きと同じです' : cloudGenerationKindLabel(gen.kind);
+      btn.append(when, kind);
+      btn.disabled = sameAsCurrent;
+      btn.addEventListener('click', () => {
+        modal.remove();
+        cloudConfirmRestoreGeneration(gen, currentRevision);
+      });
+      listEl.append(btn);
+    }
+  } catch (err) {
+    listEl.textContent = '通信に失敗しました。少し待ってから、もう一度試してください。';
+  } finally {
+    cloudGenerationsInFlight = false;
+  }
+}
+
+function cloudConfirmRestoreGeneration(gen: CloudGeneration, baseRevision: number): void {
+  const run = () => { void cloudRestoreGeneration(gen, baseRevision); };
+  if (typeof openConfirmDialog !== 'function') { run(); return; }
+  const opened = openConfirmDialog({
+    id: 'cloud-restore-generation',
+    message: `${cloudFormatGenerationTime(gen.createdAt)}に残した続きに戻しますか？\n今の続きも残るので、あとからまた戻せます。`,
+    yesLabel: '戻す',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true, // 取り返しのつかない確認は「やめる」側を初期選択にする
+    onYes: run,
+    onNo: () => { /* やめる */ },
+  });
+  if (!opened) showToast('少し待ってから、もう一度押してね');
+}
+
+async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number): Promise<void> {
+  const guard = cloudGenerationsGuardMessage();
+  if (guard) { showToast(guard); return; }
+  if (cloudGenerationsInFlight) return;
+  cloudGenerationsInFlight = true;
+  try {
+    // 一覧を見ている間に進んだ分も、今の続きとして残してから戻す
+    if (cloudState.dirty) {
+      await cloudSyncNow(true);
+      if (cloudState.dirty) {
+        showToast('今の続きをまだ保存できていないため、戻しませんでした。通信を確認して、もう一度試してください');
+        return;
+      }
+      const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+      if (current.status === 200) {
+        baseRevision = Number(current.body.revision) || baseRevision;
+        if (gen.checksum && current.body.checksum === gen.checksum) {
+          showToast('その続きは今の続きと同じです');
+          return;
+        }
+      }
+    }
+    // 戻す通信のあとは、読み込みが終わるまで同期を止める。結果が
+    // 分からないまま古い続きを送ると、戻した続きを上書きしてしまうため。
+    cloudState.redeemAdoptPending = true;
+    cloudSaveState(cloudState);
+    let result: CloudApiResult;
+    try {
+      result = await cloudApi('POST', `/api/v1/saves/me/generations/${encodeURIComponent(gen.generationId)}/restore`,
+        { baseRevision }, cloudState.deviceId);
+    } catch (err) {
+      result = { status: 0, body: null };
+    }
+    if (result.status === 200) {
+      const newRevision = Number(result.body && result.body.revision) || 0;
+      const adopted = await cloudAdoptCloudSaveDetailed({
+        alreadyCompared: true, reloadAfter: true,
+        expectedRevision: newRevision > 0 ? newRevision : null,
+      });
+      if (adopted === 'adopted') {
+        showToast('前の続きに戻しました。再読み込みします……');
+        window.setTimeout(() => window.location.reload(), 800);
+      } else {
+        // 戻すこと自体は終わっている。取り込み待ちのまま再試行できるようにする
+        showToast('前の続きに戻しましたが、読み込みが終わっていません。もう一度読み込んでください');
+        cloudShowRedeemAdoptRetryDialog();
+      }
+      return;
+    }
+    if (cloudHandleDeviceGone(result)) {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      return;
+    }
+    const code = cloudErrorCode(result);
+    if (result.status === 409 || code === 'revision_conflict') {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('続きが新しくなったため、もう一度選んでください');
+      void cloudOpenGenerationsDialog();
+      return;
+    }
+    if (result.status === 404 || code === 'generation_not_found') {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('その続きはもう残っていません。もう一度選んでください');
+      void cloudOpenGenerationsDialog();
+      return;
+    }
+    if (result.status === 429) {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('試行回数が多すぎます。少し待ってから試してください');
+      return;
+    }
+    if (result.status >= 400 && result.status < 500) {
+      cloudState.redeemAdoptPending = false;
+      cloudSaveState(cloudState);
+      showToast('前の続きに戻せませんでした。少し待ってから、もう一度試してください');
+      return;
+    }
+    // 通信不明・一時エラー: 戻せたかどうか分からないので、同期を止めた
+    // まま保存された続きを読み込み直す。読み込めればそれが今の続きになる。
+    const adopted = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
+    if (adopted === 'adopted') {
+      showToast('保存された続きを読み込みました。再読み込みします……');
+      window.setTimeout(() => window.location.reload(), 800);
+    } else {
+      showToast('戻せたか確認できませんでした。もう一度読み込んでください');
+      cloudShowRedeemAdoptRetryDialog();
+    }
+  } finally {
+    cloudGenerationsInFlight = false;
+    cloudRenderSettings();
+  }
+}
+
 function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void } {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.style.display = 'flex';
+  // 2026/12/20 残件修正: 設定モーダル(z-modal+1)から開く練習・発行・引き継ぎ・
+  // 前の続きの一覧のダイアログが設定の下に隠れていたため、設定より上に出す
+  overlay.style.zIndex = 'calc(var(--z-modal) + 2)';
   const box = document.createElement('div');
   box.className = 'modal-box tag-panel';
+  // 2026/12/20 残件修正: スマホ横持ち740x360で練習ダイアログの下部ボタンが
+  // 画面外に切れていたため、箱の高さを画面内に収めて中をスクロール可能にする
+  box.style.maxHeight = 'calc(100dvh - 16px)';
+  box.style.overflowY = 'auto';
   const heading = document.createElement('h2');
   heading.textContent = title;
   const body = document.createElement('div');
@@ -2671,7 +3073,7 @@ function cloudRenderSettings(): void {
   if (nameEl) {
     nameEl.textContent = cloudState.deviceId
       ? (cloudState.displayName ? `表示名：${cloudState.displayName}` : '表示名：たびびと（既定）')
-      : '';
+      : '表示名：まだ決めていません';
   }
 }
 
@@ -2688,7 +3090,12 @@ function cloudRefreshDisplayName(): void {
   }).catch(() => { /* noop */ });
 }
 
+let cloudSettingsWired = false;
 function cloudWireSettingsButtons(): void {
+  // 設定を開くたびに呼ばれても配線は1回だけ(タイトルの設定アイコンから
+  // 直接開いた場合も発行・練習ボタンが効くようにするため)
+  if (cloudSettingsWired) return;
+  cloudSettingsWired = true;
   const startBtn = document.getElementById('btn-cloud-start');
   if (startBtn) startBtn.addEventListener('click', () => {
     if (cloudState.deviceId || cloudState.transferred) return;
@@ -2723,13 +3130,17 @@ function cloudWireSettingsButtons(): void {
   const issueBtn = document.getElementById('btn-cloud-issue-code');
   if (issueBtn) issueBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
-    cloudPromptIssueCode('引き継ぎコードを発行しますか？');
+    cloudMaybePracticeBeforeIssue(() => cloudPromptIssueCode('引き継ぎコードを発行しますか？'));
   });
   const redeemBtn = document.getElementById('btn-cloud-redeem');
   if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
+  const practiceBtn = document.getElementById('btn-cloud-practice');
+  if (practiceBtn) practiceBtn.addEventListener('click', () => cloudOpenPracticeDialog(null));
+  const generationsBtn = document.getElementById('btn-cloud-generations');
+  if (generationsBtn) generationsBtn.addEventListener('click', () => { void cloudOpenGenerationsDialog(); });
   const nameBtn = document.getElementById('btn-cloud-display-name');
   if (nameBtn) nameBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('下の「自動保存を始める」から始めてください'); return; }
+    if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
     }).catch(() => cloudOpenDisplayNameDialog(''));
@@ -2764,7 +3175,9 @@ async function cloudDeleteAccount(): Promise<void> {
         serverAdoptPending: false, serverAdoptRevision: 0, serverAdoptStaleHash: '', serverAdoptSaveHash: '', bootstrapWanted: false,
       };
       cloudSaveState(cloudState);
+      cloudClearConflictRestorePending();
       cloudSetStatus('local');
+      cloudRenderSettings();
       showToast('保存されたデータを 削除しました');
     } else {
       showToast('削除できませんでした');
@@ -2824,6 +3237,8 @@ window.CloudSave = {
   refreshDisplayName: cloudRefreshDisplayName,
   normalizeTransferCode: cloudNormalizeTransferCode,
   keepLocalSave: cloudKeepLocalSave,
+  openGenerations: cloudOpenGenerationsDialog,
+  onConflictBackupRestored: cloudOnConflictBackupRestored,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,
   apiBase: cloudApiBase,

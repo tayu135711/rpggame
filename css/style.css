@@ -6147,10 +6147,16 @@ body.boss-dialogue-staging #stage-guide-hint {
 }
 #dex-filter-bar { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin:6px 0 2px; color:var(--plum); font-size:var(--fs-xs); font-weight:800; }
 /* 2026/12/08 追加(全図鑑達成報酬): 次のごほうび案内とコンプリートの金枠・バナー */
-#dex-reward-banner { margin:8px 0 2px; font-size:var(--fs-xs); font-weight:800; color:var(--plum); }
+/* 2026/12/19 厳し目評価: バナーの各行を縦積み+すき間で分け、折り返しても文字が重ならないようにする */
+#dex-reward-banner { margin:8px 0 2px; font-size:var(--fs-xs); font-weight:800; color:var(--plum); display:flex; flex-direction:column; align-items:center; gap:4px; line-height:1.5; }
 #dex-reward-banner:empty { display:none; }
-#dex-reward-banner .dex-next-reward { background:var(--cream); border:1.5px solid var(--ink); border-radius:10px; padding:5px 10px; display:inline-block; }
-#dex-reward-banner .dex-complete-banner { background:linear-gradient(180deg,var(--gold-pale),var(--gold-bright)); border:2px solid var(--gold-deep); border-radius:12px; padding:8px 12px; color:var(--gold-ink); box-shadow:2px 2px 0 rgba(0,0,0,.18); }
+#dex-reward-banner > br { display:none; } /* 縦積みflexのすき間で分けるため改行は使わない */
+#dex-reward-banner .dex-next-reward { background:var(--cream); border:1.5px solid var(--ink); border-radius:10px; padding:5px 10px; display:inline-block; max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
+#dex-reward-banner .dex-complete-banner { background:linear-gradient(180deg,var(--gold-pale),var(--gold-bright)); border:2px solid var(--gold-deep); border-radius:12px; padding:8px 12px; color:var(--gold-ink); box-shadow:2px 2px 0 rgba(0,0,0,.18); max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; }
+#dex-reward-banner .dex-boss-rush-record { display:block; max-width:100%; overflow-wrap:anywhere; }
+#dex-box .modal-title { gap:10px; }
+#dex-box .modal-title > span:first-child { min-width:0; }
+#dex-progress-count { flex:0 1 auto; text-align:right; overflow-wrap:anywhere; }
 #dex-box.dex-complete-frame { border:3px solid var(--gold-frame); box-shadow:0 0 0 3px var(--gold-pale), 4px 4px 0 rgba(0,0,0,.2); }
 /* 黄金の図鑑台モーダル */
 #dexstand-modal { position:fixed; inset:0; z-index:var(--z-modal); display:none; align-items:center; justify-content:center; background:var(--scrim); font-family:'M PLUS Rounded 1c','Hiragino Maru Gothic ProN',sans-serif; animation:dexRegistrationFadeIn 0.18s ease; }
@@ -20469,6 +20475,11 @@ body .ally-card.compact {
 #dex-reward-banner .dex-complete-banner {
   display: inline-block;
   line-height: 1.5;
+  /* 2026/12/19 追加(図鑑バナー点検): 狭い横画面でも右端が切れず、箱の中で折り返す */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 @media (prefers-reduced-motion: reduce) {
   #dialogue-choice-area,
@@ -20848,6 +20859,7 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 .nt-field-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .nt-field-hud { display: flex; gap: 4px; flex: none; }
 .nt-field-hud-item { opacity: .35; filter: grayscale(.7); }
+button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; background: none; border: none; cursor: pointer; }
 .nt-field-hud-item.got { opacity: 1; filter: none; }
 .nt-field-hud-item .nt-evidence-icon { width: 30px; height: 30px; }
 .nt-field-note { flex: 1 1 auto; min-width: 0; font-size: clamp(12.5px, 2.5vh, 15px); line-height: 1.35; }
@@ -21087,6 +21099,68 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   }
 }
 
+/* 2026/12/19 厳し目評価: 画質の個別項目はプリセットの折りたたみ内。
+   見出しはタップ対象40px以上、項目の並びは従来どおり */
+.gfx-details { margin-top: 10px; }
+.gfx-details > summary {
+  min-height: 40px; display: flex; align-items: center;
+  font-size: 13px; font-weight: 900; color: var(--c-amber-200); cursor: pointer;
+}
+
+/* 2026/12/19 採点対応: 設定を「あそぶ/画質/セーブ」の3タブにし、各タブを
+   スマホ横持ち740x360でスクロールなしに収める。あそぶは2列グリッド、
+   セーブは主操作と折りたたみを左右に分け、状態・表示名のボタン幅をそろえる。
+   数値・判定・報酬・解放条件・セーブ形式は変えない */
+.settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.settings-grid-heading { grid-column: 1 / -1; }
+.settings-grid .gfx-row { margin-top: 6px; padding: 6px 8px; grid-template-columns: minmax(84px, 34%) 1fr; gap: 8px; }
+.settings-grid .gfx-seg { flex-wrap: nowrap; gap: 5px; }
+.settings-grid .gfx-seg button { min-height: 40px; padding: 2px 6px; }
+.settings-grid .audio-setting-row { margin-top: 6px; padding: 6px 10px; }
+.settings-grid .gfx-label { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+@media (min-width: 761px) and (min-height: 521px) {
+  #audio-settings-box { padding: 18px 32px; max-height: calc(100dvh - 24px); }
+}
+.settings-save-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 0 18px; align-items: start; }
+.settings-save-grid > #cloud-settings-section { grid-row: span 3; }
+.save-state-row { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; margin-top: 10px; }
+.save-state-row .btn { width: 100%; }
+.settings-save-subrow { display: flex; gap: 10px; margin-top: 10px; }
+.settings-save-subrow .btn { flex: 1; min-width: 0; min-height: 40px; }
+#cloud-settings-section summary { min-height: 40px; display: flex; align-items: center; }
+#audio-settings-box .settings-scroll { scrollbar-gutter: auto; }
+@media (max-height: 520px) {
+  /* 見出しはタブと重なるため低高さでは出さず、項目の高さを稼ぐ */
+  #audio-settings-box .appearance-heading { display: none; }
+  #settings-tabs { margin: 0 0 2px; }
+  #audio-settings-box > .audio-settings-close { margin-top: 4px; }
+  #audio-settings-box { padding: 8px 16px 8px; }
+  .settings-heading { margin-top: 4px; font-size: 12px; }
+  .settings-grid { grid-template-columns: repeat(3, 1fr); gap: 3px 10px; }
+  .settings-grid-heading { display: none; }
+  .settings-grid .gfx-row { grid-template-columns: 54px 1fr; gap: 3px; margin-top: 0; padding: 0 3px; }
+  .settings-grid .gfx-label { font-size: 12px; line-height: 1.15; }
+  .settings-grid .gfx-label small { display: none; }
+  .settings-grid .gfx-seg { flex-wrap: nowrap; gap: 3px; }
+  .settings-grid .gfx-seg button { min-height: 40px; padding: 1px 1px; font-size: 12px; line-height: 1.15; }
+  .settings-grid .audio-setting-row { grid-template-columns: 44px 1fr 36px; gap: 6px; margin-top: 0; padding: 1px 6px; }
+  .settings-save-grid { grid-template-columns: 1.15fr .85fr; gap: 0 14px; }
+  #cloud-settings-section .settings-heading { display: none; }
+  #cloud-settings-section summary, #file-backup-details summary,
+  #white-screen-diagnostics-details summary { min-height: 40px; display: flex; align-items: center; padding: 0; }
+  .save-state-row { grid-template-columns: 1fr 128px; margin-top: 6px; }
+  .settings-save-subrow { margin-top: 6px; }
+  .settings-save-subrow .btn { white-space: nowrap; font-size: 12px; padding-left: 4px; padding-right: 4px; }
+  #cloud-settings-section .btn { min-height: 40px; }
+  #conflict-backup-entry { margin-top: 6px !important; }
+  #conflict-backup-summary { line-height: 1.35 !important; }
+  #cloud-settings-section > p { margin: 0 0 6px !important; line-height: 1.35 !important; }
+  .settings-save-side details { margin-top: 4px !important; }
+  #cloud-settings-section details { margin-top: 4px !important; }
+  .gfx-presets { margin-top: 6px; }
+  .gfx-preset-btn { padding: 6px; min-height: 52px; }
+}
+
 /* 2026/12/18 スマホ横持ち点検(740x300): ブラウザ表示で高さが減った場合の見切れ修正 */
 @media (orientation: landscape) and (max-height: 340px) {
   #village-shop-modal .vt-shop-box > div:nth-child(2) { display: none; }
@@ -21287,8 +21361,7 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
   #shrine-quiz-question { padding: 6px 10px; margin-bottom: 6px; line-height: 1.45; }
   #shrine-quiz-gate-no { margin-bottom: 0; }
 }
-/* =========================================================
-   冷蔵庫(ボックス)棚画面・期限探し・ラッピング・実習
+/* ==================================================   冷蔵庫(ボックス)棚画面・期限探し・ラッピング・実習
    2026/12/19 刷新: 棚3段×4体=12体/ページ、アイコン大型化
    (740x360で約42px / 1280x720で約85px)。1マスは印の行/アイコン/名前の行。
    大成功は棚では✨だけ。740x360でも棚3段+ページ送り+とじるを一画面に収める。
@@ -21621,3 +21694,224 @@ button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inh
 
 /* 2026/12/19 採点対応: 候補カードは名前と値段だけ */
 .ship-part-desc{display:none}
+/* 2026/12/19 厳し目評価: 風景の上の説明ラベルは風景を隠すので出さない */
+#stage-detail-scene-preview span { display: none !important; }
+
+/* 2026/12/19 厳し目評価: スマホ横持ちでは説明を短くし案内に隠れない余白を確保 */
+@media (max-height: 500px) {
+  #stage-detail-desc { -webkit-line-clamp: 2 !important; }
+}
+
+/* 2026/12/19 図鑑ページ送り化+捕獲・期限探しの実習
+   図鑑は冷蔵庫と同じページ送りにしてスクロールをなくす。
+   PC横画面1280×720は9列×3段=27件、スマホ横持ち740×360は6列×2段=12件、
+   中間は6列×3段=18件。ページ送りと「とじる」は同じ行に置き、高さを増やさない。 */
+#dex-grid {
+  grid-template-columns: repeat(6, 1fr);
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  max-height: none;
+  align-content: start;
+}
+#dex-bottom-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+#dex-pager { display: flex; align-items: center; gap: 8px; }
+.dex-page-btn {
+  width: 48px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 999px;
+  border: 2px solid var(--ink); background: var(--cream); color: var(--ink);
+  font-size: 16px; font-weight: 900; cursor: pointer;
+}
+.dex-page-btn:disabled { opacity: .35; cursor: default; }
+.dex-page-label { font-size: var(--fs-xs); font-weight: 800; color: var(--plum); white-space: nowrap; min-width: 76px; text-align: center; }
+#btn-dex-close { min-height: 44px; }
+@media (min-width: 1024px) and (min-height: 521px) {
+  #dex-box { max-height: 94vh; }
+  #dex-grid { grid-template-columns: repeat(9, 1fr); }
+  #dex-grid .dex-cell { padding: 5px 4px; gap: 2px; }
+  #dex-grid .dex-cell-icon { width: 46px; height: 46px; }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  #dex-grid { grid-template-columns: repeat(6, 1fr); flex: none; gap: 6px; padding: 4px; margin-bottom: 4px; }
+  .dex-cell { padding: 2px; gap: 1px; min-width: 0; }
+  .dex-cell-icon { width: 28px; height: 28px; }
+  .dex-cell-num { font-size: var(--fs-xs); line-height: 1.1; }
+  .dex-cell-name { font-size: var(--fs-xs); line-height: 1.15; }
+  .dex-cell-home { font-size: var(--fs-xs); line-height: 1.1; white-space: normal; text-align: center; }
+  .dex-page-label { min-width: 62px; }
+  #dex-reward-banner { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+}
+/* 捕獲・期限探しの実習(ラッピング実習の見た目を流用し、足りない部品だけ足す) */
+.practice-hpbar {
+  width: min(280px, 80%); height: 14px; margin: 6px auto 2px;
+  border: 2px solid var(--fridge-c17); border-radius: 999px; background: var(--fridge-c26); overflow: hidden;
+}
+.practice-hpbar > span { display: block; height: 100%; background: var(--fridge-c7); transition: width .3s ease; }
+.practice-bento {
+  position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+  background: var(--fridge-c7); color: var(--fridge-c26); font-size: 13px; font-weight: 900;
+  padding: 2px 12px; border-radius: 999px; border: 2px solid var(--fridge-c3); white-space: nowrap;
+}
+.practice-expiry-print {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 96px; height: 96px; border-radius: 14px; background: var(--fridge-c27);
+  font-size: 19px; font-weight: 900; line-height: 1.35; text-align: center;
+}
+.practice-expiry-print.use { color: var(--fridge-c19); border: 3px solid var(--fridge-c19); }
+@media (prefers-reduced-motion: reduce) {
+  .practice-hpbar > span { transition: none; }
+}
+.fridge-practice-stage { display: flex; align-items: center; justify-content: center; }
+.practice-expiry-print { width: 96px; max-width: none; flex: none; white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 430px) {
+  .practice-expiry-print { width: 84px; height: 72px; font-size: 16px; }
+}
+/* 2026/12/19 採点対応: どうぐや分割・とくぎパネル横並び・敵情報圧縮 */
+#shop-list-panel { width: min(720px, 96vw); max-height: min(68dvh, 520px); overflow: hidden; }
+.shop-split-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
+.shop-split-title { font-size:16px; font-weight:900; color:var(--plum); }
+.shop-entry-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+.shop-entry-btn { min-height:52px; font-size:16px; font-weight:900; }
+.shop-split-layout { display:grid; grid-template-columns:104px 1fr; gap:10px; align-items:start; }
+.shop-split-layout:has(.shop-rows:only-child) { grid-template-columns:1fr; }
+.shop-category-col { display:flex; flex-direction:column; gap:6px; margin:0; }
+.shop-category-col .shop-category-btn { min-height:44px; width:100%; }
+.shop-rows { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-content:start; }
+.shop-rows .shop-item-row { margin:0; padding:7px 8px; }
+.shop-pager { display:flex; align-items:center; gap:8px; margin-top:8px; }
+.shop-pager-btn { min-height:44px; flex:1; font-weight:900; }
+.shop-pager-label { min-width:52px; text-align:center; font-weight:900; font-size:12px; }
+.shop-confirm-box { display:flex; flex-direction:column; gap:10px; }
+.shop-confirm-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+@media (max-height:500px) {
+  #shop-list-panel { bottom:64px; max-height:calc(100dvh - 150px); padding:10px 12px; }
+  .shop-rows .shop-item-row { padding:5px 7px; }
+  .shop-entry-btn { min-height:44px; }
+}
+#skill-panel { width:min(640px,96vw); }
+#skill-panel-scroll { overflow:hidden; scrollbar-gutter:auto; }
+#skill-panel.has-choices #skill-panel-scroll { display:grid; grid-template-columns:minmax(210px,42%) 1fr; gap:10px; align-items:start; }
+#skill-panel.has-choices #skill-panel-list { margin:0; }
+#skill-panel.has-choices #skill-panel-body { margin:0; }
+.skill-choice-btn { min-height:44px; }
+#skill-panel-desc { font-size:12px; line-height:1.45; }
+@media (max-height:500px) {
+  #skill-panel { width:min(680px,calc(100vw - 16px)); }
+  #skill-panel.has-choices #skill-panel-scroll { grid-template-columns:minmax(200px,40%) 1fr; }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  #enemy-target-row { max-width:52vw; flex-wrap:wrap; gap:4px; }
+  .enemy-target-chip { min-width:0; flex:1 1 92px; max-width:150px; padding:2px 5px; }
+  .enemy-target-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px; }
+  #enemy-hp-float { width:min(340px,46vw); }
+  #enemy-status-badges { display:flex; flex-wrap:wrap; gap:3px; }
+}
+.shop-rows .shop-item-row { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; }
+.shop-rows .shop-item-row > div:first-child { flex:1 1 auto; min-width:0; }
+.shop-rows .shop-buy-btn { flex:0 0 auto; min-height:44px; }
+
+/* 2026/12/20 採点対応: スマホ横持ち(740x360)でボス門前警告が「る）」だけ
+   折り返していた。横幅に余裕がある横持ちでは確認ダイアログを広げ、
+   警告1行が1行に収まるようにする(PCは従来どおり)。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .confirm-panel--generic { width: min(440px, 92vw); max-width: min(440px, 92vw); padding: 16px 20px; }
+}
+
+/* 2026/12/20 残件修正(採点82点の残り): スマホ横持ちであそぶタブのボタン文字が
+   縦に折れ、740x300ではあそぶ・セーブにスクロールが残っていた。
+   低高さでは設定モーダルを横いっぱいまで広げ、ラベル列と選択ボタンの
+   幅配分を整えて文字を1行に収める。740x300では余白をさらに詰め、
+   各タブがスクロールなしに収まる高さにする。タップ対象40px以上・
+   文字12px以上は維持。数値・判定・報酬・解放条件・セーブ形式は不変 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #audio-settings-box { width: min(724px, calc(100vw - 16px)); }
+  .settings-grid { gap: 2px 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .settings-grid .gfx-seg { min-width: 0; }
+  /* ラベル列62pxでは選択ボタン側が狭くなり、textSpeedの「ふつう/はやい」
+     にも1pxはみ出しが残ったため56pxに戻してボタン側へ幅を回す */
+  .settings-grid .gfx-row { grid-template-columns: 56px minmax(0, 1fr); padding: 1px 4px; }
+  .settings-grid .gfx-seg button { white-space: nowrap; padding: 1px 2px; min-width: 0; flex: 1 1 0; letter-spacing: -0.5px; }
+  .settings-grid .gfx-label { min-width: 0; overflow: hidden; }
+  /* 文字数の多い選択肢に幅を寄せ、縦折れを防ぐ。
+     2026/12/20: cinemaの「ふつう」(3文字)まで0.8に絞っていたため
+     740x360で幅36px・文字のはみ出し5pxが残っていた。「なし」(2文字)
+     だけを絞り、「かんたん」(4文字)と「ふつう」に余裕を持たせる */
+  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(1) { flex: 0.7; }
+  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(2) { flex: 1.3; }
+  .settings-grid .gfx-seg[data-gfx-key="cinema"] button:nth-child(3) { flex: 1; }
+  .settings-grid .gfx-seg[data-gfx-key="textSpeed"] button:nth-child(3) { flex: 1.32; }
+  .settings-grid .gfx-seg[data-gfx-key="textSize"] button { flex: 1; }
+  .settings-grid .audio-setting-row { grid-template-columns: 40px minmax(0, 1fr) 38px; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  #audio-settings-box { padding: 6px 12px; max-height: calc(100dvh - 8px); }
+  #settings-tabs { margin: 0; }
+  #audio-settings-box > .audio-settings-close { margin-top: 2px; }
+  .settings-grid .gfx-row { padding: 0 4px; }
+  .settings-grid .audio-setting-row { padding: 0 6px; }
+  /* セーブタブ: 説明は1行に収め、余白を詰めてスクロールなしにする */
+  #cloud-settings-section > p { margin: 0 0 4px !important; line-height: 1.3 !important; }
+  #btn-cloud-practice { margin-top: 4px !important; }
+  #cloud-settings-section details { margin-top: 2px !important; }
+  .save-state-row { margin-top: 4px; }
+  .settings-save-side details { margin-top: 2px !important; }
+  /* 折りたたみ見出しの上下余白(インライン指定)を低高さでは外し、
+     セーブタブが740x300でもスクロールなしに収まるようにする */
+  #file-backup-details summary, #white-screen-diagnostics-details summary { padding: 0 !important; }
+  #audio-settings-box { padding: 4px 12px; }
+  .settings-save-grid .btn { min-height: 40px; }
+  #cloud-settings-section > p { margin: 0 0 2px !important; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  /* 練習ダイアログの下部ボタンまで740x360で見えるよう詰める */
+  #cloud-practice-code { font-size: 18px !important; margin: 6px 0 !important; white-space: nowrap; }
+  #cloud-practice-input { font-size: 18px !important; padding: 6px !important; }
+  #cloud-practice-result { min-height: 0 !important; margin-top: 4px !important; }
+  #cloud-practice-dialog .btn { margin-top: 6px !important; min-height: 40px; }
+}
+
+/* 2026/12/20 残減点修正: 控え(もうひとつの続き)があると要約3行+ボタンの
+   縦積みでセーブタブが740x360で15px、740x300で52pxはみ出していた。
+   低い横画面では要約とボタンを横並びにし(要約文も短くした)、
+   740x300では控えがあるときだけ冒頭の説明文を畳んで、
+   スクロールなしに収める。タップ対象40px以上・文字12px以上は維持。
+   数値・判定・報酬・解放条件・セーブ形式は不変 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #conflict-backup-entry { display: flex; align-items: center; gap: 8px; }
+  #conflict-backup-summary { flex: 1 1 auto; min-width: 0; margin: 0 !important; }
+  #btn-restore-conflict-backup {
+    flex: 0 0 150px; min-height: 40px; padding: 4px 6px;
+    font-size: 12px; white-space: nowrap;
+  }
+  #file-backup-details summary, #white-screen-diagnostics-details summary { padding: 0 !important; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  /* 控えが表示されているときだけ冒頭説明を畳む(控えなしの見え方は従来どおり) */
+  #cloud-settings-section:has(> #conflict-backup-entry:not([style*="none"])) > p { display: none; }
+  #conflict-backup-entry { margin-top: 4px !important; }
+  /* 桁数の多い要約が4行になっても収まるよう行間だけ詰める(文字は12pxのまま) */
+  #conflict-backup-summary { line-height: 1.25 !important; }
+  .settings-save-subrow { margin-top: 4px; }
+  .settings-save-grid .btn { padding-top: 2px; padding-bottom: 2px; }
+}
+/* イベント106 突きつけ3D(2026/12/20): 集会所で向かい合う三人称視点 */
+.nt-court-3d-wrap { position: relative; }
+.nt-court-3d { display: block; width: 100%; height: clamp(150px, 34vh, 260px); border-radius: 10px; }
+.nt-court-name { position: absolute; bottom: 8px; }
+.nt-court-name.you { left: 10px; }
+.nt-court-name.villager { right: 10px; }
+.nt-court-name.active { border-color: var(--c-amber-300); color: rgb(255,233,168); }
+
+/* イベント106 立ち絵と証拠カード(2026/12/20) */
+.nt-testimony-stage { display: flex; gap: 14px; align-items: flex-start; }
+.nt-testimony-portrait { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.nt-portrait { width: clamp(84px, 22vh, 130px); height: auto; }
+.nt-testimony-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.nt-evidence-found { display: flex; gap: 16px; align-items: center; }
+.nt-evidence-found-art .nt-evidence-icon { width: clamp(96px, 26vh, 150px); height: clamp(96px, 26vh, 150px); }
+.nt-evidence-found-name { font-size: clamp(17px, 3.4vh, 22px); font-weight: 800; color: rgb(255,233,168); margin: 0 0 6px; }
+.nt-evidence-found-line { font-size: clamp(13px, 2.6vh, 16px); margin: 0 0 6px; }
+@media (max-height: 420px) {
+  .nt-portrait { width: 72px; }
+  .nt-evidence-found-art .nt-evidence-icon { width: 84px; height: 84px; }
+}

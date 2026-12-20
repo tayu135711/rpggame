@@ -276,6 +276,12 @@ function battleSnap() {
 /** 戦闘中のモーダル類(会話・レベルアップ・勝利リザルト)を1つ進める。進めたら true。
  *  opts.dismissConfirm=false のときは汎用確認を閉じない(ゲート確認を待つ場面用) */
 async function pumpBattleModals(opts = {}) {
+  // 2026/12/19 追加: 初回捕獲の実習が出たら、実プレイと同じく「とばす」で本番へ進む。
+  const capturePractice = document.getElementById('capture-practice');
+  if (capturePractice) {
+    const skip = capturePractice.querySelector('[data-practice-skip]');
+    if (skip) { skip.click(); await sleep(150); return true; }
+  }
   // 2026/12/05 追加: 会話の選択肢(3トーン返事・確認クイズ等)が出ていたら先頭の選択肢を選ぶ。
   // 選択肢表示中は advanceDialogue が進まないため、これが無いと会話が止まったままになる。
   if (ev(`typeof window !== 'undefined' && window.dialogueChoiceOpen === true`)) {
@@ -473,6 +479,17 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
     });
   })()`)}
 `);
+}
+
+/** ゲート確認の「はい」を押す。2026/12/19追加のボス門前・準備不足警告
+ * (薬なし/かび/Lv不足)が本確認の前に出る場合は「すすむ」→本確認の
+ * 「はい」と続けて押す(警告が出なければ1回で終わる)。 */
+async function clickGateYes() {
+  for (let i = 0; i < 3; i++) {
+    if (!ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) break;
+    click('#btn-generic-confirm-yes');
+    await sleep(350);
+  }
 }
 
 /**
@@ -1012,7 +1029,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
       ev(`healSpots.length >= 1 && switchButtons.some(b => b.groupId === 'stage1-f2-shortcut')`), dumpState());
     ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
     await waitForGateConfirm('ボスゲートの確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
+    await clickGateYes();
     await waitFor('ボスの間に入る', `typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
     check('ボスの間に入り、バースデーケーキ王がいる',
       ev(`enemies.find(e => e.isBoss).type.name === 'バースデーケーキ王'`),

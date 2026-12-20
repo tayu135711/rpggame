@@ -21,7 +21,7 @@ check('画質(影など)とメモリ・コンテキスト数を一緒に残す',
   lifecycle.includes("capture-rpg-graphics-v1") && lifecycle.includes('memoryMB') && lifecycle.includes('contextLabels'));
 check('設定セーブタブに書き出し案内とボタンがある',
   html.includes('id="white-screen-diagnostics-details"') && html.includes('btn-white-screen-diagnostics-download')
-  && html.includes('btn-white-screen-diagnostics-copy') && html.includes('保存されたJSONファイルを報告に添付'));
+  && html.includes('btn-white-screen-diagnostics-copy') && html.includes('保存されたファイルを報告に添付'));
 check('ロスト画面からも診断ログを書き出せる', lifecycle.includes('wgl-export-diagnostics') && lifecycle.includes('診断ログを書き出す'));
 check('自動テストは遷移回数とメモリ変化を数値で出し、前後ラベルで比べられる',
   soak.includes('transitionSummary') && soak.includes('diagnosticsSceneTransitions') && soak.includes('heapDeltaMB')

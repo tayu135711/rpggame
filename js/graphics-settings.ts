@@ -16,7 +16,7 @@
      画面のフラッシュ … なし / よわい / ふつう (攻撃・必殺技などで画面全体が光る強さ)
      ヒットストップ … なし / よわい / ふつう (着弾の瞬間に演出の時間を止める長さ)
      文字の速さ     … ふつう / はやい / すぐ表示 (会話の主人公のセリフの文字送り)
-     文字の大きさ   … ふつう / 大きい / とても大きい (会話ウィンドウ)
+     文字の大きさ   … ふつう / 大きい / 最大 (会話ウィンドウ)
      カメラの距離   … 近い / ふつう / 遠い (島とフィールドの追従カメラ)
 
    重要: 「ふつう」は、この設定を足す前の描画と完全に同じ(解像度100%・影1024・ブルームそのまま・
@@ -467,7 +467,14 @@ function gfxOpenSettings(): void {
   gfxRefreshSettingsUi();
   // 2026/12/15 修正(セーブ夜間点検): 表示名の取得は設定画面を開いたときだけにする
   const cs = (window as any).CloudSave;
+  // タイトルの設定アイコンから直接開いた場合も発行・練習ボタンが効くよう配線する(1回だけ)
+  if (cs && typeof cs.wireSettings === 'function') cs.wireSettings();
+  // 2026/12/19 追加(セーブ点検): セーブの状態表示は開くたびに描き直す
+  // (別タブや再読み込み後の変化を取りこぼさない)。
+  if (cs && typeof cs.renderSettings === 'function') cs.renderSettings();
   if (cs && typeof cs.refreshDisplayName === 'function') cs.refreshDisplayName();
+  // 2026/12/19 追加: 「もうひとつの続きに戻す」入口は開くたびに控えの有無を見直す
+  if (typeof (window as any).refreshConflictBackupEntry === 'function') (window as any).refreshConflictBackupEntry();
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 }

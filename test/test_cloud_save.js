@@ -6,6 +6,7 @@
   (CIではモックで回す: 本番DBを汚さず、レート制限にも触れないため)。
 */
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 const { transformSync } = require('rolldown/experimental');
@@ -102,6 +103,18 @@ function makeMockBackend() {
   let redeemFailureStatus = 0;
   let confirmFailureOnce = false;
   const counts = { put: 0, issue: 0 };
+  // 2026/12/20 追加: 前の続き(世代)のモック。本番と同じく、保存で前の内容が
+  // 残り、戻すと今の内容が pre_restore として残って版が1つ進む
+  const checksumOf = (save) => crypto.createHash('sha256').update(String(save)).digest('hex');
+  const pushGeneration = (player, kind) => {
+    if (!player.save) return;
+    player.generations.unshift({
+      generationId: `gen-${++seq}`, revision: player.revision, kind,
+      createdAt: new Date(Date.now() - player.generations.length * 60000).toISOString(),
+      checksum: checksumOf(player.save), sizeBytes: String(player.save).length,
+      isConflictBackup: kind === 'conflict_local', save: player.save,
+    });
+  };
   const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
     const method = opts.method || 'GET';
@@ -114,7 +127,7 @@ function makeMockBackend() {
     if (p === '/api/v1/saves/bootstrap') {
       const playerId = `player-${++seq}`;
       const deviceId = `device-${++seq}`;
-      players.set(playerId, { save: null, revision: 0, displayName: null });
+      players.set(playerId, { save: null, revision: 0, displayName: null, generations: [] });
       devices.set(deviceId, { playerId, status: 'pending', operation: 'bootstrap' });
       return json(200, { deviceId, playerId, pendingExpiresAt: new Date(Date.now() + 1800000).toISOString() });
     }
@@ -137,7 +150,11 @@ function makeMockBackend() {
       if (device.operation === 'redeem') {
         for (const c of codes.values()) if (c.playerId === device.playerId && c.pendingDevice === token) c.used = true;
       }
-      if (body.localSaveData) { player.save = body.localSaveData; player.revision += 1; }
+      if (body.localSaveData) {
+        pushGeneration(player, 'transfer');
+        player.save = body.localSaveData; player.revision += 1;
+        if (!player.generations.length) pushGeneration(player, 'initial');
+      }
       return json(200, { playerId: device.playerId, status: 'active' });
     }
     if (p === '/api/v1/saves/me' && method === 'GET') {
@@ -146,7 +163,7 @@ function makeMockBackend() {
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
       if (!player.save) return err(404, 'save_not_found');
-      return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 3, updatedAt: new Date().toISOString(), arenaEligible: true });
+      return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 3, updatedAt: new Date().toISOString(), arenaEligible: true, checksum: checksumOf(player.save) });
     }
     if (p === '/api/v1/saves/me' && method === 'PUT') {
       counts.put++;
@@ -157,8 +174,27 @@ function makeMockBackend() {
       if (body.baseRevision !== player.revision) {
         return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision });
       }
+      if (player.save && player.save !== body.saveData) pushGeneration(player, 'interval');
       player.save = body.saveData; player.revision += 1;
-      return json(200, { revision: player.revision, updatedAt: new Date().toISOString() });
+      return json(200, { revision: player.revision, updatedAt: new Date().toISOString(), checksum: checksumOf(player.save) });
+    }
+    if (p === '/api/v1/saves/me/generations' && method === 'GET') {
+      const a = auth(headers); if (a.error) return a.error;
+      const player = players.get(a.device.playerId);
+      return json(200, { generations: player.generations.map(({ save, ...meta }) => meta), serverTime: new Date().toISOString() });
+    }
+    const genRestore = p.match(/^\/api\/v1\/saves\/me\/generations\/([^/]+)\/restore$/);
+    if (genRestore && method === 'POST') {
+      const a = auth(headers); if (a.error) return a.error;
+      const player = players.get(a.device.playerId);
+      const gen = player.generations.find((g) => g.generationId === decodeURIComponent(genRestore[1]));
+      if (!gen) return err(404, 'generation_not_found');
+      if (body.baseRevision != null && body.baseRevision !== player.revision) {
+        return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision, recommendedAction: 'reload_generations' });
+      }
+      pushGeneration(player, 'pre_restore');
+      player.save = gen.save; player.revision += 1;
+      return json(200, { revision: player.revision, serverTime: new Date().toISOString() });
     }
     if (p === '/api/v1/transfer-codes' && method === 'POST') {
       counts.issue++;
@@ -327,6 +363,25 @@ async function dismissCodePromptIfAny() {
   }
 }
 const cloudState = () => JSON.parse(window.localStorage.getItem('kuutabi_cloud_v1') || '{}');
+// 2026/12/19 採点対応: 初回発行前の引き継ぎ実習をとばす/コード表示は控えた確認をしてから閉じる
+async function skipPracticeIfAny() {
+  await waitFor('引き継ぎの練習', async () => !!document.getElementById('cloud-practice-dialog'));
+  check('初回発行前に引き継ぎの練習が出る', document.body.textContent.includes('練習コード：'));
+  document.getElementById('cloud-practice-close').click();
+}
+function shownCode() {
+  const el = document.getElementById('cloud-code-close');
+  const text = el && el.closest('.modal-overlay') ? el.closest('.modal-overlay').textContent : '';
+  const m = text.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
+  return m ? m[0] : null;
+}
+function closeCodeDialog() {
+  const checkEl = document.getElementById('cloud-code-saved-check');
+  const closeEl = document.getElementById('cloud-code-close');
+  check('コード表示は控えた確認まで閉じられない', !!checkEl && !!closeEl && closeEl.disabled === true);
+  if (checkEl) { checkEl.checked = true; checkEl.dispatchEvent(new window.Event('change')); }
+  if (closeEl) closeEl.click();
+}
 const localSave = () => window.localStorage.getItem('capture_rpg_save_v1');
 
 function makeSave(coins) {
@@ -351,9 +406,12 @@ function makeProgressedSave() {
 (async () => {
   console.log(`[cloud-save] 読み込みエラー: ${loadErrors.length}件 ${loadErrors.slice(0, 3).join(' / ')}`);
   check('CloudSaveが公開されている', ev(`typeof window.CloudSave === 'object'`));
-  check('設定画面: 表示名がクラウドセーブの最初にある',
-    htmlContent.indexOf('id="cloud-display-name"') > 0 &&
-    htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
+  // 2026/12/19 厳し目評価: 主操作(発行・引き継ぐ)を先頭に置き、
+  // 状態表示・表示名はその後ろ。スマホ横持ちで主ボタンが画面外に落ちない並び
+  check('設定画面: 引き継ぎの主操作が状態表示・表示名より先にある',
+    htmlContent.indexOf('id="btn-cloud-issue-code"') > 0 &&
+    htmlContent.indexOf('id="btn-cloud-issue-code"') < htmlContent.indexOf('id="cloud-settings-status"') &&
+    htmlContent.indexOf('id="btn-cloud-redeem"') < htmlContent.indexOf('id="cloud-display-name"') &&
     htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('くわしい人向けのバックアップ'));
   check('設定画面: クラウドセーブについての注記がある',
     htmlContent.includes('セーブの引き継ぎについて') &&
@@ -414,13 +472,14 @@ function makeProgressedSave() {
 
   // 引き継ぎコード発行（設定ボタン経由）
   document.getElementById('btn-cloud-issue-code').click();
+  await skipPracticeIfAny();
   await clickConfirm(true);
-  await waitFor('コード表示', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-  const codeMatch = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/);
+  await waitFor('コード表示', async () => !!document.getElementById('cloud-code-close'));
+  const codeMatch = shownCode() ? [shownCode()] : null;
   check('引き継ぎコードが表示される', !!codeMatch, document.body.textContent.slice(0, 200));
   const code = codeMatch[0];
   // コード表示モーダルを閉じる
-  [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+  closeCodeDialog();
 
   // 別端末をシミュレート: クラウド状態とローカルセーブを消して復旧する
   window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -447,9 +506,9 @@ function makeProgressedSave() {
     // 現在の端末(同期済み)で新しいコードを発行する
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await waitFor('コード表示(取り込み失敗テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-    const code2 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    await waitFor('コード表示(取り込み失敗テスト)', async () => !!document.getElementById('cloud-code-close'));
+    const code2 = shownCode();
+    closeCodeDialog();
 
     // 別端末をシミュレートし、取り込みのGETを1回だけ失敗させる
     window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -518,7 +577,7 @@ function makeProgressedSave() {
     await clickConfirm(true);
     await waitFor('同期後のコード表示', async () => window.fetch.counts.issue > issuesBefore);
     check('同期できればコードを発行できる', window.fetch.counts.issue > issuesBefore);
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    closeCodeDialog();
     await dismissCodePromptIfAny();
   }
 
@@ -548,9 +607,9 @@ function makeProgressedSave() {
     // 同期済みの状態でコードを発行し、その後サーバー側だけ初期状態にする
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await waitFor('コード表示(進行度確認テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-    const code3 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    await waitFor('コード表示(進行度確認テスト)', async () => !!document.getElementById('cloud-code-close'));
+    const code3 = shownCode();
+    closeCodeDialog();
     const putInitial = await directPut(makeSave(0));
     check('サーバー側を初期状態にできる', putInitial.status === 200, `status=${putInitial.status}`);
     // ローカルは進行済みセーブにする(同期はさせない)
@@ -769,6 +828,12 @@ function makeProgressedSave() {
       { ...equalBase, version: 6 }) === true);
     check('実質差判定: 記録が進んでいれば実質差あり', eq(
       { ...equalBase, bossRushGate: { bestStreak: 3, cleared: false, claimedMilestones: [], letterOwned: false, thanksSeen: false, gateNoticeSeen: false } },
+      equalBase) === false);
+    check('実質差判定: 冷蔵庫項目の初期値だけの差は実質差なし', eq(
+      { ...equalBase, version: 8, party: [{ ...equalBase.party[0], fridgeShelf: null, fridgeSlot: null, fridgePage: null, expiryPrintPos: 'back', expiryChecked: false, wrapResult: null, wrapped: false }] },
+      equalBase) === true);
+    check('実質差判定: 期限確認済みの差は実質差あり', eq(
+      { ...equalBase, version: 8, party: [{ ...equalBase.party[0], expiryPrintPos: 'back', expiryChecked: true }] },
       equalBase) === false);
     check('実質差判定: コインの差は実質差あり', eq({ ...equalBase, coins: 989 }, equalBase) === false);
     check('実質差判定: ダイヤの差は実質差あり', eq({ ...equalBase, diamonds: 1 }, equalBase) === false);
@@ -1100,6 +1165,69 @@ function makeProgressedSave() {
     check('選ばなかったこの端末の続きが競合専用控えに残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
     await dismissCodePromptIfAny();
+
+    // 2026/12/19 追加(セーブ点検): 選ばれなかった続きへ戻る入口。
+    // 控えは書かれるだけで戻れず、自動採用の通知も再読み込みで消えていた。
+    check('保存された続きの採用で再読み込み後の通知印が残る',
+      window.localStorage.getItem('capture_rpg_save_v1_conflictNotice') === '1');
+    await ev(`window.CloudSave.syncNow()`); // 再読み込み後の検証を模す(ガード解除)
+    ev(`window.refreshConflictBackupEntry()`);
+    const backupRow = document.getElementById('conflict-backup-entry');
+    const backupBtn = document.getElementById('btn-restore-conflict-backup');
+    check('前の続きがあるときだけ入口が出る',
+      !!backupRow && backupRow.style.display !== 'none' && !!backupBtn && backupBtn.style.display !== 'none',
+      backupRow ? backupRow.style.display : 'rowなし');
+    check('入口に前の続きの進み具合が出る',
+      (document.getElementById('conflict-backup-summary') || {}).textContent.includes('コイン 5002'),
+      (document.getElementById('conflict-backup-summary') || {}).textContent);
+    backupBtn.click();
+    await waitFor('前の続きへ戻す確認', async () => (await confirmOpen()) && confirmMessage().includes('もうひとつの続きに戻しますか'));
+    check('確認に今の続きと前の続きの両方が出る',
+      confirmMessage().includes('コイン 5002') && confirmMessage().includes('コイン 60'), confirmMessage());
+    await clickConfirm(false); // やめる
+    check('やめたら今の続きのまま', JSON.parse(localSave()).coins === 60);
+    check('やめたら前の続きも残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    const restoreStartedAt = Date.now();
+    backupBtn.click();
+    await clickConfirm(true); // 前の続きに戻す
+    await waitFor('戻した続きが保存される', async () => (await serverCoins()) === 5002);
+    check('前の続きに戻れて保存も確定する', JSON.parse(localSave()).coins === 5002 && (await serverCoins()) === 5002);
+    check('戻した続きの保存日時は戻した時刻になる(次回同期で再置換されない)',
+      JSON.parse(localSave()).savedAt >= restoreStartedAt - 1000, String(JSON.parse(localSave()).savedAt));
+    check('今だった続きが前の続きとして残る(入れ替え)',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 60,
+      window.localStorage.getItem('capture_rpg_save_v1_conflictBackup'));
+    check('保存が確定したら復帰優先の印が消える',
+      window.localStorage.getItem('capture_rpg_save_v1_conflictRestorePending') === null);
+    await dismissCodePromptIfAny();
+
+    // 入れ替えた前の続きへも戻れる(往復できる)
+    ev(`window.refreshConflictBackupEntry()`);
+    backupBtn.click();
+    await clickConfirm(true);
+    await waitFor('入れ替えた続きへ戻れる', async () => (await serverCoins()) === 60);
+    check('入れ替えた前の続きへも戻れる', JSON.parse(localSave()).coins === 60);
+    check('往復後も反対側が前の続きとして残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    await dismissCodePromptIfAny();
+
+    // 保存時刻だけ違う取り込みで、本当の前の続きを上書きして消さない
+    const metaLocal = JSON.parse(makeSave(60)); metaLocal.savedAt = Date.now() - 120000;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(metaLocal));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const metaServer = JSON.parse(makeSave(60)); metaServer.savedAt = Date.now() - 1000;
+    const putMeta = await directPut(JSON.stringify(metaServer));
+    check('メタデータ差テスト用にサーバーを進められる', putMeta.status === 200, `status=${putMeta.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('メタデータ差だけなら新しい方が読み込まれる', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).savedAt === metaServer.savedAt;
+    });
+    check('保存時刻だけの差では前の続きが消えない',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 5002);
+    await ev(`window.CloudSave.syncNow()`); // ガード解除
+    await dismissCodePromptIfAny();
   }
 
   // 表示名
@@ -1143,9 +1271,9 @@ function makeProgressedSave() {
   if (!useReal && window.fetch.failNextSaveGet) {
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await waitFor('コード表示(revision一致テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
-    const code4 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
+    await waitFor('コード表示(revision一致テスト)', async () => !!document.getElementById('cloud-code-close'));
+    const code4 = shownCode();
+    closeCodeDialog();
 
     // 引き継ぎ先端末: 自前の登録で revision 1 まで同期しておく
     window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -1288,6 +1416,63 @@ function makeProgressedSave() {
     check('復元後もバックアップ控えが残る',
       JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_backup')).coins === 777);
     await waitSyncQuiet();
+  }
+
+  // 2026/12/20 追加: 前の続きに戻す入口(自動で残した続きの一覧→確認→戻す)。
+  // 戻す前の今の続きが控えに残り、次回同期で再び置き換わらないことまで見る
+  if (!useReal) {
+    check('設定画面: 前の続きに戻す入口がある', !!document.getElementById('btn-cloud-generations'));
+    const genSave = JSON.parse(makeSave(1001));
+    genSave.savedAt = Date.now();
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(genSave));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('前の続きテスト用の同期', async () => !cloudState().dirty);
+    await dismissCodePromptIfAny();
+    const revBeforeRestore = cloudState().lastRevision;
+    document.getElementById('btn-cloud-generations').click();
+    await waitFor('前の続きの一覧', async () =>
+      [...document.querySelectorAll('.cloud-generation-btn')].some((b) => !b.disabled));
+    const genDialogText = (document.getElementById('cloud-generations-dialog') || {}).textContent || '';
+    check('前の続きの一覧に専門用語が出ない',
+      !/クラウド|サーバー|復元|復旧/.test(genDialogText), genDialogText.slice(0, 200));
+    check('前の続きの一覧に残した日時が出る', /に残した続き/.test(genDialogText), genDialogText.slice(0, 200));
+    check('前の続きの一覧が設定画面より前に出る',
+      document.getElementById('cloud-generations-dialog').closest('.modal-overlay').style.zIndex.includes('--z-modal'));
+    [...document.querySelectorAll('.cloud-generation-btn')].find((b) => !b.disabled).click();
+    await clickConfirm(true);
+    await waitFor('前の続きに戻る', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).coins !== 1001;
+    });
+    const restoredCoins = JSON.parse(localSave()).coins;
+    check('前の続きに戻れる', restoredCoins !== 1001, `coins=${restoredCoins}`);
+    check('戻す前の今の続きがもうひとつの続きに残る',
+      JSON.parse(window.localStorage.getItem('capture_rpg_save_v1_conflictBackup') || '{}').coins === 1001);
+    check('戻したあとは取り込み待ちが解消される', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+    // 取り込みガードは定期検証で先に解けることがあるため、残っているか
+    // 検証済みで未同期が無いかのどちらかを見る(次回同期の確認で上書きも見る)
+    check('戻したあとは取り込みガード中か検証済みで未同期が無い',
+      cloudState().serverAdoptPending === true || cloudState().dirty === false, JSON.stringify(cloudState()));
+    check('戻した版が新しい版として記録される', cloudState().lastRevision > revBeforeRestore, JSON.stringify(cloudState()));
+    const genListRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me/generations', {
+      headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+    });
+    const genListBody = await genListRes.json();
+    check('戻す前の続きが一覧にも残る',
+      (genListBody.generations || []).some((g) => g.kind === 'pre_restore'),
+      JSON.stringify(genListBody).slice(0, 200));
+    // ガードの一致検証→通常同期に戻っても、戻した続きが上書きされない
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('取り込みガードが解ける', async () => cloudState().serverAdoptPending === false);
+    const afterRestoreRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
+      headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+    });
+    const afterRestoreBody = await afterRestoreRes.json();
+    check('次回同期で戻した続きが置き換わらない',
+      JSON.parse(afterRestoreBody.saveData).coins === restoredCoins,
+      `server=${JSON.parse(afterRestoreBody.saveData).coins} local=${restoredCoins}`);
+    await dismissCodePromptIfAny();
   }
 
   // バージョン条件: minClientVersion 未満は通信停止＋更新案内

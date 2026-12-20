@@ -2836,23 +2836,23 @@ const STORY: Record<string, any> = {
   // まだ会っていないときに話しかけた場合(フラグは立てず、タケオの紹介は後日に残す)。
   mukimukiIntroTakeo: [
     { name: 'タケオ', voice: 'takeo_077', text: 'あ、紹介するよ。こいつが船の整備士、ムキムキマンだ！' },
-    { name: 'ムキムキマン', text: 'おう！ 俺がムキムキマンだ！ この船の面倒は 俺にまかせな！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_01', text: 'おう！ 俺がムキムキマンだ！ この船の面倒は 俺にまかせな！' },
     { name: 'タケオ', voice: 'takeo_078', text: '船のことなら、あいつに聞けば間違いない。……筋肉のことは聞くなよ？' },
-    { name: 'ムキムキマン', text: '筋肉のことも聞いていいぞ！ 船も筋肉も、磨けば光るんだ！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_02', text: '筋肉のことも聞いていいぞ！ 船も筋肉も、磨けば光るんだ！' },
   ],
   mukimukiIntroSelf: [
-    { name: 'ムキムキマン', text: 'おう、新入りか。俺はムキムキマン。船の整備士だ！' },
-    { name: 'ムキムキマン', text: 'この船の面倒は俺が見てる。タケオは今いないが、船のことなら俺に聞け！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_03', text: 'おう、新入りか。俺はムキムキマン。船の整備士だ！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_intro_04', text: 'この船の面倒は俺が見てる。タケオは今いないが、船のことなら俺に聞け！' },
   ],
   mukimukiBeforeTakeo: [
     { name: 'ムキムキマン', text: 'おう、新入りか。俺はムキムキマン。船の整備士だ！' },
     { name: 'ムキムキマン', text: 'タケオにまだ会ってないのか？ まずはあいつに話を聞くんだな。船のことは、そのあと俺に聞け！' },
   ],
   mukimukiLines: [
-    [{ name: 'ムキムキマン', text: '船の調子はバッチリだ！ ……たまに、きしむ音がするのが気になるがな。' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_ship_02', text: '船の調子はバッチリだ！ ……たまに、きしむ音がするのが気になるがな。' }],
     [{ name: 'ムキムキマン', text: '筋肉は裏切らない。船も同じだ。毎日磨いてりゃ、嵐だってへっちゃらさ！' }],
-    [{ name: 'ムキムキマン', text: 'この船、けっこう古いんだ。でもな、俺の手にかかれば まだまだ現役だぜ！' }],
-    [{ name: 'ムキムキマン', text: '島が広がったら、もっといい船着き場を作ってやるよ。……そのうちな。' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_ship_03', text: 'この船、けっこう古いんだ。でもな、俺の手にかかれば まだまだ現役だぜ！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_ship_04', text: '島が広がったら、もっといい船着き場を作ってやるよ。……そのうちな。' }],
     [{ name: 'ムキムキマン', text: 'タケオとは長い付き合いだ。あいつ、昔はもっとムキムキだったんだぜ？' }],
     // 2026/12/19 追加: 出迎え・見送り・クリア後の声かけ(桜餅の出迎えとは別に、
     // 話しかけたときの日常セリフとして出す。録音が届くまで無音)
@@ -2862,6 +2862,17 @@ const STORY: Record<string, any> = {
     [{ name: 'ムキムキマン', voice: 'mukimuki_sendoff_02', text: '深呼吸して、胸を張っていけ！' }],
     [{ name: 'ムキムキマン', voice: 'mukimuki_clear_01', text: 'やったな！ お祝いに腕立てだ！' }],
     [{ name: 'ムキムキマン', voice: 'mukimuki_clear_02', text: '見事だったぞ！ 島のみんなも喜んでる！' }],
+    // 2026/12/19 追加: 録音台本の日常セリフ29〜38行目
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_01', text: 'おう！ 調子はどうだ？' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_02', text: 'いい動きだ！ 軽やかだな！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_03', text: 'へこたれるなよ！ 俺がついてる！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_04', text: 'おお！ びっくりしたぞ！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_05', text: 'はっはっは！ 腹筋が痛い！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_06', text: '筋肉は裏切らない！ 毎日鍛えよう！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_07', text: 'よく食べ、よく動け！ それが一番だ！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_08', text: 'おなかすいたな！ 何か食べよう！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_09', text: 'たんぱく質は大事だぞ！ しっかり食べような！' }],
+    [{ name: 'ムキムキマン', voice: 'mukimuki_daily_10', text: '今日も鍛えるぞ！ スクワットからだ！' }],
   ],
 
   // きなこNPCの会話は 2026/12/08 のNPC撤去で削除した(レシピはタケオ経由)。
@@ -2872,7 +2883,7 @@ const STORY: Record<string, any> = {
     { name: 'ムキムキマン', text: '俺の腕にかかれば、島の外側を 2000コイン で広げてやれるぜ！ 新しいデコスポットも増えるぞ！' },
   ],
   mukimukiExpansionBuilding: [
-    { name: 'ムキムキマン', text: 'よーし、まかせとけ！ 今から工事を始めるぞ！' },
+    { name: 'ムキムキマン', voice: 'mukimuki_expansion_01', text: 'よーし、まかせとけ！ 今から工事を始めるぞ！' },
     { name: 'ムキムキマン', text: '（ガンガン！ ドンドン！）……おう、見てろよ。島が広がるぞ！' },
   ],
   mukimukiExpansionDone: [
@@ -3418,8 +3429,36 @@ const BOSS_REMATCH_LINES: Record<number, DialogueLine[]> = {
 };
 
 /** ステージ番号からボス再戦時の短いセリフを取得する。無ければnull */
-function getBossRematchLines(stageNo: number): DialogueLine[] | null {
-  return BOSS_REMATCH_LINES[stageNo] || null;
+const BOSS_REMATCH_ALT_LINES: Record<number, string> = {
+  1: 'また来たのか！ 余のろうそくは、何度でも燃えるぞ！',
+  2: '何度目だ、旅人。焼きたての勝負、始めようか。',
+  3: 'また来たか。網目の向こうで、甘さが待っているぞ。',
+  4: 'また来たのか。カニ軍団は、今日も縄張りを守るぞ。',
+  5: 'また来てくれたんだな。海の修行は、終わりがないぞ。',
+  6: 'また迷いこんできたか。深海の歓迎は、今日も重いぞ。',
+  7: 'バモス！ 何度来ても、熱さは変わらないぜ！',
+  8: 'おう、また来たな！ 今日も焼き加減は完璧だ！',
+  9: '……また来たか。深海の王は、逃げも隠れもしない。',
+  11: 'また来たか。積み重ねた味は、そう崩れないぞ。',
+  12: 'また来たのか！ 俺様の財布は、今日も固いぞ！！！',
+  13: 'あら、また来たのね♪ 甘い勝負は、何度でもいいのよ。',
+  14: 'あら、またいらっしゃい。冷やしておいたよ、今日もね。',
+  15: 'また来たか。かぼちゃの騎士は、門を譲らぬ！',
+  16: 'ようこそ、また龍の谷へ。雲の向こうで待っていたよ。',
+  17: 'また来たか……。何度止められても、相手をしてやろう……。',
+  101: 'また来たのか。食べ残しの山は、今日も高いぞ？',
+  102: 'また来たか。期限の見分け、今日も試してやろう。',
+  103: 'ふぁぁ……また来たのか。焼きたての香りは……ねむいけど渡さんぞ。',
+  104: 'また来たのね。この冷凍庫は、今日もわたしが守る！',
+  105: 'また来たか……魚を食べる者よ。今日も覚悟はいいか。',
+};
+function getBossRematchLines(stageNo: number, defeatCount: number = 1): DialogueLine[] | null {
+  const base = BOSS_REMATCH_LINES[stageNo];
+  if (!base) return null;
+  if (defeatCount >= 2 && BOSS_REMATCH_ALT_LINES[stageNo]) {
+    return [{ name: (base[0] as any).name, text: BOSS_REMATCH_ALT_LINES[stageNo]! }, base[1]!];
+  }
+  return base;
 }
 window.getBossRematchLines = getBossRematchLines;
 

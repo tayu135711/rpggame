@@ -33,6 +33,17 @@ function nameFixBox(g: any): NameFixBox {
   };
   try {
     if (!g || typeof THREE === 'undefined') return fallback;
+    // 2026/12/19 サイズ感点検: 素材ボスは実測寸法を優先する。bind pose 箱基準だと
+    // ジンジャーブレッド将軍のアイシング・ボタンが体の後ろ(z=-2.6〜-5.1)へ浮いていた。
+    const measured = g.userData && g.userData.measuredSize;
+    if (measured) {
+      return {
+        cx: measured.centerX || 0, cy: measured.bottom + measured.height / 2, cz: 0,
+        w: measured.width, h: measured.height, d: measured.depth,
+        front: measured.depth / 2, top: measured.bottom + measured.height,
+        bottom: measured.bottom, left: (measured.centerX || 0) - measured.width / 2, right: (measured.centerX || 0) + measured.width / 2,
+      };
+    }
     g.updateMatrixWorld(true);
     const box = new THREE.Box3();
     let found = false;
@@ -122,7 +133,7 @@ function nameFixSpots(g: any, b: NameFixBox, kind: string, color: number, count:
  * 黒い目・ピンクの目・小さな飾り(ハイライト・頬・スプリンクル)は外す。
  */
 function nameFixTint(g: any, mul: [number, number, number],
-  opts: { lerpTo?: number; lerpAmt?: number; emissive?: number; emissiveIntensity?: number; metalness?: number } = {}): void {
+  opts: { lerpTo?: number; lerpAmt?: number; emissive?: number; emissiveIntensity?: number; metalness?: number; maxColor?: number } = {}): void {
   const target = opts.lerpTo != null ? new THREE.Color(opts.lerpTo) : null;
   g.traverse((o: any) => {
     if (!o || !o.isMesh || !o.material) return;
@@ -147,8 +158,12 @@ function nameFixTint(g: any, mul: [number, number, number],
       if (c.r > 0.75 && c.g > 0.2 && c.g < 0.55 && c.b > 0.35 && c.b < 0.7 && c.r > c.b + 0.25) return;
       c.setRGB(c.r * mul[0], c.g * mul[1], c.b * mul[2]);
       if (target && opts.lerpAmt) c.lerp(target, opts.lerpAmt);
-      // 1を超えると getHex 等で色が化けるため上限で止める
-      c.setRGB(Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b));
+      // 1を超えると getHex 等で色が化けるため上限で止める。
+      // ただしテクスチャ素材で材質色が白基準のものは、倍率を掛けても
+      // 上限1で止まって明るくならない(ジンジャーブレッド将軍が戦闘で
+      // 暗く埋もれていた原因)。その場合だけ maxColor で上限を緩める。
+      const cap = opts.maxColor != null ? opts.maxColor : 1;
+      c.setRGB(Math.min(cap, c.r), Math.min(cap, c.g), Math.min(cap, c.b));
       if (opts.emissive && m.emissive) {
         m.emissive = new THREE.Color(opts.emissive);
         m.emissiveIntensity = opts.emissiveIntensity || 0.25;
@@ -186,9 +201,11 @@ function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale 
   nfSphere(g, kind, r * 0.3, 0xe83a5a, b.cx, y + r * 0.1, b.cz + r * 1.02, [1, 1, 0.5], { roughness: 0.25 });
 }
 
-/** 深海系: 暗い深海色へ寄せて泡と発光の粒 */
+/** 深海系: 暗い深海色へ寄せて泡と発光の粒。
+ *  2026/12/19 明るさ調整: 暗すぎて体が沈む指摘を受け、倍率と発光を上げた
+ *  (深海の青寄りは維持。平均輝度は実測で確認)。 */
 function nameFixDeepSea(g: any, b: NameFixBox): void {
-  nameFixTint(g, [0.52, 0.7, 1.05], { lerpTo: 0x123a6e, lerpAmt: 0.42, emissive: 0x0a2a55, emissiveIntensity: 0.4 });
+  nameFixTint(g, [0.55, 0.78, 1.25], { lerpTo: 0x123a6e, lerpAmt: 0.42, emissive: 0x123a6e, emissiveIntensity: 0.55 });
   const rand = nameFixRand(31);
   for (let i = 0; i < 7; i++) {
     const x = b.cx + (rand() * 2 - 1) * b.w * 0.55;
@@ -215,8 +232,8 @@ function nameFixFlames(g: any, b: NameFixBox, count = 7): void {
 }
 
 /** 将軍の記号: 金の肩章+勲章。big は大将軍用の前立てと羽飾り */
-function nameFixGeneral(g: any, b: NameFixBox, big: boolean): void {
-  const sy = b.bottom + b.h * 0.72;
+function nameFixGeneral(g: any, b: NameFixBox, big: boolean, shoulderFy = 0.72): void {
+  const sy = b.bottom + b.h * shoulderFy;
   [-1, 1].forEach((side) => {
     nfCyl(g, 'generalEpaulette', 0.13, 0.15, 0.06, 0xf2c14e,
       b.cx + side * b.w * 0.46, sy, b.cz + b.d * 0.28, [0, 0, side * 0.25], undefined,
@@ -549,7 +566,8 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   // ダークモンブラン: 真夜中はより暗く+星と月(目はピンクのまま)
   42: (g, b, ev) => {
     if (!ev) return;
-    nameFixTint(g, [0.5, 0.52, 0.78], { lerpTo: 0x14102e, lerpAmt: 0.4, emissive: 0x0a0a2e, emissiveIntensity: 0.4 });
+    // 2026/12/19 明るさ調整: 真夜中らしさは残しつつ体が沈まない明るさへ
+    nameFixTint(g, [0.62, 0.64, 0.9], { lerpTo: 0x14102e, lerpAmt: 0.3, emissive: 0x141038, emissiveIntensity: 0.55 });
     nfTorus(g, 'midnightMoon', 0.17, 0.055, 0xffe9a8, b.right + 0.05, b.top + 0.18, b.cz,
       [0, 0, 0.7], undefined, { emissive: 0xccaa33, emissiveIntensity: 0.7 }, Math.PI * 1.35);
     const rand = nameFixRand(42);
@@ -804,9 +822,15 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   },
   // ジンジャーブレッド将軍: アイシングと将軍の記号。大将軍は前立て
   90: (g, b, ev) => {
-    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55 }); // 暗いシルエットを明るくして顔・模様を読めるように
+    // 暗いシルエットを明るくして顔・模様を読めるように。材質色が白基準の
+    // テクスチャ素材のため上限1だと倍率が効かず暗いままだった(2026/12/20)。
+    // maxColor で上限を緩め、複製時の明るさ補正(models-food-monsters.ts)と
+    // 合わせて実効約1.95/1.65/1.38倍にする。
+    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55, maxColor: 2.0 });
     // アイシングの縁取り(頭と胴の輪郭)
-    nfTorus(g, 'gingerIcing', b.w * 0.3, 0.035, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.2,
+    // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
+    // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)
+    nfTorus(g, 'gingerIcing', b.w * 0.23, 0.028, 0xfff6e8, b.cx, b.bottom + b.h * 0.82, b.front - b.d * 0.35,
       undefined, [0.9, 1.05, 0.6], { roughness: 0.5 });
     // ボタン
     [0.62, 0.5, 0.38].forEach((fy, i) => {
@@ -818,20 +842,33 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
     nfBox(g, 'gingerIcing', b.w * 0.5, 0.07, 0.04, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
     nameFixSpots(g, b, 'gingerIcing', 0xfff6e8, 8, 0.035, 90, 0.35, 0.9);
-    nameFixGeneral(g, b, ev);
+    nameFixGeneral(g, b, ev, 0.55); // 肩は頭の下(胴の上端)
   },
   // いか大将: 大将の帽子。深海は深海色
   91: (g, b, ev) => {
-    if (ev) nameFixDeepSea(g, b);
-    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x14284e : 0x2a4a7a, b.cx, b.top - b.h * 0.06, b.cz,
+    if (ev) {
+      nameFixDeepSea(g, b);
+      // 2026/12/20: 本体側(models-food-monsters.ts)の明るさ補正が
+      // 進化形にも乗るため、深海形が明るくなりすぎないよう少し戻す
+      nameFixTint(g, [0.88, 0.92, 1.0]);
+    }
+    // 2026/12/19: 深海形の帽子が暗く沈んでいたため明るくした
+    // 2026/12/20: 通常形の帽子も戦闘で暗く沈むためもう一段明るくした
+    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x2a5a96 : 0x35609c, b.cx, b.top - b.h * 0.06, b.cz,
       [0.12, 0, 0.08]);
-    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, 0x1e3a62, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
+    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, ev ? 0x35609c : 0x2a4f82, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
     nfSphere(g, 'squidCap', 0.06, 0xf2c14e, b.cx, b.top - b.h * 0.05, b.front - b.d * 0.1, [1, 1, 0.5],
       { metalness: 0.55, roughness: 0.3 });
   },
   // クラーケン大王: 王冠。深海は深海色
   92: (g, b, ev) => {
-    if (ev) nameFixDeepSea(g, b);
+    if (ev) {
+      nameFixDeepSea(g, b);
+      // 2026/12/19: 赤い体に深海色を重ねると黒く沈むため、深海形だけ
+      // 明るさを持ち上げる(青寄りは維持。実測で暗い画素率を確認)
+      // 2026/12/20: 本体側の明るさ補正を上げた分、深海形は少し戻す
+      nameFixTint(g, [1.24, 1.16, 1.44], { emissive: 0x1a3a6e, emissiveIntensity: 0.5 });
+    }
     nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.95);
   },
   // タコス/ブリトーファイター: 炎は炎
@@ -868,12 +905,17 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nfCyl(g, 'cottonStick', 0.035, 0.045, b.h * 0.85, 0xf2e0c0,
       b.cx + b.w * 0.3, b.bottom + b.h * 0.3, b.cz - b.d * 0.15, [0, 0, 0.32]);
     // ふわふわの綿
+    // 2026/12/19: 中心ずれ修正で体が中心に戻ると、綿が体の中に埋まって
+    // 見えなくなったため、顔を避けて頭の周り・体の脇に置く
     const rand = nameFixRand(98);
-    for (let i = 0; i < 6; i++) {
+    const fluffSpots: Array<[number, number]> = [
+      [-0.42, 0.94], [0.42, 0.97], [-0.5, 0.68], [0.5, 0.65], [-0.24, 1.1], [0.27, 1.12],
+    ];
+    fluffSpots.forEach(([fx, fy]) => {
       nfSphere(g, 'cottonFluff', 0.14 + rand() * 0.08, ev ? 0xfff0f6 : 0xfbd3e4,
-        b.cx + (rand() * 2 - 1) * b.w * 0.36, b.bottom + b.h * (0.6 + rand() * 0.42), b.cz + (rand() - 0.5) * b.d * 0.4,
+        b.cx + fx * b.w, b.bottom + fy * b.h, b.front - b.d * 0.3,
         [1, 0.85, 0.85], { transparent: true, opacity: 0.92, roughness: 1 });
-    }
+    });
   },
 };
 

@@ -692,7 +692,9 @@ function computeBossDialogueShot(opts: {
   // 同日もう一段寄せた(通常PCの距離 約7.6→約6.8)。寄せた分、注視点と
   // カメラを少し下げて二人を持ち上げ、足元が会話ボックスに沈まない
   // ようにする(巨大ボス・スマホ横持ちでも下半身が隠れすぎない)。
-  const heightFill = aspect > 1.9 ? 0.475 : 0.64;
+  // 画面比で段差を作らない。狭い横画面ほど会話ボックス占有率が
+  // 低い分だけ寄せ、広い横画面では連続に引く。
+  const heightFill = 0.64 - 0.165 * Math.max(0, Math.min(1, (aspect - 1.85) / 0.3));
   const distByHeight = opts.bossHeight / (2 * tanHalfFov * heightFill);
   // 注視点をボス寄りにずらす分と、主人公側へ寄せたカメラで主人公が
   // 近く大きく映る分を見込んで、間隔の0.55倍で横幅を確保する
@@ -703,25 +705,27 @@ function computeBossDialogueShot(opts: {
   // 離れた二人(ステージ9衛兵など)は、主人公側への寄せとボス寄りの注視で
   // 主人公が画面端へ押し出されていた。間隔が大きいほど寄せを弱め、
   // アリーナの松明や旗といった背景ごと両者を画面内に収める。
+  // 2026/12/19 厳格評価: 真後ろ一直線だと主人公の背中がボス中心を
+  // 塞ぎ、小さい/細いボスが消える。背景側に選んだ横方向へ肩越し分だけ
+  // ずらし、主人公は前景の肩、ボスは顔と全身が読める位置へ分ける。
+  // 離れた衛兵会話では角度だけで足りるため、ずらしを少し弱める。
   const wide = Math.max(0, Math.min(1, (separation - 4) / 6));
-  const camAxisOffset = Math.min(distance * (0.24 - wide * 0.14), 1.9 - wide * 1.0);
-  // 注視点をボス寄りにすると二人が画面左へ寄り、右側に門と模様の
-  // ある地面が入り、左の素っ気ない場外が画面から外れる
-  const lookShift = Math.min(separation * 0.20, 0.85) * (1 - wide * 0.75);
+  const shoulderOff = Math.max(0.95, Math.min(1.75,
+    (1.16 + opts.bossSpan * 0.15) * (1 - wide * 0.22)));
   return {
     axisX, axisZ,
     bossX: opts.bossX, bossZ: opts.bossZ,
     playerX: opts.playerX, playerZ: opts.playerZ,
-    // 主人公側へ少し寄せた斜め横。目線の高さ+0.56で、見下ろしには
-    // しないまま、空の空白を減らして模様のある地面と壁を背景に入れる
-    // 2026/12/16: 主人公の真後ろからボスを見る三人称視点
-    camX: opts.playerX + axisX * distance * 0.7,
-    camY: lookY + 1.8, // 2026/12/16: 背中で隠れないよう少し上から
-    camZ: opts.playerZ + axisZ * distance * 0.7,
-    // 注視点はボス寄り(ボスを大きく、主人公は左に置く)
-    lookX: opts.bossX,
+    // 主人公の肩越し三人称。真後ろではなく横へずらすことで、
+    // 背景(門・壁・地面)は保ったままボスの顔を背中から外す。
+    camX: opts.playerX + axisX * distance * 0.62 + sideX * shoulderOff,
+    camY: lookY + 1.95,
+    camZ: opts.playerZ + axisZ * distance * 0.62 + sideZ * shoulderOff,
+    // 注視点はボス中心からカメラと反対へ少し外し、ボスを画面中央寄り、
+    // 主人公の肩を前景の端へ置く。
+    lookX: opts.bossX - sideX * 0.22,
     lookY,
-    lookZ: opts.bossZ,
+    lookZ: opts.bossZ - sideZ * 0.22,
     distance,
   };
 }
@@ -782,10 +786,15 @@ if (typeof window !== 'undefined') (window as any).bossDialogueSideScore = bossD
 
 /**
  * プレイヤーが喋るときの構図(純粋関数・テスト対象、2026/12/17 追加)。
- * ボスの少し上後方から主人公を見る三人称視点。ボスは門の手前1.65に
- * 立つため、カメラが門の向こうへ出ないよう後ろへの距離は抑え、
- * 横へずらしてボスの肩越しに主人公が見える形にする。舞台セットは
- * 置かず、背景は門・壁・地面そのもの(ボス発話の構図と同じ)。
+ * ボスの上後方から主人公を見る三人称視点。舞台セットは置かず、
+ * 背景は門・壁・地面そのもの(ボス発話の構図と同じ)。
+ * 2026/12/20 厳し目再評価: 従来はカメラがボスに近すぎ(back最大1.75)、
+ * 全ボスで背中・頭が右前景に大きく切れて画面の約半分を塞いでいた。
+ * 同日再採点でも背中が右約40%・頭頂切れが残ったため、さらに引き・
+ * 横へずらし・高さを下げて、ボスの箱占有を約3〜4割に抑え、主人公が
+ * 中央で読める構図にした。門や壁が視線に
+ * 入る分は既存の壁フェード(fadeBossDialogueWalls、両視点対象)が
+ * 薄くする。ボス発話側の構図は変えていない。
  */
 function computeBossDialoguePlayerShot(opts: {
   bossX: number; bossZ: number; playerX: number; playerZ: number;
@@ -798,20 +807,32 @@ function computeBossDialoguePlayerShot(opts: {
   const sign = opts.sideSign >= 0 ? 1 : -1;
   const sideX = axisZ * sign;
   const sideZ = -axisX * sign;
-  const back = Math.max(1.0, Math.min(1.45, 0.8 + opts.bossSpan * 0.14));
-  // 横へずらしつつ、ボスの頭頂より上から見る。横に広いボス(ケーキ王)は
-  // 横ずらしだけだと体に主人公が隠れ、低すぎると頭頂が画面を覆う。
-  // 先端適用後の実測でも主人公の下半身がケーキに隠れて顔だけのぞく
-  // 形だったため、横ずらしと高さをもう一段増やして肩越しに体まで
-  // 見える形にした(2026/12/17 実ブラウザ撮影で確認)
-  const sideOff = Math.max(1.35, Math.min(3.4, 0.8 + opts.bossSpan * 0.58));
+  // 狭いPC横画面ほど横の余白が少ないため、少し引いて頭の縁を収める。
+  const aspectPull = Math.max(1, Math.min(1.18, 2.05 / Math.max(1.2, opts.aspect || 1.78)));
+  // 離れた二人(衛兵会話)は主人公が遠くて小さくなりすぎるため、
+  // 間隔が大きいほど後方への引きを弱める(横ずらしは肩越し維持のため
+  // 弱め方は控えめ)。通常の門(間隔約3)では弱めない。
+  const wide = Math.max(0, Math.min(1, (axisLen - 3.5) / 6));
+  // ボス後方への引き: 2.2〜3.6 → 2.9〜5.2(2026/12/20 再採点対応)。
+  // PR #691版でも実画面で背中が右約40%を占め頭頂が切れていたため、
+  // もう一段引く。ボスの幅が大きいほど引き、背中・頭の切れを防ぐ。
+  const back = Math.max(2.9, Math.min(5.2, (2.3 + opts.bossSpan * 0.52) * aspectPull))
+    * (1 - wide * 0.55);
+  // 横ずらし: 2.7〜6.2 → 3.7〜8.4。ボスを前景の肩として画面右へ寄せ、
+  // 主人公を中央に残す。横に広いボスほど大きくずらす。壁・門に視線が
+  // 入る分は既存の壁フェード(両視点対象)が薄くする。
+  const sideOff = Math.max(3.7, Math.min(8.4, (2.05 + opts.bossSpan * 0.98) * aspectPull))
+    * (1 - wide * 0.4);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
-  const camY = Math.max(3.3, Math.min(4.9, opts.bossHeight + 1.3));
+  // 高さ: 「身長+2.05(4.2〜6.2)」→「身長+1.25(3.3〜5.3)」。
+  // 高すぎると見下ろしになってボスの頭頂が画面上部を覆うため下げ、
+  // 注視点を少し上げて(1.05→1.28)頭頂を画面内に収める。
+  const camY = Math.max(3.3, Math.min(5.3, opts.bossHeight + 1.25));
   // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
-  const lookX = opts.playerX - axisX * 0.2;
-  const lookZ = opts.playerZ - axisZ * 0.2;
-  const lookY = 1.0;
+  const lookX = opts.playerX - axisX * 0.35;
+  const lookZ = opts.playerZ - axisZ * 0.35;
+  const lookY = 1.28;
   return {
     axisX, axisZ,
     bossX: opts.bossX, bossZ: opts.bossZ,
@@ -1337,11 +1358,20 @@ function startBossArenaDialogueStaging(enemy: any, speakerNames?: string[]): boo
   let height = 3.6;
   let span = 3.9;
   try {
-    const bounds = new THREE.Box3().setFromObject(enemy.mesh);
-    const size = bounds.getSize(new THREE.Vector3());
-    if (Number.isFinite(size.y) && size.y > 0.5) height = size.y;
-    const measuredSpan = Math.max(size.x, size.z);
-    if (Number.isFinite(measuredSpan) && measuredSpan > 0.5) span = measuredSpan;
+    // 素材ボスは待機中の実測寸法を優先する。bind pose箱は腕の広がりや
+    // 頭上マーカーを含み、実寸とずれてカメラ距離・横ずらしを誤らせる。
+    const measured = enemy.mesh.userData && enemy.mesh.userData.measuredSize;
+    const meshScale = Math.abs(enemy.mesh.scale && enemy.mesh.scale.y) || 1;
+    if (measured && Number.isFinite(measured.height) && measured.height > 0.1) {
+      height = measured.height * meshScale;
+      span = Math.max(measured.width || 0, measured.depth || 0) * meshScale;
+    } else {
+      const bounds = new THREE.Box3().setFromObject(enemy.mesh);
+      const size = bounds.getSize(new THREE.Vector3());
+      if (Number.isFinite(size.y) && size.y > 0.5) height = size.y;
+      const measuredSpan = Math.max(size.x, size.z);
+      if (Number.isFinite(measuredSpan) && measuredSpan > 0.5) span = measuredSpan;
+    }
   } catch (e) { /* 測れなければ通常ボスの大きさで構図を作る */ }
   const gap = Math.max(2.4, Math.min(3.2, 2.2 + span * 0.22));
   const rawDx = player.position.x - bossX;
@@ -1416,6 +1446,9 @@ function updateBossArenaIntroDialogue(): void {
     const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
       ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
     if (defeatCount < 1) return;
+    if (typeof (window as any).getBossRematchLines === 'function') {
+      lines = (window as any).getBossRematchLines(currentStageNo, defeatCount) || lines;
+    }
   }
   // タケオ不在時はタケオのセリフを出さない
   if (lines && typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath
@@ -2319,6 +2352,9 @@ function animate() {
       const presentationNowMs = performance.now();
       for (const model of window.allyModels || []) window.updateCharacterPresentation(model, presentationNowMs);
       for (const model of window.enemyBattleModels || []) window.updateCharacterPresentation(model, presentationNowMs);
+      // 撃破中モデルは enemyBattleModels から外れるため、ここで進めないと
+      // 素材キャラの待機/死亡クリップが最後のセリフ中から凍結する。
+      for (const model of (window as any).defeatingModels || []) window.updateCharacterPresentation(model, presentationNowMs);
     }
     battleComposer.render();
 
@@ -3228,6 +3264,9 @@ function animate() {
       const presentationNowMs = performance.now();
       for (const model of window.allyModels || []) window.updateCharacterPresentation(model, presentationNowMs);
       for (const model of window.enemyBattleModels || []) window.updateCharacterPresentation(model, presentationNowMs);
+      // 撃破中モデルは enemyBattleModels から外れるため、ここで進めないと
+      // 素材キャラの待機/死亡クリップが最後のセリフ中から凍結する。
+      for (const model of (window as any).defeatingModels || []) window.updateCharacterPresentation(model, presentationNowMs);
     }
     // 2026/09/11 修正: ブルーム追加に伴い、直接のrenderer.render()ではなくcomposer経由に変更。
     battleComposer.render();
@@ -3849,6 +3888,85 @@ function showGateConfirm() {
     });
     if (opened) gate.promptOpen = true;
     return;
+  }
+  // 2026/12/19 追加(迷宮厳し目点検): 準備不足のままボスへ入って全滅を繰り返す
+  // 経路が通しプレイで多発した(薬0・かび見落とし・推奨Lv未満)。出発前チェック欄は
+  // 復活させず、ボスの門の前で「今足りていないもの」だけを1回伝えて引き返せるようにする。
+  // 足りているときは何も出さない。数値・判定・報酬は変えない案内だけの追加。
+  // 試練の祭壇の鳥居(kind:'altar')は解放・挑戦の確認にこの関数を流用しており、
+  // 推奨Lvもステージ10のものと食い違うため対象外(解放確認の前に割り込まない)。
+  if (gate.kind !== 'stairs' && gate.kind !== 'altar' && !(gate as any).prepWarned) {
+    const w = window as any;
+    const bag = (typeof w.consumables === 'object' && w.consumables) ? w.consumables : {};
+    const healItems = ['potion', 'potionM', 'potionL', 'potionMax', 'fullRevivePotion']
+      .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
+    const reviveItems = ['revive', 'reviveM', 'reviveMax']
+      .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
+    const members: any[] = [typeof TRAINER !== 'undefined' ? TRAINER : null,
+      ...(typeof party !== 'undefined' && Array.isArray(party) ? party : [])].filter(Boolean);
+    const molded = members.filter((f) => f.molded
+      || (typeof w.getFreshnessStatus === 'function' && w.getFreshnessStatus(f) === 'SPOILED'));
+    const lacks: string[] = [];
+    if (healItems <= 0) lacks.push('💊 回復のくすりが ない');
+    else if (reviveItems <= 0 && typeof currentStageNo === 'number' && currentStageNo >= 6) {
+      lacks.push('✨ ふっかつのくすりが ない');
+    }
+    // 2026/12/20 短縮(スマホ横持ち740x360で「る）」だけ折り返していた)
+    if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびて弱い`);
+    if (typeof currentStageNo === 'number' && currentStageNo >= 1 && currentStageNo <= 17
+      && typeof getStageLevelInfo === 'function' && members.length > 0) {
+      const rec = getStageLevelInfo(currentStageNo).recommended;
+      const avgLv = members.reduce((sum, f) => sum + (f.level || 1), 0) / members.length;
+      if (avgLv < rec - 5) lacks.push(`⭐ パーティ平均Lv.${Math.floor(avgLv)}（推奨Lv.${rec}）`);
+    }
+    // 2026/12/20 追加(採点対応・終盤編成門番の明示): sim実測ではS12以降、通常編成
+    // (雑魚捕獲中心)は推奨Lvでも勝率が低く、ボス捕獲1体+回復役の中間編成が事実上
+    // 必須(S15は中間でも73%、回復なしは終盤0〜10%)。成長式は変えず、足りていない
+    // 編成だけを門前で1行伝えて「引き返す→編成を見直す」行動に直結させる。
+    // 足りていれば出ない。ボス級判定は既存の bodySlam(捕獲ボス)と
+    // isBossSpeciesForCapture、回復役は実技解決(getFighterSkillInfo/第2とくぎ)を使う。
+    if (typeof currentStageNo === 'number' && currentStageNo >= 12 && currentStageNo <= 17) {
+      const companions: any[] = (typeof party !== 'undefined' && Array.isArray(party)) ? party : [];
+      const isStrongAlly = (f: any) => !!(f.isTakeoAlly || f.isSweetPotatoAlly || f.isMukimukiAlly
+        || (f.typeRef && f.typeRef.bodySlam)
+        || (typeof w.isBossSpeciesForCapture === 'function'
+          && w.isBossSpeciesForCapture({ type: { name: (f.typeRef && f.typeRef.name) || f.typeName || f.name } })));
+      const isHealer = (f: any) => {
+        if (f.guestSupport) return true;
+        try {
+          const skills = [
+            typeof w.getFighterSkillInfo === 'function' ? w.getFighterSkillInfo(f) : f.skillProfile,
+            typeof w.getFighterSecondSkillInfo === 'function' ? w.getFighterSecondSkillInfo(f) : null,
+          ];
+          return skills.some((s: any) => s && (s.role === 'heal' || (typeof s.healPct === 'number' && s.healPct >= 0.3)));
+        } catch { return !!(f.skillProfile && f.skillProfile.role === 'heal'); }
+      };
+      const noStrong = !companions.some(isStrongAlly);
+      const noHealer = !companions.some(isHealer);
+      if (noStrong && noHealer) lacks.push('👑 ボス級の仲間と 回復役が いない');
+      else if (noStrong) lacks.push('👑 ボス級の仲間が いない（再戦で捕まえよう）');
+      else if (noHealer) lacks.push('💚 回復とくぎの仲間が いない');
+    }
+    if (lacks.length > 0) {
+      const opened = openConfirmDialog({
+        message: `このまま ボスと 戦う？\n${lacks.join('\n')}`,
+        yesLabel: 'すすむ',
+        noLabel: '引き返す',
+        initialFocus: 'no',
+        onYes: () => {
+          (gate as any).prepWarned = true;
+          gate.promptOpen = false;
+          showGateConfirm();
+        },
+        onNo: () => {
+          gate.promptAnswered = true;
+          gate.promptOpen = false;
+        },
+      });
+      if (opened) gate.promptOpen = true;
+      return;
+    }
+    (gate as any).prepWarned = true;
   }
   // 2026/12/17 変更(ユーザー指示): ゲートの前ではボス会話を始めない。
   // ここでは確認ダイアログだけを出し、「はい」でボスのいるフィールドへ

@@ -940,6 +940,13 @@ function currentBattleFleeChance(): { chance: number; partyLevel: number; enemyL
 }
 (window as any).currentBattleFleeChance = currentBattleFleeChance;
 
+function setCmdLabel(btn: HTMLButtonElement | null, label: string, reason = ''): void {
+  if (!btn) return;
+  const el = btn.querySelector('span:last-child') as HTMLElement | null;
+  if (el && el.id !== 'magic-fork-count') el.textContent = reason ? `${label}・${reason}` : label;
+  btn.title = reason;
+  if (reason) btn.setAttribute('aria-label', `${label}（${reason}）`); else btn.removeAttribute('aria-label');
+}
 function setActionButtons(enabled: boolean): void {
   // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
@@ -980,7 +987,10 @@ function setActionButtons(enabled: boolean): void {
     const runLabel = btnRun.querySelector('span:last-child');
     if (fleeBlocked) {
       btnRun.title = 'この戦闘からは にげられない';
-      if (runLabel) runLabel.textContent = 'にげる';
+      // 2026/12/19 厳し目評価: スマホ横持ちでは title が見えないため、
+      // ボタン内にも理由を出す(成功率表示と同じ考え方)
+      if (runLabel) runLabel.textContent = 'にげられない';
+      btnRun.setAttribute('aria-label', 'にげられない（この戦闘からは にげられない）');
     } else {
       const flee = currentBattleFleeChance();
       const fleePct = flee
@@ -988,6 +998,7 @@ function setActionButtons(enabled: boolean): void {
           ? (window as any).fleeChancePct(flee.chance) : Math.round(flee.chance * 100))
         : null;
       btnRun.title = flee ? `にげる（成功率 約${fleePct}%）` : 'にげる';
+      btnRun.removeAttribute('aria-label');
       // 2026/12/16 修正(第4周): スマホ横持ちではtitleが見えないためボタン内にも出す
       if (runLabel) runLabel.textContent = flee ? `にげる 約${fleePct}%` : 'にげる';
     }
@@ -1001,8 +1012,7 @@ function setActionButtons(enabled: boolean): void {
   if (btnItem) {
     btnItem.disabled = !enabled || coopBattle || arenaBattle;
     // 2026/12/14 追加(リリース前点検): 捕獲・総攻撃とそろえて使えない理由を出す
-    btnItem.title = arenaBattle ? 'みんなと対戦では つかえないよ'
-      : coopBattle ? '協力バトルでは つかえないよ' : '';
+    setCmdLabel(btnItem, 'アイテム', arenaBattle ? '対戦では不可' : coopBattle ? '協力では不可' : '');
   }
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
   // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
@@ -1014,6 +1024,9 @@ function setActionButtons(enabled: boolean): void {
       btnMagicFork.disabled = !enabled || coopBattle || usesLeft <= 0;
       btnMagicFork.title = coopBattle ? '協力バトルでは つかえないよ'
         : usesLeft <= 0 ? 'この戦闘では もう つかえないよ' : '';
+      const forkLabel = btnMagicFork.querySelector('span:last-child');
+      if (forkLabel && forkLabel.firstChild) forkLabel.firstChild.textContent = coopBattle ? 'フォーク・協力不可' : usesLeft <= 0 ? 'フォーク・回数なし' : 'フォーク';
+      if (btnMagicFork.title) btnMagicFork.setAttribute('aria-label', `フォーク（${btnMagicFork.title}）`); else btnMagicFork.removeAttribute('aria-label');
       if (magicForkCountEl) magicForkCountEl.textContent = `(${usesLeft})`;
     }
   }
@@ -1023,6 +1036,7 @@ function setActionButtons(enabled: boolean): void {
     // ゲスト)なら「もどる」で差し戻せないようにする
     const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
     btnCmdBack.disabled = !enabled || qCount === 0 || !!(lastPending && lastPending.auto);
+    setCmdLabel(btnCmdBack, 'もどる', qCount === 0 ? '戻す行動なし' : (lastPending && lastPending.auto) ? '自動行動は不可' : '');
   }
 }
 
@@ -1274,7 +1288,7 @@ function updateCommandUI(): void {
   if (!activeFighter) return;
 
   // 戻るボタンは現在の状態で有効かどうか（既に何かをキューに入れている場合に有効）
-  if (btnCmdBack) btnCmdBack.disabled = queuedFighters.length === 0;
+  if (btnCmdBack) { btnCmdBack.disabled = queuedFighters.length === 0; setCmdLabel(btnCmdBack, 'もどる', queuedFighters.length === 0 ? '戻す行動なし' : ''); }
 
   const isTrainer = !!activeFighter.isTrainer;
 
@@ -1290,6 +1304,7 @@ function updateCommandUI(): void {
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
     const canAllOut = remainingActors >= 2 && !isCoopBattle();
     btnAllOut.disabled = !canAllOut;
+    setCmdLabel(btnAllOut, '総攻撃', isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
     btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     // 2026/12/08 変更(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
@@ -1340,14 +1355,17 @@ function updateCommandUI(): void {
       btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (!isTrainer) {
-      if (captureTextEl) captureTextEl.textContent = '弁当につめる';
+      if (captureTextEl) captureTextEl.textContent = '弁当・主人公だけ';
       btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
       btnCapture.classList.remove('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
+      // 2026/12/19 厳し目評価: ボス初回は理由が title(ホバー)だけだとスマホで見えないため、
+      // ボタン文字そのもので「再戦でつめられる」と分かるようにする(判定・回数は不変)
+      const capTargetForText: any = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+      if (captureTextEl) captureTextEl.textContent = isBossCaptureLocked(capTargetForText) ? '再戦でつめられる' : '弁当につめられない';
       // 2026/12/14 修正(リリース前点検): 常時捕獲不可種・光復活・トレーナー戦まで
       // 一律「まぼろし」と誤表示していたため、理由ごとに分ける。
       const capTarget: any = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
@@ -1368,8 +1386,9 @@ function updateCommandUI(): void {
       btnCapture.disabled = true;
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
-      btnCapture.title = '';
+      if (captureTextEl) captureTextEl.textContent = captureUses <= 0 ? '弁当・回数なし' : `弁当につめる×${captureUses}`;
+      // 2026/12/19 厳し目評価: 残り0回のときだけ理由が無かったため添える
+      btnCapture.title = captureUses <= 0 ? '弁当につめる回数が のこっていないよ' : '';
       btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
       btnCapture.disabled = captureUses <= 0;
@@ -1379,7 +1398,10 @@ function updateCommandUI(): void {
   // 2026/12/11 追加(最初の15分点検): 捕獲の案内は「ボタンを押した後」だけだったため、
   // 敵が弱ってきた時点で一度だけ先に知らせる(成功率はHPが減るほど上がる)。
   // 押した時のトースト(battle-commands.ts)とフラグを共有し、どちらか一度だけ出る。
-  if (isTrainer && !uncatchable && captureUses > 0
+  // 2026/12/19 変更: 初回捕獲では実習を挟むので、実習前の一言案内は重ねない。
+  const capturePracticePending = typeof (window as any).capturePracticeBefore === 'function'
+    && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenCapturePractice;
+  if (isTrainer && !uncatchable && captureUses > 0 && !capturePracticePending
       && typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
       && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast
       && typeof window.currentEnemy === 'function') {
@@ -1420,7 +1442,7 @@ function updateCommandUI(): void {
       btnSkill.dataset.element = activeFighter.element || 'normal';
       if (skillElementBadge) skillElementBadge.textContent = elemEmoji;
       if (skillTextEl) {
-        skillTextEl.textContent = 'とくぎ！';
+        skillTextEl.textContent = notEnoughMp ? 'とくぎ・MP不足' : 'とくぎ！';
       }
       btnSkill.title = notEnoughMp
         ? `MPが たりないよ（のこりMP: ${Math.floor(fighterMp)}）`
@@ -1434,7 +1456,8 @@ function updateCommandUI(): void {
       btnSkill.className = `btn cmd skill-btn mp-short element-${activeFighter.element || 'normal'}`;
       btnSkill.dataset.element = activeFighter.element || 'normal';
       if (skillElementBadge) skillElementBadge.textContent = '🔒';
-      if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
+      const unlockLv0 = (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
+      if (skillTextEl) skillTextEl.textContent = `とくぎ・Lv${unlockLv0}から`;
       const unlockLv = (typeof window.SKILL_UNLOCK_LEVEL === 'number' ? window.SKILL_UNLOCK_LEVEL : 10);
       btnSkill.title = `Lv.${unlockLv}で 使えるようになるよ`;
       btnSkill.disabled = true;
@@ -2386,7 +2409,7 @@ function startBattle(enemy: BattleEnemy): void {
                 ? (typeof (window as any).getExBossRematchLines === 'function'
                   ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
                 : (typeof (window as any).getBossRematchLines === 'function'
-                  ? (window as any).getBossRematchLines(stageNo) : null))
+                  ? (window as any).getBossRematchLines(stageNo, defeatCount) : null))
               : null;
             if (rematchLines && rematchLines.length && typeof window.showDialogue === 'function') {
               (window as any).onDialogueLineShown = (speaker: string) => {

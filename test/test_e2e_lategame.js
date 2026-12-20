@@ -6,7 +6,7 @@
     (フィクスチャ: ステージ9クリア済み・試練6つクリア済み・強い仲間3体)
     → セーブ往復
     → ステージ10(試練の祭壇): 鳥居で証を払って試練7を解放 → アリーナで
-      怒りの溶岩ステーキ王を撃破 → cleared記録・金の宝箱 → 祭壇へ帰還
+      怒りのブリトーファイターを撃破 → cleared記録・金の宝箱 → 祭壇へ帰還
       → 7つクリアでステージ11が解放されること
     → 島へ帰還 → セーブ往復
     → 図鑑設定のボス撃破記録: 試練ボスの撃破が loreBossDefeatCounts に残り、
@@ -415,6 +415,17 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
 `);
 }
 
+/** ゲート確認の「はい」を押す。2026/12/19追加のボス門前・準備不足警告
+ * (薬なし/かび/Lv不足)が本確認の前に出る場合は「すすむ」→本確認の
+ * 「はい」と続けて押す(警告が出なければ1回で終わる)。 */
+async function clickGateYes() {
+  for (let i = 0; i < 3; i++) {
+    if (!ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) break;
+    click('#btn-generic-confirm-yes');
+    await sleep(350);
+  }
+}
+
 /**
  * 戦闘を1つ、終わるまで操作する。
  * plan(snap) はコマンド選択のたびに呼ばれ、押すボタンのセレクタを返す
@@ -719,7 +730,7 @@ async function retireToIsland(label = '島へ戻る') {
 
     const proofsBeforeTrial = ev(`stageProofs`);
     const diamondsBeforeTrial = ev(`diamonds`);
-    // 鳥居7(試練7=怒りの溶岩ステーキ王)の前に立って調べる
+    // 鳥居7(試練7=怒りのブリトーファイター)の前に立って調べる
     const gate6 = ev(`({ x: altarGates[6].x, z: altarGates[6].z })`);
     // 近接判定のフレーム欠落でZを取りこぼすと確認が出ないため、確認が出るまで押し直す
     {
@@ -750,8 +761,8 @@ async function retireToIsland(label = '島へ戻る') {
     await waitFor('試練アリーナに入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isExBoss)`, 30000);
     check('試練アリーナに入る', true, dumpState());
     await drainDialogues(15000); // 神様の一言
-    check('試練ボスは怒りの溶岩ステーキ王',
-      ev(`enemies.find(e => e.isExBoss).type.name === '怒りの溶岩ステーキ王'`),
+    check('試練ボスは怒りのブリトーファイター',
+      ev(`enemies.find(e => e.isExBoss).type.name === '怒りのブリトーファイター'`),
       () => `boss=${ev(`enemies.find(e => e.isExBoss)?.type?.name || '(なし)'`)}`);
     ev(`(() => { const b = enemies.find(e => e.isExBoss); player.position.set(b.mesh.position.x, 0, b.mesh.position.z); })()`);
     await waitForBattleStart('試練ボス戦が始まる', 30000);
@@ -791,14 +802,14 @@ async function retireToIsland(label = '島へ戻る') {
     /* ===== 図鑑設定: ボス撃破記録(ボスラッシュ撤廃後の付け替え) ===== */
     console.log('\n[図鑑設定: ボス撃破記録]');
     check('島メニューにボスラッシュのボタンが無い', !document.getElementById('btn-open-boss-rush'));
-    check('試練ボス(怒りの溶岩ステーキ王)の撃破が素の種族名で記録される',
-      ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
+    check('試練ボス(怒りのブリトーファイター)の撃破が素の種族名で記録される',
+      ev(`loreBossDefeatCounts['ブリトーファイター'] === 1`),
       () => JSON.stringify(ev(`loreBossDefeatCounts`)));
     check('「怒りの」付きの名前では記録されない',
-      ev(`!('怒りの溶岩ステーキ王' in loreBossDefeatCounts)`));
+      ev(`!('怒りのブリトーファイター' in loreBossDefeatCounts)`));
     roundTrip('ボス撃破記録');
     check('セーブ往復後もボス撃破記録が残る',
-      ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
+      ev(`loreBossDefeatCounts['ブリトーファイター'] === 1`),
       () => JSON.stringify(ev(`loreBossDefeatCounts`)));
     check('海の精霊の設定2はまだ開いていない(通算2回が必要)',
       ev(`window.getMonsterLoreState('海の精霊').unlocks[1] === false`));
@@ -826,13 +837,13 @@ async function retireToIsland(label = '島へ戻る') {
     await drainDialogues(30000); // stage17Intro
     ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     await waitForGateConfirm('村のゲート確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
+    await clickGateYes();
     await waitFor('決戦ロードに入る', `currentMapMode === 'stage' && enemies.length > 0`, 30000);
     check('決戦ロード(一本道)に入る', true, dumpState());
     await drainDialogues(20000); // stage17FloorIntro
     ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     await waitForGateConfirm('決戦の間の確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
+    await clickGateYes();
     await waitFor('決戦の間に入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
     check('決戦の間に入り、仮の姿(寄生虫ビブリオ)がいる',
       ev(`enemies.find(e => e.isBoss).enemyTypeIdx === 68`),

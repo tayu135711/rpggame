@@ -752,7 +752,7 @@ interface NutritionTrialAct {
 const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
   {
     title: '第1幕 期限切れを食べさせた？',
-    lead: 'プリンを冷蔵庫から出した村人が疑われているよ。証言を聞いて、証拠を集めよう。',
+    lead: '証言を聞いて、証拠を集めよう。',
     testimonies: [
       { who: '八百屋さん', text: 'プリンは冷蔵庫の前で倒れてたんだ。カラメルがこぼれて、体もゆるんでたよ。', detail: '倒れたのは冷蔵庫の前。何かを食べた直後、という感じじゃなかったよ。' },
       { who: '漁師さん', text: '要冷蔵のものは、冷やして保存しないと弱るからね。', detail: 'プリンは要冷蔵。温かいところに長く置くと、ゆるんで傷みやすくなるよ。' },
@@ -776,7 +776,7 @@ const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
   },
   {
     title: '第2幕 冷蔵庫は冷えていた？',
-    lead: '証言が書き換わったよ。今度は冷蔵庫の様子を調べよう。',
+    lead: '今度は冷蔵庫を調べよう。',
     testimonies: [
       { who: '八百屋さん', text: '冷蔵庫の中、食材がぎゅうぎゅうに詰まってたよ。', detail: '詰め込みすぎると、冷たい空気が回りにくくなるんだって。' },
       { who: '漁師さん', text: 'ドアのまわりに霜がついてたな。開けっぱなしだったのかも。', detail: 'ドアを開けっぱなしにすると、庫内が温まってしまうよ。' },
@@ -800,7 +800,7 @@ const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
   },
   {
     title: '第3幕 冷蔵庫の奥の忘れもの',
-    lead: '証言がまた書き換わったよ。冷蔵庫の奥を調べよう。',
+    lead: '冷蔵庫の奥を調べよう。',
     testimonies: [
       { who: 'おばあちゃん', text: '奥に、開けたまま忘れられた食材があったよ。', detail: '開けたあとは、表示の日付より早めに食べるのが基本だよ。' },
       { who: '八百屋さん', text: '忘れられた食材は、食べられずに捨てることになって、もったいないね。', detail: '買いすぎない、忘れない、整理する。それが一番だよ。' },
@@ -826,8 +826,10 @@ const NUTRITION_TRIAL_ACTS: NutritionTrialAct[] = [
 
 let nutritionTrialOverlayEl: HTMLElement | null = null;
 let nutritionTrialFieldCleanup: (() => void) | null = null;
+let nutritionTrialCourtCleanup: (() => void) | null = null;
 
 function closeNutritionTrialEvent(finished: boolean): void {
+  if (nutritionTrialCourtCleanup) { nutritionTrialCourtCleanup(); nutritionTrialCourtCleanup = null; }
   if (nutritionTrialFieldCleanup) { nutritionTrialFieldCleanup(); nutritionTrialFieldCleanup = null; }
   if (nutritionTrialOverlayEl) {
     nutritionTrialOverlayEl.remove();
@@ -849,13 +851,35 @@ function openNutritionTrialEvent(): void {
   let rewarded = false;
   // 初回だけ3幕の本編、2回目以降は短い形(既存のクリア回数記録で判定)
   const storyMode = (eventGardenProgress.nutritionTrialClears || 0) === 0;
+  // 2回目以降はクリア回数でうそと正解の証拠を回す(毎日同じ答えの暗記作業にしない)
+  const shortVariants = [
+    { lieText: '賞味期限を過ぎた食べ物は、食べたらすぐ食中毒になるんだって！', correctId: 'label',
+      correctReaction: '賞味期限は目安で、過ぎたらすぐ食中毒になるわけじゃないんだね。気をつけるのは消費期限だったんだ。' },
+    { lieText: '冷蔵庫に入れておけば、菌はまったく増えないんだって！', correctId: 'fridge',
+      correctReaction: '冷蔵庫の中でも菌はゆっくり増えるんだね。入れたものは早めに食べなきゃ。' },
+    { lieText: 'たんぱく質は、野菜にしか入っていないんだって！', correctId: 'dex',
+      correctReaction: '肉・魚・卵・大豆にもたんぱく質が多いんだね。体をつくる材料だったんだ。' },
+    { lieText: 'ビタミンは水に溶けないから、ゆでても流れ出ないんだって！', correctId: 'trivia',
+      correctReaction: 'ビタミンCみたいに水に溶けやすいものもあるんだね。ゆですぎには気をつけよう。' },
+  ];
+  const variant = shortVariants[(eventGardenProgress.nutritionTrialClears || 0) % shortVariants.length]!;
+  const baseTestimonies = NUTRITION_TRIAL_TESTIMONIES.map((t, i) => ({
+    who: t.who,
+    text: i === NUTRITION_TRIAL_LIE_INDEX ? variant.lieText : t.text,
+    detail: '',
+  }));
+  const rotateBy = (eventGardenProgress.nutritionTrialClears || 0) % baseTestimonies.length;
+  const rotatedTestimonies = baseTestimonies.slice(rotateBy).concat(baseTestimonies.slice(0, rotateBy));
   const shortAct: NutritionTrialAct = {
     title: '証拠で解く栄養村',
     lead: '村人の証言に、栄養のうそが1つ混ざっているよ。村を調べて証拠を集めよう。',
-    testimonies: NUTRITION_TRIAL_TESTIMONIES.map((t) => ({ ...t, detail: '' })),
-    lieIndex: NUTRITION_TRIAL_LIE_INDEX,
-    evidence: NUTRITION_TRIAL_EVIDENCE,
-    correctId: NUTRITION_TRIAL_CORRECT_EVIDENCE_ID,
+    testimonies: rotatedTestimonies,
+    lieIndex: rotatedTestimonies.findIndex((t) => t.text === variant.lieText),
+    evidence: NUTRITION_TRIAL_EVIDENCE.map((e) => ({
+      ...e,
+      reaction: e.id === variant.correctId ? variant.correctReaction : 'その話は本当だけど、うわさのうそとは合わないね。',
+    })),
+    correctId: variant.correctId,
     hint: '',
     rewrite: '',
   };
@@ -893,6 +917,104 @@ function openNutritionTrialEvent(): void {
     overlay.querySelectorAll<HTMLElement>('[data-nt-action]').forEach((btn) => {
       btn.addEventListener('click', () => onAction(btn.dataset.ntAction || '', btn.dataset.ntId || ''));
     });
+    const courtCanvas = overlay.querySelector<HTMLCanvasElement>('.nt-court-3d');
+    if (courtCanvas) setupCourt3d(courtCanvas);
+  };
+
+  // 2026/12/20 追加(ユーザー要望): 突きつけ場面をボス会話と同じ三人称視点の3Dにする。
+  // 主人公と村人が集会所で向かい合い、話者でカメラが切り替わる
+  // (村人が話すときは主人公の真後ろ、主人公が話すときは村人の少し上後方)。
+  // 背景は集会所の内装そのもの。エフェクトの舞台セットは付けない。
+  const setupCourt3d = (canvas: HTMLCanvasElement) => {
+    if (nutritionTrialCourtCleanup) { nutritionTrialCourtCleanup(); nutritionTrialCourtCleanup = null; }
+    const T = (window as any).THREE || (typeof THREE !== 'undefined' ? THREE : null);
+    if (!T) return;
+    const active = canvas.dataset.ntCourtActive || 'you';
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true });
+    const scene = new T.Scene();
+    scene.background = new T.Color(0x4a3550);
+    const camera = new T.PerspectiveCamera(42, 2.2, 0.1, 60);
+    scene.add(new T.AmbientLight(0xfff2dd, 0.85));
+    const sun = new T.DirectionalLight(0xffe8c0, 0.9);
+    sun.position.set(3, 6, 4);
+    scene.add(sun);
+    const mat = (color: number) => new T.MeshLambertMaterial({ color });
+    // 集会所の内装: 木の床・奥の壁・窓・横断幕
+    const floor = new T.Mesh(new T.BoxGeometry(16, 0.2, 12), mat(0x8a5a34));
+    floor.position.y = -0.1;
+    scene.add(floor);
+    const wall = new T.Mesh(new T.BoxGeometry(16, 7, 0.3), mat(0x6b4a72));
+    wall.position.set(0, 3.5, -3.2);
+    scene.add(wall);
+    [-4.5, 4.5].forEach((x) => {
+      const win = new T.Mesh(new T.BoxGeometry(2.2, 2.6, 0.1), mat(0xffe9b0));
+      win.position.set(x, 3.6, -3.0);
+      scene.add(win);
+    });
+    const banner = new T.Mesh(new T.BoxGeometry(5.4, 0.9, 0.1), mat(0x2a1f33));
+    banner.position.set(0, 5.6, -3.0);
+    scene.add(banner);
+    const table = new T.Mesh(new T.BoxGeometry(3.4, 0.18, 1.2), mat(0xa06a3c));
+    table.position.set(0, 0.85, 0);
+    scene.add(table);
+    const person = (bodyColor: number, hatColor: number, isCap: boolean) => {
+      const g = new T.Group();
+      const body = new T.Mesh(new T.CylinderGeometry(0.42, 0.62, 1.15, 14), mat(bodyColor));
+      body.position.y = 0.85;
+      g.add(body);
+      const head = new T.Mesh(new T.SphereGeometry(0.42, 20, 16), mat(0xffd6b2));
+      head.position.y = 1.85;
+      g.add(head);
+      const hat = new T.Mesh(
+        isCap ? new T.SphereGeometry(0.45, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2)
+              : new T.CylinderGeometry(0.34, 0.66, 0.28, 16),
+        mat(hatColor));
+      hat.position.y = isCap ? 1.92 : 2.18;
+      g.add(hat);
+      [-0.15, 0.15].forEach((x) => {
+        const eye = new T.Mesh(new T.SphereGeometry(0.045, 8, 8), mat(0x2a1f1a));
+        eye.position.set(x, 1.88, 0.4);
+        g.add(eye);
+      });
+      return g;
+    };
+    const you = person(0x2e8c96, 0x2e8c96, true);
+    you.position.set(-1.25, 0, 0);
+    you.rotation.y = Math.PI / 2;
+    scene.add(you);
+    const villager = person(0xd6783c, 0xd6783c, false);
+    villager.position.set(1.25, 0, 0);
+    villager.rotation.y = -Math.PI / 2;
+    scene.add(villager);
+    // 話者で切り替わる三人称視点(ボス会話と同じ考え方)
+    if (active === 'villager') {
+      camera.position.set(-3.1, 2.3, 4.4);
+      camera.lookAt(0.7, 1.25, 0);
+    } else {
+      camera.position.set(3.1, 2.5, 4.4);
+      camera.lookAt(-0.7, 1.25, 0);
+    }
+    let raf = 0;
+    const started = performance.now();
+    const draw = () => {
+      const w = canvas.clientWidth || 640;
+      const h = canvas.clientHeight || 240;
+      if (canvas.width !== w || canvas.height !== h) {
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
+      const t = (performance.now() - started) / 1000;
+      const speaker = active === 'villager' ? villager : you;
+      speaker.position.y = Math.abs(Math.sin(t * 5)) * 0.05;
+      renderer.render(scene, camera);
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    nutritionTrialCourtCleanup = () => {
+      cancelAnimationFrame(raf);
+      renderer.dispose();
+    };
   };
 
   const puddingHtml = `
@@ -906,13 +1028,35 @@ function openNutritionTrialEvent(): void {
     render('証拠で解く栄養村', `
       <div class="nt-intro">
         ${puddingHtml}
-        <p class="nutrition-trial-lead">村の人気者プリンが、冷蔵庫の前で倒れていたよ。カラメルがこぼれて、体がゆるんでいる。「消費期限切れを食べさせられたんだ」と疑う声が出ているけど、本当かな？ 証言と証拠を集めて、話し合いで解き明かそう。</p>
+        <p class="nutrition-trial-lead">プリンが冷蔵庫の前で倒れていたよ。証言を聞いて、村を歩いて証拠を集めよう。</p>
       </div>`,
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-testimonies">証言を聞く</button>`);
   };
 
+  // 村人の立ち絵(役割ごとに帽子と服の色を変える自作SVG)
+  const villagerPortrait = (who: string) => {
+    const colors: Record<string, [string, string]> = {
+      '八百屋さん': ['rgb(90,160,80)', 'rgb(70,130,60)'],
+      '漁師さん': ['rgb(70,120,190)', 'rgb(50,90,150)'],
+      'おばあちゃん': ['rgb(170,120,190)', 'rgb(140,95,165)'],
+      'うわさ好きの村人': ['rgb(214,120,60)', 'rgb(190,100,46)'],
+    };
+    const [body, hat] = colors[who] || ['rgb(150,130,110)', 'rgb(120,100,80)'];
+    return `<svg class="nt-portrait" viewBox="0 0 120 140" aria-hidden="true">
+      <path d="M25 140 L38 82 Q60 70 82 82 L95 140 Z" fill="${body}"/>
+      <circle cx="60" cy="52" r="30" fill="rgb(255,214,178)"/>
+      <path d="M28 44 Q60 12 92 44 L96 52 Q60 40 24 52 Z" fill="${hat}"/>
+      <circle cx="49" cy="54" r="3.4" fill="rgb(42,31,26)"/>
+      <circle cx="71" cy="54" r="3.4" fill="rgb(42,31,26)"/>
+      <path d="M52 68 Q60 73 68 68" stroke="rgb(42,31,26)" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="40" cy="64" r="5" fill="rgba(240,140,120,.55)"/>
+      <circle cx="80" cy="64" r="5" fill="rgba(240,140,120,.55)"/>
+    </svg>`;
+  };
+  let selectedTestimony = 0;
   const showTestimonies = (detailNote = '') => {
     const a = act();
+    const speaker = a.testimonies[Math.min(selectedTestimony, a.testimonies.length - 1)]!;
     const rows = a.testimonies.map((t, i) => `
       <button type="button" class="nutrition-trial-row nt-testimony" data-nt-action="detail" data-nt-id="${i}">
         <span class="nutrition-trial-who">${esc(t.who)}</span>
@@ -920,9 +1064,14 @@ function openNutritionTrialEvent(): void {
         ${t.detail ? '<span class="nt-detail-mark">くわしく聞く</span>' : ''}
       </button>`).join('');
     render(a.title, `
-      <p class="nutrition-trial-lead">${esc(a.lead)}</p>
-      ${rows}
-      ${detailNote ? `<p class="nutrition-trial-note">${esc(detailNote)}</p>` : ''}`,
+      <div class="nt-testimony-stage">
+        <div class="nt-testimony-portrait">${villagerPortrait(speaker.who)}<span class="nt-nameplate">${esc(speaker.who)}</span></div>
+        <div class="nt-testimony-main">
+          <p class="nutrition-trial-lead">${esc(a.lead)}</p>
+          ${rows}
+          ${detailNote ? `<p class="nutrition-trial-note">${esc(detailNote)}</p>` : ''}
+        </div>
+      </div>`,
       `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-evidence">証拠を集める</button>`);
   };
 
@@ -1003,8 +1152,9 @@ function openNutritionTrialEvent(): void {
         <span class="nt-field-spot-name">${got ? '✓ ' : ''}${esc(ev.spot.replace(/を見る$/, ''))}</span>
       </div>`;
     }).join('');
-    const hudHtml = a.evidence.map((ev) =>
-      `<span class="nt-field-hud-item${collected.has(ev.id) ? ' got' : ''}">${evidenceIcon(ev.id)}</span>`).join('');
+    const hudHtml = a.evidence.map((ev) => collected.has(ev.id)
+      ? `<button type="button" class="nt-field-hud-item got" data-nt-action="review" data-nt-id="${ev.id}" aria-label="${esc(ev.name)}を見直す">${evidenceIcon(ev.id)}</button>`
+      : `<span class="nt-field-hud-item">${evidenceIcon(ev.id)}</span>`).join('');
     render(storyMode ? `${a.title} 証拠集め` : '証拠を集める', `
       <p class="nutrition-trial-lead">村を歩いて証拠を集めよう。近づくと調べられるよ。（${collected.size}/${a.evidence.length}）</p>
       <div class="nt-field" data-nt-field>
@@ -1182,17 +1332,10 @@ function openNutritionTrialEvent(): void {
         </div>
       </div>
       ${presentedId ? `<div class="nt-presented">${evidenceIcon(presentedId)}<span>${esc((acts.flatMap((a) => a.evidence).find((ev) => ev.id === presentedId) || {} as NutritionTrialEvidence).name || '')}</span></div>` : ''}
-      <div class="nt-stands">
-        <div class="nt-person you${active === 'you' ? ' active' : ''}">
-          <div class="nt-head"><div class="nt-cap"></div></div>
-          <div class="nt-body"></div>
-          <div class="nt-nameplate">あなた</div>
-        </div>
-        <div class="nt-person villager${active === 'villager' ? ' active' : ''}">
-          <div class="nt-head"><div class="nt-hat"></div></div>
-          <div class="nt-body"></div>
-          <div class="nt-nameplate">うわさ好きの村人</div>
-        </div>
+      <div class="nt-court-3d-wrap">
+        <canvas class="nt-court-3d" data-nt-court-active="${active}" aria-label="集会所で向かい合って話す場面"></canvas>
+        <span class="nt-nameplate nt-court-name you${active === 'you' ? ' active' : ''}">あなた</span>
+        <span class="nt-nameplate nt-court-name villager${active === 'villager' ? ' active' : ''}">うわさ好きの村人</span>
       </div>
     </div>`;
 
@@ -1258,7 +1401,11 @@ function openNutritionTrialEvent(): void {
     if (action === 'to-testimonies') { sfx('cursor'); showTestimonies(); return; }
     if (action === 'detail') {
       const t = act().testimonies[Number(id)];
-      if (t && t.detail) { sfx('cursor'); showTestimonies(`${t.who}「${t.detail}」`); }
+      if (t) {
+        selectedTestimony = Number(id);
+        sfx('cursor');
+        showTestimonies(t.detail ? `${t.who}「${t.detail}」` : '');
+      }
       return;
     }
     if (action === 'next-act') {
@@ -1275,7 +1422,21 @@ function openNutritionTrialEvent(): void {
       const ev = act().evidence.find((e) => e.id === id);
       if (!ev) return;
       if (!collected.has(id)) { collected.add(id); sfx('chest'); }
-      showEvidence(`「${ev.name}」を手に入れた！ ${ev.text}`);
+      render('証拠を見つけた！', `
+        <div class="nt-evidence-found">
+          <div class="nt-evidence-found-art">${evidenceIcon(ev.id)}</div>
+          <div class="nt-evidence-found-main">
+            <p class="nt-evidence-found-name">${esc(ev.name)}</p>
+            <p class="nt-evidence-found-line">あなた「これが証拠になりそうだ」</p>
+            <p class="nutrition-trial-note">${esc(ev.text)}</p>
+          </div>
+        </div>`,
+        `<button type="button" class="nutrition-trial-main-btn" data-nt-action="to-evidence">つづける（${collected.size}/${act().evidence.length}）</button>`);
+      return;
+    }
+    if (action === 'review') {
+      const ev = act().evidence.find((e) => e.id === id);
+      if (ev && collected.has(id)) { sfx('cursor'); showEvidence(`「${ev.name}」${ev.text}`); }
       return;
     }
     if (action === 'to-confront') {

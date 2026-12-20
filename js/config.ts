@@ -1960,22 +1960,38 @@ const ENEMY_ATK_MULT = 0.75;
  * 実態と矛盾しない)。シミュレーション(序盤編成・2000試行):
  * 雑魚戦は全帯勝率100%のまま1.5〜1.8T→1.3〜1.7T・被ダメージ約4割減、
  * ボス戦(素朴)も勝率100%のまま3.1〜3.8T→2.9〜3.4T・残HP+2〜3pt。
+ * 2026/12/19 追加(迷宮厳し目点検・ボス攻撃の是正): 上の調整の根拠だった
+ * scripts/sim-enemy-balance.cjs が、装備不可の仲間モンスター全員へ装備合計を
+ * 足してパーティを過大評価していたことが判明(★3でHP+63/攻撃+27、★4で
+ * HP+108/攻撃+48+弱点/回復効果まで全員分)。simを直して測り直すと、推奨Lv・
+ * 中間編成・対処あり(薬6/復活2/料理/ぼうぎょ)でも S6通常61%・S8通常52%・
+ * S9通常54%・S12中間61%・S14中間74%・S15中間45%・S17中間68%しかなく、
+ * 新規セーブ通しプレイの全滅連発(S6推奨28→突破38、S12推奨65→75、
+ * S13推奨66→79で捕獲勝利)と一致した。意図した水準(準備すれば勝てる・
+ * 回復なしでは勝てない)へ戻すため、該当帯の bossAtk だけを下げた
+ * (S6 1.35→1.20、S8 1.40→1.28、S9 1.50→1.38、S12 1.60→1.45、
+ * S14 1.94→1.70、S15 1.86→1.60、S17 1.26→1.15)。調整後(同条件):
+ * S6通常81%・S8通常68%・S9通常67%・S12中間77%・S14中間91%・
+ * S15中間73%・S17中間78%で、回復なし条件は終盤0〜10%のまま
+ * (「回復しないと追い付けない」は維持)。雑魚倍率・ボスHP・経験値・コイン・
+ * 捕獲・解放条件・推奨Lv表示は不変。S7・S11・S13・S16は中間編成で
+ * 88〜100%のため据え置き。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   1:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
   2:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
   3:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
-  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.35 },
+  6:  { hp: 1.45, atk: 1.20, bossHp: 1.35, bossAtk: 1.20 },
   7:  { hp: 1.65, atk: 1.45, bossHp: 1.40, bossAtk: 1.40 },
-  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.40 },
-  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.50 },
+  8:  { hp: 1.85, atk: 1.55, bossHp: 1.40, bossAtk: 1.28 },
+  9:  { hp: 2.35, atk: 1.75, bossHp: 1.45, bossAtk: 1.38 },
   11: { hp: 2.75, atk: 1.90, bossHp: 1.00, bossAtk: 1.00 },
-  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.60 },
+  12: { hp: 3.00, atk: 2.00, bossHp: 1.40, bossAtk: 1.45 },
   13: { hp: 3.35, atk: 2.35, bossHp: 1.65, bossAtk: 2.00 },
-  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.94 },
-  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.86 },
+  14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.70 },
+  15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.60 },
   16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.94 },
-  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.26 },
+  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.15 },
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -3559,13 +3575,13 @@ const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 90, 3: 13, 4: 15,
  */
 const EX_STAGES: ExStageDef[] = [
   { baseStage: 1, bossTypeIdx: 1,  name: '怒りのバースデーケーキ王' },
-  { baseStage: 2, bossTypeIdx: 9,  name: '怒りの羊羹将軍' },
+  { baseStage: 2, bossTypeIdx: 90, name: '怒りのジンジャーブレッド将軍' },
   { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
   { baseStage: 5, bossTypeIdx: 91, name: '怒りのぷかぷかいか' }, // 2026/12/19: 海の精霊は出現停止。EXも本線ボスぷかぷかいかへ差し替え(種族記録・セーブ互換は残す),
-  { baseStage: 6, bossTypeIdx: 23, name: '怒りのうに大王' },
-  { baseStage: 7, bossTypeIdx: 29, name: '怒りの溶岩ステーキ王' },
-  { baseStage: 8, bossTypeIdx: 35, name: '怒りの大あくびフランスパン将軍' },
+  { baseStage: 6, bossTypeIdx: 92, name: '怒りのクラーケン大王' },
+  { baseStage: 7, bossTypeIdx: 93, name: '怒りのブリトーファイター' },
+  { baseStage: 8, bossTypeIdx: 94, name: '怒りのまるパンファイター' },
   { baseStage: 9, bossTypeIdx: 39, name: '怒りのカニロード' },
 ];
 /**
@@ -3576,13 +3592,13 @@ const EX_STAGES: ExStageDef[] = [
  */
 const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
   [0x8a1f1f, 0xff5a3d], // 1: バースデーケーキ王 → 燃えるような赤
-  [0x9b1fd6, 0xff2d6b], // 2: 羊羹将軍 → 紫〜赤(元の色違い)
+  [0x9b1fd6, 0xff2d6b], // 2: ジンジャーブレッド将軍 → 紫〜赤(元の色違い)
   [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
   [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
   [0x0d3fb3, 0x6bd0ff], // 5: ぷかぷかいか → 深い青
-  [0x7a1f5a, 0xff6bd6], // 6: うに大王 → マゼンタ
-  [0xb3260d, 0xff8a3d], // 7: 溶岩ステーキ王 → 溶岩のような赤橙
-  [0x8a7a1f, 0xffe66b], // 8: 大あくびフランスパン将軍 → 濁った金
+  [0x7a1f5a, 0xff6bd6], // 6: クラーケン大王 → マゼンタ
+  [0xb3260d, 0xff8a3d], // 7: ブリトーファイター → 溶岩のような赤橙
+  [0x8a7a1f, 0xffe66b], // 8: まるパンファイター → 濁った金
   [0x1a0d0d, 0xff1a1a], // 9: カニロード → 黒に近い赤黒
 ];
 /**

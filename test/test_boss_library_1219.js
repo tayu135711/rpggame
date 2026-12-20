@@ -140,5 +140,13 @@ console.log('\n境界の維持:');
     && !read('js/maze-generate.ts').includes('spawnOldBossMidboss') === false);
 }
 
+// 撃破中も素材クリップを進める(最後のセリフ〜倒れる間の凍結防止)
+{
+  const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'utf8');
+  const loops = mainSrc.match(/defeatingModels \|\| \[\]\) window\.updateCharacterPresentation/g) || [];
+  check('通常/部屋戦闘の両ループで撃破中モデルも表示更新する', loops.length === 2, `loops=${loops.length}`);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
+

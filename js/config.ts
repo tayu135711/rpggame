@@ -1170,7 +1170,7 @@ window.SIGNATURE_EFFECT_VALUES = SIGNATURE_EFFECT_VALUES;
    改訂: 「もういちど!」(敗北救済)は不要とのことで廃止。ダイヤの入手経路も
    宝箱ドロップから「ステージ初回クリア時に1個だけ」に変更(unlockNextStageAndSaveで付与)
 --------------------------------------------------------- */
-const DIAMOND_SHOP_UNLOCK_STAGE   = 4;    // ステージ4クリアで解放(イカ商人が現れる、というストーリー上の理由付け)
+const DIAMOND_SHOP_UNLOCK_STAGE   = 4;    // ステージ4クリアで解放
 
 /**
  * 食材合成屋の解放条件・コスト (2026/08/13 追加)

@@ -138,17 +138,15 @@ check('10 攻撃・喜び振幅がmaxDim比例で標準寸法では従来値',
   near(1.4 * 0.14, 0.196, 0.01) && near(1.4 * 0.43, 0.602, 0.01) && near(1.4 * 0.32, 0.448, 0.01)
   && dex.includes('_viewerMaxDim * 0.43') && dex.includes('_viewerMaxDim * 0.32'));
 
-// 11. イカ商人・シャッフルさんの滑らかな上下動
+// 11. 店主ムキムキマンの滑らかな上下動
 const bob = (t) => (0.5 - 0.5 * Math.cos(t * 2.4)) * 0.06;
 const bobVel = (t) => 0.5 * Math.sin(t * 2.4) * 2.4 * 0.06;
 check('11 上下動は接地瞬間に速度0で最大0.06',
   near(bob(0), 0) && near(bobVel(0), 0)
   && near(bob(Math.PI / 2.4), 0.06) && near(bobVel(Math.PI / 1.2), 0, 1e-9));
-check('11 両商人に包絡が入り半周期接地が残っていない',
-  shop.includes('Math.cos(squidMerchantIdleTime * 2.4)')
-  && fusion.includes('Math.cos(fusionMerchantIdleTime * 2.4)')
-  && !shop.includes('Math.max(0, Math.sin(squidMerchantIdleTime')
-  && !fusion.includes('Math.max(0, Math.sin(fusionMerchantIdleTime'));
+check('11 店主ムキムキマンに包絡が入り半周期接地が残っていない',
+  shop.includes('Math.cos(mukimukiShopIdleTime * 2.4)')
+  && !shop.includes('Math.max(0, Math.sin(mukimukiShopIdleTime'));
 
 // 12. 料理・食事小物の拡大縮小包絡(長さ不変)
 const propScale = (e) => Math.max(0.001, smooth(e / 180) * (1 - smooth((e - 1070) / 180)));

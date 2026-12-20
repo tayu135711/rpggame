@@ -18,8 +18,8 @@ check('合体画面の説明に育成が引き継がれない旨がある',
   fusionSrc.includes(NOTE) && fusionSrc.includes('shop-item-desc'));
 
 const storySrc = read('js/story.ts');
-check('シャッフルさんの初回説明に育成が引き継がれない旨がある',
-  storySrc.includes('プレゼントで 育てた分も 引き継がれないからね！'));
+check('店主ムキムキマンの初回説明に育成が引き継がれない旨がある',
+  storySrc.includes('プレゼントで 育てた分も 引き継がれないからな！'));
 check('解放時の説明会話（タケオ）に育成が引き継がれない旨がある',
   /takeo_054[^\n]*プレゼントで 育てた分も 引き継がれない/.test(storySrc));
 check('解放時の説明会話（桜餅）に育成が引き継がれない旨がある',

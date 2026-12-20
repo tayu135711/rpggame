@@ -342,12 +342,14 @@ const SHOP_NPC_BASE_Y = 0.55;
 const sweetPotatoNPC = buildSweetPotatoNPC();
 sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
 sweetPotatoNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
-const squidMerchantNPC = buildSquidMerchantNPC();
-squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
-squidMerchantNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
-const fusionMerchantNPC = buildFusionMerchantNPC();
-fusionMerchantNPC.scale.set(0.85, 0.85, 0.85);
-fusionMerchantNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
+// 2026/12/20 変更: ダイヤショップ・食材合成屋の店主はどちらもムキムキマン。
+// ムキムキマンは背が高いので、踏み台込みで従来の店主と同じくらいの高さに収まる倍率にする。
+const diamondShopMukimukiNPC = buildMukimukiManNPC();
+diamondShopMukimukiNPC.scale.set(0.7, 0.7, 0.7);
+diamondShopMukimukiNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
+const fusionShopMukimukiNPC = buildMukimukiManNPC();
+fusionShopMukimukiNPC.scale.set(0.7, 0.7, 0.7);
+fusionShopMukimukiNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
 const shopStep = new THREE.Mesh(
   new THREE.BoxGeometry(1.5, SHOP_NPC_BASE_Y, 0.9),
   new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.9 })
@@ -367,14 +369,14 @@ const SHOP_THEMES: Record<ShopThemeKind, ShopTheme> = {
   // カメラは2026/08/16の修正値(「lookAtは頭球の中心ではなく実際の顔パーツの中心を狙う」+
   // 「カメラを少し引いてモデル自体を一回り小さく映す」)を店ごとにそのまま移した。
   item: { wrapId: 'shop-canvas-wrap', hemiSky: 0xfff3d8, hemiGround: 0x8a5a3a, hemiIntensity: 0.9, sunColor: 0xfff0c8, sunIntensity: 0.55, floor: 0xd8b478, wall: 0xf0dcae, counter: 0xb98452, cameraPos: [0, 1.55, 3.6], cameraLookAt: [0, 1.05, -1.55] },
-  // 2026/11/18 修正: イカ商人がメニューパネルに覆いかぶさっていたため、カメラをさらに引いて高くした値をそのまま使う。
+  // カメラはメニューパネルに店主が覆いかぶさらないよう引いて高くした値をそのまま使う。
   diamond: { wrapId: 'diamond-shop-canvas-wrap', hemiSky: 0xd8e8ff, hemiGround: 0x3a2a6a, hemiIntensity: 0.9, sunColor: 0xd8c8ff, sunIntensity: 0.55, floor: 0x6b53b8, wall: 0xa99be0, counter: 0x4a3a8a, cameraPos: [0, 1.8, 3.8], cameraLookAt: [0, 1.15, -1.55] },
   fusion: { wrapId: 'fusion-shop-canvas-wrap', hemiSky: 0xffe8c8, hemiGround: 0x5a2a18, hemiIntensity: 0.9, sunColor: 0xffd8a8, sunIntensity: 0.6, floor: 0xb87a48, wall: 0xd9a56c, counter: 0x8a5a34, cameraPos: [0, 1.5, 2.9], cameraLookAt: [0, 1.2, -1.55] },
 };
 const SHOP_THEME_NPCS: Record<ShopThemeKind, any> = {
   item: sweetPotatoNPC,
-  diamond: squidMerchantNPC,
-  fusion: fusionMerchantNPC,
+  diamond: diamondShopMukimukiNPC,
+  fusion: fusionShopMukimukiNPC,
 };
 let currentShopNpc: any = null;
 
@@ -1516,8 +1518,8 @@ function sellEquipItem(equipId: number) {
  * 正解するとコイン少量 or えさ1個をランダムでもらえる(ペナルティ無し)。
  * 1日(ゲーム内時間。鮮度システムと同じHOUR_MS=1ゲーム内日の換算)に数回までの制限あり。
  * 2026/08/13: どうぐや(桜餅)に置いていたが、「情報屋」っぽいクイズ出題が
- * 桜餅のキャラクター性に合っていなかったため、ダイヤショップのイカ商人に移設。
- * 雑学・小ネタを振ってくる物知りキャラという方が「イカしてるねぇ」のノリとも噛み合う。
+ * 桜餅のキャラクター性に合っていなかったため、ダイヤショップへ移設。
+ * 2026/12/20: ダイヤショップの店主はムキムキマン。
  */
 const QUIZ_DAILY_LIMIT = 3;
 let dailyQuizCount    = 0;
@@ -1678,7 +1680,7 @@ function openShopQuiz() {
 }
 
 /* ---------------------------------------------------------
-   イカ商人の会話内クイズ (2026/12/05 追加: 会話選択肢パイロット⑤)
+   ムキムキマンの会話内クイズ (2026/12/05 追加: 会話選択肢パイロット⑤)
    ショップを開いたとき、初回紹介を見終わっていて、その日まだ声をかけて
    いなければ、会話の中で栄養の「比べるクイズ」を1問出す。
    挑戦回数(1日3回)は既存の豆知識クイズと共用し、正解のご褒美は えさ+1
@@ -1687,22 +1689,22 @@ function openShopQuiz() {
    栄養の割り当ては stomach.ts の判定(魚介の主な栄養=タンパク質、ごはん=炭水化物、
    果物=ビタミン、肉はビタミンが不足しがち)に合わせている。
 --------------------------------------------------------- */
-interface SquidChatQuizQuestion {
+interface DiamondChatQuizQuestion {
   prompt: string;
   correct: string;
   wrong: string;
   explain: string;
 }
-const SQUID_CHAT_QUIZ_QUESTIONS: SquidChatQuizQuestion[] = [
+const DIAMOND_CHAT_QUIZ_QUESTIONS: DiamondChatQuizQuestion[] = [
   { prompt: '魚に多くて、ごはんに少ない栄養はどっち？', correct: 'たんぱく質', wrong: '炭水化物', explain: '魚はたんぱく質が豊富。ごはんは炭水化物が中心なんだ。' },
   { prompt: '野菜や果物に多くて、お肉に少ない栄養はどっち？', correct: 'ビタミン', wrong: 'たんぱく質', explain: '野菜や果物はビタミンたっぷり。お肉はビタミンCが少なめなんだ。' },
   { prompt: 'お豆腐に多くて、ごはんに少ない栄養はどっち？', correct: 'たんぱく質', wrong: 'ビタミン', explain: 'お豆腐は大豆からできていて、たんぱく質が豊富だよ。' },
 ];
-(window as any).SQUID_CHAT_QUIZ_QUESTIONS = SQUID_CHAT_QUIZ_QUESTIONS;
+(window as any).DIAMOND_CHAT_QUIZ_QUESTIONS = DIAMOND_CHAT_QUIZ_QUESTIONS;
 
-/** イカ商人の会話内クイズの会話行を組み立てる(選ぶまで会話が止まる選択肢行を含む) */
-function getSquidMerchantChatQuizLines(): any[] {
-  const q = SQUID_CHAT_QUIZ_QUESTIONS[Math.floor(Math.random() * SQUID_CHAT_QUIZ_QUESTIONS.length)]!;
+/** ムキムキマンの会話内クイズの会話行を組み立てる(選ぶまで会話が止まる選択肢行を含む) */
+function getDiamondShopChatQuizLines(): any[] {
+  const q = DIAMOND_CHAT_QUIZ_QUESTIONS[Math.floor(Math.random() * DIAMOND_CHAT_QUIZ_QUESTIONS.length)]!;
   const answers = Math.random() < 0.5 ? [q.correct, q.wrong] : [q.wrong, q.correct];
   const answerOptions = answers.map(ans => {
     const isCorrect = ans === q.correct;
@@ -1720,40 +1722,41 @@ function getSquidMerchantChatQuizLines(): any[] {
       },
       lines: isCorrect
         ? [
-            { name: 'イカ商人', text: `せいかい！ ${q.explain}` },
-            { name: 'イカ商人', text: '物知りだねぇ。ご褒美に えさを1つ あげよう。イカしてるねぇ！' },
+            { name: 'ムキムキマン', text: `せいかい！ ${q.explain}` },
+            { name: 'ムキムキマン', text: 'よく知ってるな！ ご褒美に えさを1つ あげよう。筋肉も喜んでるぞ！' },
           ]
         : [
-            { name: 'イカ商人', text: `ざんねん、正解は「${q.correct}」。${q.explain}` },
-            { name: 'イカ商人', text: '覚えておくと、戦いの弱点さがしにも役立つよ。' },
+            { name: 'ムキムキマン', text: `ざんねん、正解は「${q.correct}」。${q.explain}` },
+            { name: 'ムキムキマン', text: '覚えておくと、戦いの弱点さがしにも役立つよ。' },
           ],
     };
   });
   return [
-    { name: 'イカ商人', text: 'そうだ、来てくれた記念に クイズを1問 出そう。栄養の比べっこだよ。' },
+    { name: 'ムキムキマン', text: 'おう、来てくれた記念に クイズを1問 出そう！ 栄養の比べっこだ！' },
     {
-      choiceTitle: 'イカ商人の クイズ',
+      choiceTitle: 'ムキムキマンの クイズ',
       choicePrompt: q.prompt,
       choice: [
         ...answerOptions,
         { label: 'また今度', lines: [
-          { name: 'イカ商人', text: 'おっと、また今度ね。クイズはいつでも ここで待ってるよ。' },
+          { name: 'ムキムキマン', text: 'おう、また今度だな！ クイズはいつでも ここで待ってるぞ！' },
         ]},
       ],
     },
   ];
 }
-(window as any).getSquidMerchantChatQuizLines = getSquidMerchantChatQuizLines;
+(window as any).getDiamondShopChatQuizLines = getDiamondShopChatQuizLines;
 
 /** ショップを開いたときの声かけ判定: 初回紹介済み・その日未実施・挑戦回数が残っているときだけ出す */
-function maybeOfferSquidChatQuiz(): void {
+function maybeOfferDiamondShopChatQuiz(): void {
   if (typeof showDialogue !== 'function' || typeof STORY === 'undefined') return;
   if (typeof storyFlags === 'undefined' || !storyFlags || !storyFlags.seenDiamondShopMerchantIntro) return;
   const todayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : new Date().toDateString();
+  // 出題日の記録キーは旧セーブ互換のため従来の名前のまま使う(画面には出ない)
   if (((storyFlags as any).squidChatQuizOfferedDay || '') >= todayKey && (storyFlags as any).squidChatQuizOfferedDay) return; // 2026/12/09: 時計を戻しても再提示しない
   if (getRemainingQuizAttempts() <= 0) return;
   (storyFlags as any).squidChatQuizOfferedDay = todayKey;
-  showDialogue(getSquidMerchantChatQuizLines());
+  showDialogue(getDiamondShopChatQuizLines());
 }
 
 /**
@@ -2052,7 +2055,7 @@ window.updateSweetPotatoIdle = updateSweetPotatoIdle;
 
 /* ---------------------------------------------------------
    ダイヤショップ (2026/08/02 追加。ステージ4クリアで解放。
-   イカ商人が、ダイヤ限定の特別なアイテムを売っている。
+   店主ムキムキマンが、ダイヤ限定の特別なアイテムを売っている。
    2026/12/02 刷新: ダイヤを高額な特別な通貨にするため値上げし、商品を5つにした
    2026/12/03 追加(cz): 限定かざりもの「ウィルオウィスプ」を1つ追加し、商品は6つになった)
 --------------------------------------------------------- */
@@ -2075,20 +2078,36 @@ let diamondShopCamera: any = shopCamera;
 // 2026/12/04: レンダラーの遅延生成に合わせ、読み込み直後は null。ensureShopRenderer() が作った時点で入る。
 let diamondShopRenderer: any = null;
 
-let squidMerchantIdleTime = 0;
-/** イカ商人の待機アニメ (ぷかぷか浮くように上下+触腕をゆらす) */
-function updateSquidMerchantIdle(dt: number) {
+let mukimukiShopIdleTime = 0;
+let mukimukiShopBlinkTimer = 3.5;
+let mukimukiShopBlinkRemaining = 0;
+/** 店主ムキムキマンの待機アニメ (ダイヤショップ・食材合成屋共通。滑らかな上下動+腕のゆらめき+まばたき) */
+function updateMukimukiShopIdle(dt: number) {
   if (!diamondShopScene || !diamondShopUiReady) return;
-  squidMerchantIdleTime += dt;
-  const squidMerchantNPC = diamondShopScene.children.find((child: any) => child.userData && child.userData.isSquidMerchant);
-  if (!squidMerchantNPC) return;
-  // 上下動は半周期接地して速度が跳ぶ形をやめ、滑らかな包絡にする
-  // (最大の高さ0.06と上下1往復の周期は従来の浮上区間と同じ)
-  squidMerchantNPC.position.y = SHOP_NPC_BASE_Y
-    + (0.5 - 0.5 * Math.cos(squidMerchantIdleTime * 2.4)) * 0.06;
-  // 触腕の基準の開き(±0.15)を消さず、その周りで揺らす
-  if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = 0.15 + Math.sin(squidMerchantIdleTime * 1.6) * 0.12;
-  if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -0.15 - Math.sin(squidMerchantIdleTime * 1.6) * 0.12;
+  mukimukiShopIdleTime += dt;
+  const npc = currentShopNpc;
+  if (!npc || !npc.userData || !npc.userData.isMukimukiMan) return;
+  // 踏み台の上に立つ基準の高さを足す。上下動は半周期接地して速度が跳ぶ形をやめ、
+  // 滑らかな包絡にする(最大の高さ0.06と上下1往復の周期は従来の店主と同じ)
+  npc.position.y = SHOP_NPC_BASE_Y
+    + (0.5 - 0.5 * Math.cos(mukimukiShopIdleTime * 2.4)) * 0.06;
+  if (npc.userData.armR) npc.userData.armR.rotation.x = Math.sin(mukimukiShopIdleTime * 1.8) * 0.12 - 0.1;
+  if (npc.userData.armL) npc.userData.armL.rotation.x = Math.cos(mukimukiShopIdleTime * 1.5) * 0.08;
+  const mukimukiHead = npc.userData.headGroup;
+  if (mukimukiHead) mukimukiHead.rotation.x = Math.sin(mukimukiShopIdleTime * 1.5) * 0.03;
+  if (typeof npc.userData.setBlink === 'function') {
+    if (mukimukiShopBlinkRemaining > 0) {
+      mukimukiShopBlinkRemaining -= dt;
+      if (mukimukiShopBlinkRemaining <= 0) npc.userData.setBlink(false);
+    } else {
+      mukimukiShopBlinkTimer -= dt;
+      if (mukimukiShopBlinkTimer <= 0) {
+        npc.userData.setBlink(true);
+        mukimukiShopBlinkRemaining = 0.15;
+        mukimukiShopBlinkTimer = 3.0 + Math.random() * 3.0;
+      }
+    }
+  }
 }
 
 function resizeDiamondShopCanvas() {
@@ -2097,8 +2116,8 @@ function resizeDiamondShopCanvas() {
 }
 window.addEventListener('resize', resizeDiamondShopCanvas);
 
-// イカ商人のセリフ (ダジャレ気味のキャラ付け。2026/08/02 追加)
-const SQUID_MERCHANT_LINES = [
+// 店主ムキムキマンのセリフ
+const DIAMOND_SHOP_LINES = [
   'おう！ いらっしゃい！ ここはダイヤ専門の特別なお店だぞ！',
   'いい買い物だ！ 筋肉みたいに輝いてる！',
   'ダイヤはなかなか手に入らないから、ここぞという時に使ってくれ！',
@@ -2484,21 +2503,21 @@ function openDiamondShop() {
   renderDiamondShopList();
   diamondShopDialogueEl.textContent = hasNewArrivalsDiamond
     ? 'おっ、新しい品が入ったよ！「新入荷」の印を見てみな！'
-    : ((() => { const entry = SQUID_MERCHANT_LINES.filter((l) => !l.startsWith('また')); return entry[Math.floor(Math.random() * entry.length)] ?? ''; })());
+    : ((() => { const entry = DIAMOND_SHOP_LINES.filter((l) => !l.startsWith('また')); return entry[Math.floor(Math.random() * entry.length)] ?? ''; })());
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
   // 2026/08/17 追加: 顔が隠れる問題の根本対応(どうぐやと同じ仕組み)
-  setShopNpcPortrait('diamond-shop-npc-portrait-img', 'squidmerchant', (typeof buildSquidMerchantNPC === 'function') ? buildSquidMerchantNPC : null);
+  setShopNpcPortrait('diamond-shop-npc-portrait-img', 'mukimukiman', (typeof buildMukimukiManNPC === 'function') ? buildMukimukiManNPC : null);
 
-  // 2026/08/14 追加: ダイヤショップに初めて入ったときだけ、イカ商人が自己紹介+お店の説明をしてくれる
+  // 2026/08/14 追加: ダイヤショップに初めて入ったときだけ、店主ムキムキマンがお店の説明をしてくれる
   if (typeof storyFlags !== 'undefined' && !storyFlags.seenDiamondShopMerchantIntro
       && typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined') {
     showDialogueOnce('seenDiamondShopMerchantIntro', STORY.diamondShopMerchantIntro);
   } else {
     // 2026/12/05 追加(会話選択肢パイロット⑤): 紹介済みの日は、1日1回だけ会話内クイズで声をかける
-    maybeOfferSquidChatQuiz();
+    maybeOfferDiamondShopChatQuiz();
   }
 }
 
@@ -2525,7 +2544,7 @@ window.diamondShopCamera   = diamondShopCamera;
 window.fusionShopRenderer  = shopRenderer;
 window.fusionShopScene     = shopScene;
 window.fusionShopCamera    = shopCamera;
-window.updateSquidMerchantIdle = updateSquidMerchantIdle;
+window.updateMukimukiShopIdle = updateMukimukiShopIdle;
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.playerEquipInventory = playerEquipInventory;

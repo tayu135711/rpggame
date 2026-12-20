@@ -53,11 +53,9 @@ check('図鑑自動回転・冷蔵庫向き・島カメラはdt換算',
   && stage.includes('const camLerp = (k: number) => 1 - Math.pow(1 - k, camDt * 60);'));
 check('メニュー・会話中は島住民も止まる',
   stage.indexOf('島住民もメニュー・会話中は止める') > stage.indexOf('isIslandMenuOpen()'));
-check('イカ商人の触腕は基準の開きの周りで揺れる',
-  shop.includes('legL.rotation.z = 0.15 + Math.sin(squidMerchantIdleTime * 1.6) * 0.12;'));
-check('シャッフルさんのポンポンはふたと一緒に上下する',
-  trainer.includes('g.userData.potPompoms = pompoms;')
-  && fusion.includes('pom.position.y = 1.48 + lidBob;'));
+check('店主ムキムキマンの腕は待機で揺れる',
+  shop.includes('npc.userData.armR.rotation.x = Math.sin(mukimukiShopIdleTime * 1.8) * 0.12 - 0.1;')
+  && shop.includes('npc.userData.armL.rotation.x = Math.cos(mukimukiShopIdleTime * 1.5) * 0.08;'));
 check('タケオ・ムキムキの頷きが二値で跳ばない',
   !scene.includes('> 0.8 ? 0.08 : 0')
   && scene.includes('Math.max(0, Math.sin(takeoIdleTime * 0.5) - 0.8) / 0.2'));

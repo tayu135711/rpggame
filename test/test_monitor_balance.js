@@ -55,7 +55,7 @@ check('ログインボーナスに単調ガード関数がある', loginSrc.incl
 check('受け取り・自動表示・手動表示の3か所が単調ガードを使う', (loginSrc.match(/isLoginBonusClaimedForToday\(\)/g) || []).length >= 4);
 check('旧来の等値判定が残っていない', !loginSrc.includes('loginBonusLastDate === getLoginBonusDate()'));
 check('豆知識クイズは日付が前進したときだけリセットする', shopSrc.includes("dailyQuizDayKey === '' || todayKey > dailyQuizDayKey"));
-check('イカ商人クイズの再提示も時計戻しで復活しない', shopSrc.includes("squidChatQuizOfferedDay || '') >= todayKey"));
+check('ムキムキマンクイズの再提示も時計戻しで復活しない', shopSrc.includes("squidChatQuizOfferedDay || '') >= todayKey"));
 
 // 5. BGMループポイント
 check('BGM_LOOP_POINTS 表がある', audioSrc.includes('const BGM_LOOP_POINTS'));

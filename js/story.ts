@@ -209,11 +209,8 @@ function getDialoguePortraitUrl(speaker: string, expression?: string): string | 
     return window.getPortraitIconUrl('sweetpotato-' + expr,
       () => (window.buildSweetPotatoNPC as any)({ expression: expr }));
   }
-  if (speaker === 'イカ商人' && typeof window.buildSquidMerchantNPC === 'function') {
-    return window.getPortraitIconUrl('squidmerchant', window.buildSquidMerchantNPC);
-  }
-  if (speaker === 'シャッフルさん' && typeof window.buildFusionMerchantNPC === 'function') {
-    return window.getPortraitIconUrl('fusionmerchant', window.buildFusionMerchantNPC);
+  if (speaker === 'ムキムキマン' && typeof window.buildMukimukiManNPC === 'function') {
+    return window.getPortraitIconUrl('mukimukiman', window.buildMukimukiManNPC);
   }
 
   if (typeof window.ENEMY_TYPES !== 'undefined') {
@@ -614,7 +611,7 @@ function closeDialogueChoiceArea(): void {
  * 2026/12/07 変更(実機指摘): 中央のクイズモーダル流用をやめ、会話ボックス内の
  * #dialogue-choice-area に出す。直前のセリフを読み切った状態で見せたまま、その下に
  * 問いかけ(choicePrompt)と選択肢ボタンを積むので、誰への返事かが文脈で分かる。
- * クイズ形式の2か所(弱点確認・イカ商人)も会話の中で聞かれるものなので同じ形に寄せた
+ * クイズ形式の2か所(弱点確認・ムキムキマン)も会話の中で聞かれるものなので同じ形に寄せた
  * (弱点クイズは説明文を見ながら答えられる。回廊の神社クイズ等の別系統はモーダルのまま)。
  * 選んだ選択肢の lines をキューの先頭へ差し込んで会話を再開する。選択肢の中に
  * 選択肢行は入れない(深さ1段まで。混ざっていたら差し込み時に取り除き、進行を止めない)。
@@ -1577,10 +1574,10 @@ const STORY: Record<string, any> = {
     'あなたは 火照った体を冷ますように、涼しい風の吹く出口へと 急いだ。',
     { name: '桜餅', text: '……お疲れさま！ ブリトーファイター、倒したんだね。' },
     { name: 'あなた', text: 'うん。……ねえ、桜餅。タケオのこと、なにか 聞いてない？' },
-    { name: '桜餅', text: 'ううん、こっちには まだ 何も。……でも、シャッフルさんが 気にかけてくれてるから、大丈夫だよ。' },
-    { name: 'あなた', text: 'シャッフルさん……？' },
+    { name: '桜餅', text: 'ううん、こっちには まだ 何も。……でも、ムキムキマンが 気にかけてくれてるから、大丈夫だよ。' },
+    { name: 'あなた', text: 'ムキムキマン……？' },
     { name: '桜餅', text: 'あ！そういえば紹介してなかったね！あなたが食料を運んでくれたおかげで島に新しくお店ができたの！' },
-    { name: '桜餅', text: '「食材合成屋」っていうお店だよ。' },
+    { name: '桜餅', text: '「食材合成屋」っていうお店だよ。ムキムキマンが お店番をしてるの。' },
     { name: '桜餅', text: '食べ物を 2体かけあわせると、あたらしい 食べ物が うまれるの。ちょっと おもしろいでしょ？' },
     { name: '桜餅', text: '空いている時間に 寄ってみてね！' },
   ],
@@ -1646,10 +1643,10 @@ const STORY: Record<string, any> = {
     { name: 'あなた', text: 'ありがとう、まるパンファイター……' },
     'ファイターは また拳を打ち鳴らすと、パンの山の前で トレーニングを再開した。',
     'こうして、船に乗せる食料を また ひとつ 手に入れた。',
-    { name: 'イカ商人', text: '……いよっ、お疲れさま！ まるパンファイターにも 勝ったんだって？' },
-    { name: 'イカ商人', text: 'イカした 戦いっぷりだったんじゃない？' },
-    { name: 'イカ商人', text: 'ダイヤショップのほうも、相変わらず 営業中だから。' },
-    { name: 'イカ商人', text: 'それじゃ、また お店で待ってるよ〜！' },
+    { name: 'ムキムキマン', text: 'おう、お疲れさま！ まるパンファイターにも 勝ったんだってな！' },
+    { name: 'ムキムキマン', text: 'いい戦いっぷりだったんじゃないか？ 筋肉が うずくぜ！' },
+    { name: 'ムキムキマン', text: 'ダイヤのお店のほうも、相変わらず 営業中だ！' },
+    { name: 'ムキムキマン', text: 'それじゃ、また お店で待ってるぞ！' },
   ],
 
   // ステージ5〜9のボス会話は実装済み。ここでは主人公の口調を全ステージで揃える。
@@ -3011,27 +3008,27 @@ const STORY: Record<string, any> = {
   // 2026/08/14 追加: 食材合成屋が解放されて初めて近づいたときの説明会話
   fusionShopExplainTakeo: [
     { name: 'タケオ', voice: 'takeo_051', text: 'お前がここまで ずいぶん探検して回ったからな……その頑張りが、こんな新しい店まで 呼び込んだのかもな。' },
-    { name: 'タケオ', voice: 'takeo_052', text: 'おっ、ここが新しくできた「食材合成屋」だ！ シャッフルさんってやつが 仕切ってるお店だぜ。' },
+    { name: 'タケオ', voice: 'takeo_052', text: 'おっ、ここが新しくできた「食材合成屋」だ！ ムキムキマンが 仕切ってるお店だぜ。' },
     { name: 'タケオ', voice: 'takeo_053', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだと。' },
     { name: 'タケオ', voice: 'takeo_054', text: 'ただし、かけあわせた2体は そのまま いなくなっちまう。プレゼントで 育てた分も 引き継がれないから、よく考えて選べよ！' },
     { name: 'タケオ', voice: 'takeo_055', text: '運が良けりゃ レア度の高いやつも うまれてくるらしいぜ。一回 試してみるといい！' },
   ],
   fusionShopExplainSweetPotato: [
     { name: '桜餅', text: 'あなたが ここまで がんばって探検したから、こんな店まで できたのかもね。' },
-    { name: '桜餅', text: '……ここが 新しくできた「食材合成屋」だよ。シャッフルさんが お店番をしてるみたい。' },
+    { name: '桜餅', text: '……ここが 新しくできた「食材合成屋」だよ。ムキムキマンが お店番をしてるみたい。' },
     { name: '桜餅', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが うまれるんだって。' },
     { name: '桜餅', text: 'かけあわせた 2体は いなくなっちゃうから……よく考えて えらんでね。プレゼントで 育てた分も 引き継がれないんだって。' },
     { name: '桜餅', text: 'たまに、すごく強い子が うまれることも あるんだって。ふふ、たのしみだね。' },
   ],
 
-  // 2026/08/14 追加: 食材合成屋に初めて入ったとき、シャッフルさん本人による自己紹介+お店の説明
+  // 2026/08/14 追加: 食材合成屋に初めて入ったとき、店主ムキムキマンによるお店の説明
   // (コイン消費量はFUSION_COST_COINSを直接埋め込みたいので、実際の行はgetFusionShopMerchantIntroLines()で組み立てる)
   fusionShopMerchantIntro: [
-    { name: 'シャッフルさん', text: 'いらっしゃい〜！ わたし この食材合成屋の店番、シャッフルや！' },
-    { name: 'シャッフルさん', text: 'なんでも かきまぜて 新しいものを うみだすのが とくいなの。なかまだって、その通り！' },
-    { name: 'シャッフルさん', text: 'カウンターで なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだ。' },
-    { name: 'シャッフルさん', text: '__FUSION_COST_LINE__' },
-    { name: 'シャッフルさん', text: 'さあさあ、どんな子が うまれるか、いっしょに ためしてみよっか！' },
+    { name: 'ムキムキマン', text: 'おう！ いらっしゃい！ ここは食材合成のお店、店主は俺、ムキムキマンだ！' },
+    { name: 'ムキムキマン', text: '食材を かきまぜて 新しいものを うみだすのが とくいなんだ。なかまだって、その通りだぞ！' },
+    { name: 'ムキムキマン', text: 'カウンターで なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだ。' },
+    { name: 'ムキムキマン', text: '__FUSION_COST_LINE__' },
+    { name: 'ムキムキマン', text: 'さあ、どんな子が うまれるか、いっしょに ためしてみようぜ！' },
   ],
 
   // 2026/08/14 追加: どうぐやに初めて入ったとき、桜餅本人による自己紹介+お店の説明
@@ -3061,27 +3058,27 @@ const STORY: Record<string, any> = {
     },
   ],
 
-  // 2026/08/14 追加: ダイヤショップに初めて入ったとき、イカ商人本人による自己紹介+お店の説明
+  // 2026/08/14 追加: ダイヤショップに初めて入ったとき、店主ムキムキマンによるお店の説明
   diamondShopMerchantIntro: [
-    { name: 'イカ商人', text: 'いらっしゃい〜！ ここは ダイヤ専門の ちょっと特別なお店、イカ商人だよ！' },
-    { name: 'イカ商人', text: 'ここでは 「もういっかい！」っていう、弁当につめるのに しっぱいしたとき その場でもう一度 なげなおせる特別なアイテムを 売ってるんだ。' },
-    { name: 'イカ商人', text: 'ダイヤは なかなか手に入らないから、ここぞという時に つかってね。' },
+    { name: 'ムキムキマン', text: 'おう！ いらっしゃい！ ここは ダイヤ専門の ちょっと特別なお店だ。店主は俺、ムキムキマン！' },
+    { name: 'ムキムキマン', text: 'ここでは 「もういっかい！」っていう、弁当につめるのに しっぱいしたとき その場でもう一度 なげなおせる特別なアイテムを 売ってるんだ。' },
+    { name: 'ムキムキマン', text: 'ダイヤは なかなか手に入らないから、ここぞという時に つかってくれ！' },
     // 2026/12/09 追加(会話選択肢の拡大): 返事を3トーンで選ぶ。戦闘・数値・解放には影響しない。
     {
-      choiceTitle: 'イカ商人への へんじ',
+      choiceTitle: 'ムキムキマンへの へんじ',
       choicePrompt: 'なんて返事する？',
       choice: [
         { label: '大事に使います！', tone: 'serious', lines: [
           { name: 'あなた', text: '大事に使います！' },
-          { name: 'イカ商人', text: 'うんうん、その心意気だよ！ ここぞという時にね。' },
+          { name: 'ムキムキマン', text: 'おう、その心意気だ！ ここぞという時に使ってくれ！' },
         ]},
         { label: '分かりました', tone: 'normal', lines: [
           { name: 'あなた', text: '分かりました。' },
-          { name: 'イカ商人', text: 'よしよし。ダイヤは貴重だからね〜。' },
+          { name: 'ムキムキマン', text: 'よしよし。ダイヤは貴重だからな！' },
         ]},
-        { label: 'イカ、おいしそう', tone: 'funny', lines: [
-          { name: 'あなた', text: 'イカ、おいしそう。' },
-          { name: 'イカ商人', text: 'ぼ、ぼくは食べ物じゃないよ！ 商人だよ！' },
+        { label: '筋肉、すごいですね', tone: 'funny', lines: [
+          { name: 'あなた', text: '筋肉、すごいですね。' },
+          { name: 'ムキムキマン', text: 'はっはっは！ よく見てるな！ 筋肉は裏切らないぞ！' },
         ]},
       ],
     },
@@ -3265,14 +3262,14 @@ function getFusionShopExplainLines(): DialogueLine[] {
 }
 
 /**
- * 食材合成屋に初めて入ったときの、シャッフルさんの自己紹介+お店の説明会話を返す。
+ * 食材合成屋に初めて入ったときの、店主ムキムキマンのお店の説明会話を返す。
  * (2026/08/14 追加) コイン消費量(FUSION_COST_COINS)を実際の値に差し込んで返す。
  */
 function getFusionShopMerchantIntroLines(): DialogueLine[] {
   const cost = (typeof window.FUSION_COST_COINS !== 'undefined') ? window.FUSION_COST_COINS : 80;
   return STORY.fusionShopMerchantIntro.map((line: any) => {
     if (line.text === '__FUSION_COST_LINE__') {
-      return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してね！ プレゼントで 育てた分も 引き継がれないからね！` };
+      return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してくれ！ プレゼントで 育てた分も 引き継がれないからな！` };
     }
     return line;
   });

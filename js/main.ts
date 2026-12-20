@@ -1442,9 +1442,13 @@ function updateBossArenaIntroDialogue(): void {
       ? (window as any).getBossRematchLines(currentStageNo) : null)
     : (window as any).getBossIntroLines(currentStageNo);
   if (introSeen) {
-    const rematchBossName = lines && lines[0] ? lines[0].name : '';
+    // 2026/12/20 修正(全体バグ点検): 撃破記録は種族名で入るため、話者名
+    // (ステージ17は「寄生虫ビブリオ」)ではなくボス本人の種族名
+    // (「のこりび菌王」)で引く。話者名で引くと再戦セリフが出なかった。
+    const rematchBossName = ((boss as any).type && (boss as any).type.name)
+      || (lines && lines[0] ? lines[0].name : '');
     const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
-      ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
+      ? (loreBossDefeatCounts[String(rematchBossName).replace(/^怒りの/, '')] || 0) : 0;
     if (defeatCount < 1) return;
     if (typeof (window as any).getBossRematchLines === 'function') {
       lines = (window as any).getBossRematchLines(currentStageNo, defeatCount) || lines;
@@ -2373,12 +2377,12 @@ function animate() {
 
   } else if (diamondShopVisible) {
     // ダイヤショップ (2026/08/02 追加: どうぐやと同じ構造の専用シーン)
-    if (typeof window.updateSquidMerchantIdle === 'function') window.updateSquidMerchantIdle(dt);
+    if (typeof window.updateMukimukiShopIdle === 'function') window.updateMukimukiShopIdle(dt);
     window.diamondShopRenderer?.render(window.diamondShopScene, window.diamondShopCamera);
 
   } else if (fusionShopVisible) {
     // 食材合成屋 (2026/08/13 追加: どうぐや/ダイヤショップと同じ構造の専用シーン)
-    if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
+    if (typeof window.updateMukimukiShopIdle === 'function') window.updateMukimukiShopIdle(dt);
     window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
   } else if (!battleState && ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || (typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive) || isFieldMenuOpen())) {

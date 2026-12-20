@@ -1521,6 +1521,9 @@ let decorationPlacementSuggestedTarget: { kind: 'slot'; slotId: string } | { kin
 // 家具選択の対象。スポット/地点を先に触った場合だけ、初期位置の提案として持つ。
 let decorationPickerTarget: { kind: 'slot'; slotId: string } | { kind: 'free'; x: number; z: number } | null = null;
 let decorationPickerShowUnowned = false;
+// 家具選択のタブ（2026/12/19追加）: 種類ごとに分けて一画面で見える形にする。
+// 'owned' は持っている家具、それ以外はテーマ名。もっていない家具も同じタブに出す。
+let decorationPickerTab = 'owned';
 
 /**
  * 所持しているアイテムの一覧ボタンを描画する
@@ -1562,13 +1565,8 @@ function createDecorationPickerCard(def: DecorationItemDef): HTMLButtonElement {
   return btn;
 }
 
-function renderDecorationPickerList(justExpandedUnowned = false): void { // loop52島: 開いた分だけ印を付ける
+function renderDecorationPickerList(justExpandedUnowned = false): void {
   if (!decorationPickerList) return;
-  // loop56島: もっていない家具の開閉で一覧を作り直すためスクロールが先頭へ戻っていた。
-  // 開いている最中の作り直しだけ位置を保つ(開くときはパネル表示前なので先頭のまま)
-  const pickerWasOpen = decorationPickerPanel?.style.display === 'flex';
-  const prevPickerScrollTop = pickerWasOpen ? decorationPickerList.scrollTop : 0;
-  decorationPickerList.innerHTML = '';
   const help = document.getElementById('decoration-picker-help');
   if (help) {
     help.textContent = decorationPickerTarget?.kind === 'slot'
@@ -1577,49 +1575,70 @@ function renderDecorationPickerList(justExpandedUnowned = false): void { // loop
         ? `${decorationTapVerb()}した場所に置く家具をえらんでね`
         : '置きたい家具をえらんでね';
   }
-  // 2026/12/09 追加(家具の効果): 置いている家具の効果合計をピッカーの先頭で確認できるようにする
+  // タブ行（持っている／テーマ別）。選んだ種類だけを出すので、一画面で見える
+  const tabsEl = document.getElementById('decoration-picker-tabs');
+  if (tabsEl) {
+    tabsEl.innerHTML = '';
+    const tabDefs = [{ key: 'owned', label: '持っている' }]
+      .concat(DECORATION_THEME_ORDER.map(theme => ({ key: theme, label: theme })));
+    tabDefs.forEach(tab => {
+      const btn = document.createElement('button');
+      btn.className = `btn decoration-picker-tab${decorationPickerTab === tab.key ? ' active' : ''}`;
+      btn.textContent = tab.label;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(decorationPickerTab === tab.key));
+      btn.addEventListener('click', () => {
+        decorationPickerTab = tab.key;
+        renderDecorationPickerList();
+      });
+      tabsEl.appendChild(btn);
+    });
+  }
+  decorationPickerList.innerHTML = '';
+  // 置いている家具の効果合計を先頭で確認できるようにする
   const summary = document.createElement('div');
   summary.className = 'decoration-picker-section';
   summary.textContent = `置いている家具の効果： ${getDecorationBonusSummaryText()}（同じ種類は1回だけ）`;
   decorationPickerList.appendChild(summary);
-  const ownedDefs = DECORATION_ITEM_DEFS.filter(def => (decorationInventory[def.key] || 0) > 0);
-  const ownedHeader = document.createElement('div');
-  ownedHeader.className = 'decoration-picker-section';
-  ownedHeader.textContent = '持っている家具';
-  decorationPickerList.appendChild(ownedHeader);
-  if (ownedDefs.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'decoration-picker-empty';
-    empty.textContent = '置ける家具がまだないよ。どうぐやで買うか、宝箱で見つけてね。';
-    decorationPickerList.appendChild(empty);
-  } else {
-    ownedDefs.forEach(def => decorationPickerList.appendChild(createDecorationPickerCard(def)));
-  }
   const toggle = document.getElementById('btn-decoration-toggle-unowned') as HTMLButtonElement | null;
   if (toggle) {
     toggle.textContent = decorationPickerShowUnowned ? 'もっていない家具をとじる' : 'もっていない家具を見る';
     toggle.setAttribute('aria-expanded', String(decorationPickerShowUnowned));
   }
-  if (decorationPickerShowUnowned) {
-    const unownedHeader = document.createElement('div');
-    unownedHeader.className = `decoration-picker-section${justExpandedUnowned ? ' just-expanded' : ''}`;
-    unownedHeader.textContent = 'もっていない家具';
-    decorationPickerList.appendChild(unownedHeader);
-    DECORATION_THEME_ORDER.forEach(theme => {
-      const defs = DECORATION_ITEM_DEFS.filter(def => def.theme === theme && (decorationInventory[def.key] || 0) <= 0);
-      if (defs.length === 0) return;
-      const header = document.createElement('div');
-      header.className = `decoration-picker-section${justExpandedUnowned ? ' just-expanded' : ''}`;
-      header.textContent = theme;
-      decorationPickerList.appendChild(header);
-      defs.forEach(def => {
-        const card = createDecorationPickerCard(def);
-        if (justExpandedUnowned) card.classList.add('just-expanded');
-        decorationPickerList.appendChild(card);
-      });
+  if (decorationPickerTab === 'owned') {
+    const ownedDefs = DECORATION_ITEM_DEFS.filter(def => (decorationInventory[def.key] || 0) > 0);
+    if (ownedDefs.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'decoration-picker-empty';
+      empty.textContent = '置ける家具がまだないよ。どうぐやで買うか、宝箱で見つけてね。';
+      decorationPickerList.appendChild(empty);
+    } else {
+      ownedDefs.forEach(def => decorationPickerList.appendChild(createDecorationPickerCard(def)));
+    }
+    return;
+  }
+  // テーマタブ: 持っている家具を先に、もっていない家具は開いたときだけ後ろに出す
+  const themeDefs = DECORATION_ITEM_DEFS.filter(def => def.theme === decorationPickerTab);
+  const ownedThemeDefs = themeDefs.filter(def => (decorationInventory[def.key] || 0) > 0);
+  const unownedThemeDefs = themeDefs.filter(def => (decorationInventory[def.key] || 0) <= 0);
+  if (ownedThemeDefs.length === 0 && !decorationPickerShowUnowned) {
+    const empty = document.createElement('div');
+    empty.className = 'decoration-picker-empty';
+    empty.textContent = 'この種類の家具はまだ持っていないよ。下のボタンでもっていない家具を見てね。';
+    decorationPickerList.appendChild(empty);
+  }
+  ownedThemeDefs.forEach(def => decorationPickerList.appendChild(createDecorationPickerCard(def)));
+  if (decorationPickerShowUnowned && unownedThemeDefs.length > 0) {
+    const header = document.createElement('div');
+    header.className = `decoration-picker-section${justExpandedUnowned ? ' just-expanded' : ''}`;
+    header.textContent = 'もっていない家具';
+    decorationPickerList.appendChild(header);
+    unownedThemeDefs.forEach(def => {
+      const card = createDecorationPickerCard(def);
+      if (justExpandedUnowned) card.classList.add('just-expanded');
+      decorationPickerList.appendChild(card);
     });
   }
-  if (pickerWasOpen) decorationPickerList.scrollTop = prevPickerScrollTop; // loop56島
 }
 
 function openDecorationPicker(slotId?: string): void {

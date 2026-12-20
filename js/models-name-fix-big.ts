@@ -378,21 +378,10 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         p.face(0.42, 0.1);
         break;
       }
-      case 90: { // ジンジャーブレッド将軍: 明るく+アイシング+ボタン+将軍の記号
-        bigFixTint(model, (c: any) => { c.setRGB(1.9, 1.55, 1.2); }); // テクスチャ色の倍率を上げて暗いシルエットを明るく
-        p.face(0.8, 0.05, 0xffffff, 0xffffff, 0.13);
-        [0.62, 0.5, 0.38].forEach((y, i) => {
-          p.ball(s * 0.045, [0xe84a5f, 0x3fae5a, 0x3a7bd8][i]!, 0, y, 0.06, 'icingButton', [1, 1, 0.5]);
-        });
-        [-1, 1].forEach((side) => {
-          for (let i = 0; i < 4; i++) {
-            p.ball(s * 0.028, 0xffffff, side * (0.3 + i * 0.055), 0.62 - i * 0.045, 0.04, 'icingDots', [1, 1, 0.5]);
-            p.ball(s * 0.028, 0xffffff, side * (0.14 + i * 0.02), 0.24 - i * 0.05, 0.04, 'icingDots', [1, 1, 0.5]);
-          }
-        });
-        p.generalGear(0x7a3a1e, 1.04, evolved ? 2 : 1);
-        break;
-      }
+      // idx90(ジンジャーブレッド将軍)は対象外: 小修正側
+      // (models-name-fix.ts)が実測寸法基準でアイシング・ボタン・軍帽・
+      // 肩章まで完備しており、こちら(bind pose 箱基準)も重ねると
+      // 軍帽・肩章が頭から浮いて二重になっていた(2026/12/20 点検)。
       default:
         break;
     }
@@ -406,7 +395,7 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
 /** idx で引いて生成関数を包む。名前文字列には依存しない */
 function installBigFixModels(): void {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
-  const targets = [1, 9, 13, 15, 16, 17, 27, 29, 30, 33, 35, 36, 37, 38, 39, 40, 48, 51, 68, 73, 75, 84, 85, 87, 90];
+  const targets = [1, 9, 13, 15, 16, 17, 27, 29, 30, 33, 35, 36, 37, 38, 39, 40, 48, 51, 68, 73, 75, 84, 85, 87];
   targets.forEach((idx) => {
     const t = types[idx];
     if (!t) return;

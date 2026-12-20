@@ -30,7 +30,8 @@ check('getBossRematchLines が公開されている',
 check('EXボス再戦セリフがある',
   story.includes('getExBossRematchLines') && story.includes('また来たか。怒りの姿で、迎え撃つぞ！'));
 check('撃破記録があるときだけ再戦セリフを出す',
-  battleUi.includes('loreBossDefeatCounts[rematchBossName]') && battleUi.includes('defeatCount >= 1'));
+  // 2026/12/20: 記録は素の種族名で入るため、EXの「怒りの」を外した名前で引く
+  battleUi.includes('loreBossDefeatCounts[rematchRecordName]') && battleUi.includes('defeatCount >= 1'));
 check('再戦セリフは初回会話を繰り返さない経路(alreadySeen)で出す',
   battleUi.indexOf('getBossRematchLines') > battleUi.indexOf('if (alreadySeen)'));
 check('再戦セリフのあとは通常の戦闘開始へ進む',

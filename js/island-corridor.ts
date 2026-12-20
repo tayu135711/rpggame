@@ -405,6 +405,15 @@ function openShrineQuiz(questionIdx: number) {
   gateNoEl.innerHTML = dots.map(state => `<span class="shrine-gate-dot ${state}"></span>`).join('');
 
   titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
+  // 2026/12/20 追加(案C): 説明と実習をセットにする。問題の前に豆知識の本文を見せ、
+  // 答えの言葉だけ伏せ字にして、読んでから答える形にする。
+  // 報酬・判定・出題条件・解放条件・セーブ形式は変えない。
+  const triviaEl = document.getElementById('shrine-quiz-trivia');
+  if (triviaEl) {
+    const masked = String(quiz.correctContent || '').split(String(quiz.correctAnswer || '')).join('○○');
+    triviaEl.innerHTML = `<span style="color:var(--green); font-size:12px;">まめちしき</span>${quizContentHtml(masked)}`;
+    triviaEl.style.display = 'block';
+  }
   // 2026/12/03 追加(co): 問題文の前に問いかけ行を出す(問題文自体は説明文のまま)。
   qEl.style.display = '';
   qEl.innerHTML      = quizQuestionHtml(quiz.question);
@@ -442,6 +451,8 @@ function openShrineQuiz(questionIdx: number) {
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       qEl.style.display = 'none'; // 2026/12/16: 正解後は問題文を消す
+      const triviaTextEl = document.getElementById('shrine-quiz-trivia');
+      if (triviaTextEl) triviaTextEl.style.display = 'none';
       // 2026/12/16 追加(要望): 答えたらヒントボタンとヒント表示を隠す
       const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
       const hintTextEl = document.getElementById('shrine-quiz-hint');

@@ -82,8 +82,8 @@ console.log('-- モデル --');
     && segs.filter((m) => Math.abs(m.position.x + 0.26) < 0.001).length === 3
     && segs.filter((m) => Math.abs(m.position.x - 0.26) < 0.001).length === 3
     && segs.every((m) => Math.abs(m.position.z - 0.19) < 0.001));
-  const eyes = spheres.filter((m) => Math.abs(m.geometry.parameters.radius - 0.09) < 0.001);
-  const pupils = spheres.filter((m) => Math.abs(m.geometry.parameters.radius - 0.045) < 0.001);
+  const eyes = spheres.filter((m) => Math.abs(m.geometry.parameters.radius - 0.11) < 0.001);
+  const pupils = spheres.filter((m) => Math.abs(m.geometry.parameters.radius - 0.055) < 0.001);
   check('モデル: 目が2つ(白目)・瞳が2つある', eyes.length === 2 && pupils.length === 2);
   check('モデル: 瞳は白目より前に出ている', pupils.every((p) => eyes.some((e) => Math.abs(e.position.x - p.position.x) < 0.001 && p.position.z > e.position.z)));
   const mouth = boxes.find((m) => m.geometry.parameters.width === 0.3 && m.geometry.parameters.height === 0.06);

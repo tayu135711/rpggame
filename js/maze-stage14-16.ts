@@ -4847,7 +4847,7 @@ function nextMarket103Customer(): void {
     wrongNutrients.add(n);
     items.push(candidate);
   }
-  // 並びをシャッフルする(正解の位置が固定にならないように)
+  // 並びを入れ替える(正解の位置が固定にならないように)
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [items[i], items[j]] = [items[j]!, items[i]!];

@@ -249,27 +249,6 @@ function addChickenBanchoCollar(g: any): void {
   });
 }
 
-/** 骨付きニワトリ番長(進化形)の骨。頭の横に斜めに添える。 */
-function addChickenBone(g: any): void {
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0xf7f1de, flatShading: true, roughness: 0.6 });
-  const bone = new THREE.Group();
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.34, 8), boneMat);
-  shaft.userData.skipCharacterPolish = true;
-  bone.add(shaft);
-  [-0.17, 0.17].forEach((ey) => {
-    [-0.045, 0.045].forEach((ex) => {
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), boneMat);
-      knob.position.set(ex, ey, 0);
-      knob.userData.skipCharacterPolish = true;
-      bone.add(knob);
-    });
-  });
-  bone.position.set(0.42, 0.82, 0.12);
-  bone.rotation.z = -0.7;
-  bone.userData.banchoProp = 'bone';
-  g.add(bone);
-}
-
 /**
  * 素材モデルを作る。使えないときは null(= 従来の手組みモデルを使う)。
  * 高さは素材ごとの目標値にそろえ、足元を y=0 に置く。正面は +z(手組みと同じ)。
@@ -500,7 +479,7 @@ function installFoodMonsterModels(): void {
           return fallback;
         }
         if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
-        if (key === 'chickenBlob') addChickenBone(model); // 骨付きニワトリ番長
+        // 2026/12/20: 浮く骨は気持ち悪いため付けない(進化形はオーラで分かる)
         return model;
       };
       (wrapped as any).__foodMonster = key;

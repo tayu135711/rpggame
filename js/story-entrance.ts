@@ -41,8 +41,7 @@ let dialogueEntranceActive: DialogueEntranceState | null = null;
 const DIALOGUE_ENTRANCE_BUILDERS: Record<string, () => any> = {
   'タケオ':         () => (typeof window.buildTakeoNPC === 'function') ? window.buildTakeoNPC() : null,
   '桜餅': () => (typeof window.buildSweetPotatoNPC === 'function') ? window.buildSweetPotatoNPC() : null,
-  'イカ商人':       () => (typeof window.buildSquidMerchantNPC === 'function') ? window.buildSquidMerchantNPC() : null,
-  'シャッフルさん': () => (typeof window.buildFusionMerchantNPC === 'function') ? window.buildFusionMerchantNPC() : null,
+  'ムキムキマン':   () => (typeof window.buildMukimukiManNPC === 'function') ? window.buildMukimukiManNPC() : null,
 };
 
 /** 話者名からモデルのbuild関数を探す。無ければnull(呼び出し側は通常のshowDialogueにフォールバックする) */

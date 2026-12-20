@@ -8,7 +8,7 @@
      onComplete は分岐後も必ず1回だけ呼ばれる。
    ・パイロット5か所のデータ検証(3トーンの順序・クイズの正解印・反応行)と、
      全分岐を通す実動チェック(①②③は実データで全トーン/正解・不正解を通す)。
-   ・⑤イカ商人は island-shop.ts のソース検証(状態・回数・報酬の配線)。
+   ・⑤ムキムキマンは island-shop.ts のソース検証(状態・回数・報酬の配線)。
    ・旧セーブ互換: セーブ形式に必須項目を足していないこと、静的データに
      実行時関数(onChoose)が混ざっていないこと。
   実DOM(jsdom + 本物の index.html)に story.ts を読み込んで動かす。
@@ -313,9 +313,9 @@ function checkSourceToneChoice(name, relPath, title) {
   })());
   check('④: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
 
-  console.log('\n[パイロット⑤: イカ商人の会話内クイズ(ソース検証)]');
+  console.log('\n[パイロット⑤: ムキムキマンの会話内クイズ(ソース検証)]');
   const shopSrc = fs.readFileSync(path.join(repoRoot, 'js/island-shop.ts'), 'utf8');
-  const builderBlock = shopSrc.slice(shopSrc.indexOf('function getSquidMerchantChatQuizLines'), shopSrc.indexOf('function maybeOfferSquidChatQuiz'));
+  const builderBlock = shopSrc.slice(shopSrc.indexOf('function getDiamondShopChatQuizLines'), shopSrc.indexOf('function maybeOfferDiamondShopChatQuiz'));
   check('⑤: 会話内クイズの組み立て関数がある', builderBlock.length > 0);
   check('⑤: 問題表が3問ある', (shopSrc.match(/prompt: '魚に多くて|prompt: '野菜や果物に多くて|prompt: 'お豆腐に多くて/g) || []).length === 3);
   check('⑤: 正解と不正解が食い違っていない',
@@ -327,7 +327,7 @@ function checkSourceToneChoice(name, relPath, title) {
   check('⑤: 出題は1日1回(storyFlags の任意項目に日付キーを残す)',
     shopSrc.includes('squidChatQuizOfferedDay') && shopSrc.includes('getGameDayKey'));
   check('⑤: 初回紹介済みのときだけ、入店時に声をかける',
-    shopSrc.includes('seenDiamondShopMerchantIntro') && /maybeOfferSquidChatQuiz\(\);/.test(shopSrc));
+    shopSrc.includes('seenDiamondShopMerchantIntro') && /maybeOfferDiamondShopChatQuiz\(\);/.test(shopSrc));
 
   console.log('\n[拡大分(2026/12/09): STORY・村人・試練ボスの全点検]');
   let sweptChoices = 0;

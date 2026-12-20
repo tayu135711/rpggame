@@ -455,6 +455,8 @@ function vtOpenBoardNutritionQuiz(): void {
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = ''; // 回廊の鳥居ドットは掲示板クイズでは出さない
   // 2026/12/16 追加(要望): ヒントボタンは学びの回廊のクイズ用。掲示板クイズでは出さない
+  const triviaEl = document.getElementById('shrine-quiz-trivia');
+  if (triviaEl) triviaEl.style.display = 'none';
   const hintBtnEl = document.getElementById('btn-shrine-quiz-hint');
   const hintTextEl = document.getElementById('shrine-quiz-hint');
   if (hintBtnEl) hintBtnEl.style.display = 'none';

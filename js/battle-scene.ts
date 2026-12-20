@@ -1970,6 +1970,9 @@ function modelForStatusEntity(entity: any): any | null {
 
 /** 配置時に modelTopY が覚えられていないモデル用に、頭のローカルYをその場で測る */
 function measureModelTopY(model: any): number {
+  // 2026/12/20: 素材ボスは実測寸法を優先(bind箱だと頭位置がずれる)
+  const measuredTop = model && model.userData && model.userData.measuredSize;
+  if (measuredTop && measuredTop.height > 0.1) return measuredTop.bottom + measuredTop.height;
   if (!model || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function') return 1.2;
   try {
     const box = new THREE.Box3().setFromObject(model);
@@ -2226,6 +2229,8 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
 
 /** モデルの前面(+Z側)の半径をローカル単位で測る(盾を置く距離の基準。頭の modelTopY と同じ考え方) */
 function measureModelFrontRadius(model: any): number {
+  const measuredFront = model && model.userData && model.userData.measuredSize;
+  if (measuredFront && measuredFront.depth > 0.1) return measuredFront.depth / 2;
   if (!model || typeof THREE === 'undefined' || typeof THREE.Box3 !== 'function') return 0.35;
   // 頭上アイコンのスプライトは正面の測量に混ざるので、測る間だけ外す
   const icon = (model.userData && model.userData.statusOverheadIcon) || null;
@@ -3247,6 +3252,13 @@ function placeBattleModels(): void {
     allyModels.push(m);
   });
 
+  // 2026/12/20: アリーナでも通常ボスと同じ大きさにする素材ボス8体
+  const LIBRARY_BOSS_NAMES_FOR_ARENA = new Set([
+    'ジンジャーブレッド将軍', 'ぷかぷかいか', 'クラーケン大王', 'ブリトーファイター',
+    'まるパンファイター', 'バーガーファイター', 'パンプキンナイト', 'わたあめおばけ',
+    '大将軍ジンジャーブレッド', 'よるのぷかぷかいか', '深海のクラーケン大王', '炎のブリトーファイター',
+    '目覚めのまるパンファイター', '黄金バーガーファイター', '黄金パンプキンナイト', '虹色わたあめおばけ',
+  ]);
   // 敵モデル
   if (battleState && battleState.enemies) {
     const layout = getEnemyLayout(battleState.enemies.length);
@@ -3255,7 +3267,7 @@ function placeBattleModels(): void {
       const m = e.type && typeof e.type.build === 'function' ? e.type.build() : new THREE.Object3D();
       // 2026/12/16 修正: 無限の島の中ボス・最深部ボス(isInfiniteBoss)もボス扱いにし、
       // 倒れるモーション+黒い霧とボス待機が効くようにする(数値・判定は不変)
-      const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss || e.isInfiniteBoss);
+      const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss || e.isInfiniteBoss || (e.isArenaBattle && e.type && LIBRARY_BOSS_NAMES_FOR_ARENA.has(String(e.type.name || '').replace(/^怒りの/, ''))));
       // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
       const isNightmareClown = !!(e as any).isNightmareClown;
       // 2026/12/13 追加(ユーザー要望): カビカビ船長は船長格として一回り大きく威圧感を出す。
@@ -3282,9 +3294,17 @@ function placeBattleModels(): void {
       // 2026/12/20 修正(全体バグ点検): EXボスは spawnExBoss で「怒りの〜」へ
       // 改名されるため、表は素の種族名で引く(外さないとクラーケン高さ2.44→1.28、
       // まるパン2.11→1.23まで潰れていた。pickBossSpeechLine と同じ流儀)。
-      const libraryBossBaseName = e.type ? String(e.type.name || '').replace(/^怒りの/, '') : '';
+      const libraryBossBaseName = e.type ? String(e.type.name || '').replace(/^怒りの/, '')
+        .replace('大将軍ジンジャーブレッド', 'ジンジャーブレッド将軍')
+        .replace('よるのぷかぷかいか', 'ぷかぷかいか')
+        .replace('深海のクラーケン大王', 'クラーケン大王')
+        .replace('炎のブリトーファイター', 'ブリトーファイター')
+        .replace('目覚めのまるパンファイター', 'まるパンファイター')
+        .replace('黄金バーガーファイター', 'バーガーファイター')
+        .replace('黄金パンプキンナイト', 'パンプキンナイト')
+        .replace('虹色わたあめおばけ', 'わたあめおばけ') : '';
       const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[libraryBossBaseName] : undefined;
-      const isBurgerBoss = !!e.type && e.type.name === 'バーガーファイター';
+      const isBurgerBoss = !!e.type && libraryBossBaseName === 'バーガーファイター';
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
@@ -3294,7 +3314,7 @@ function placeBattleModels(): void {
       const rawHeight = measured ? measured.height : bounds.max.y - bounds.min.y;
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
-      const isGiantBoss = isBossType && !!e.isBoss && !!e.type && (e.type.name === 'おにぎりロード' || e.type.name === 'バーガーファイター');
+      const isGiantBoss = isBossType && !!(e.isBoss || e.isArenaBattle) && !!e.type && (e.type.name === 'おにぎりロード' || libraryBossBaseName === 'バーガーファイター');
       // 2026/12/13追加: 裏ボスおこげ龍も巨大化する(長い胴体が通常ボスの
       // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
       const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');
@@ -3307,7 +3327,9 @@ function placeBattleModels(): void {
         'ジンジャーブレッド将軍': 2.95, 'クラーケン大王': 2.6, 'パンプキンナイト': 2.15,
         'ぷかぷかいか': 2.45, 'ブリトーファイター': 2.45, 'まるパンファイター': 2.45, 'わたあめおばけ': 2.45,
       };
-      const libraryBossHeight = e.isBoss && e.type ? LIBRARY_BOSS_HEIGHT[libraryBossBaseName] : undefined;
+      // 2026/12/20 監視係判断: アリーナ(isBoss=falseで生成)でも素材ボスは
+      // 通常ボスと同じ高さ表を使う(通常敵の高さ1.4〜1.6に潰れていた)。
+      const libraryBossHeight = (e.isBoss || e.isArenaBattle) && e.type ? LIBRARY_BOSS_HEIGHT[libraryBossBaseName] : undefined;
       const targetHeight = libraryBossHeight !== undefined ? libraryBossHeight
         : isDragonBoss
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)

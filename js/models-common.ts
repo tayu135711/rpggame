@@ -966,6 +966,14 @@ function createBootsMesh(rarity: 1 | 2 | 3 | 4 | 5, variantKey: string = 'base')
  * モデルが拡大・移動済みでも、ワールド座標をモデル座標へ戻して返す。
  */
 function equipmentBodyLocalBox(model: any): any {
+  // 2026/12/20: 素材ボスは実測寸法を本体の箱にする(bind箱だと装備・オーラがずれる)
+  const measuredEquip = model && model.userData && model.userData.measuredSize;
+  if (measuredEquip) {
+    const cx = measuredEquip.centerX || 0;
+    return new THREE.Box3(
+      new THREE.Vector3(cx - measuredEquip.width / 2, measuredEquip.bottom, -measuredEquip.depth / 2),
+      new THREE.Vector3(cx + measuredEquip.width / 2, measuredEquip.bottom + measuredEquip.height, measuredEquip.depth / 2));
+  }
   model.updateMatrixWorld?.(true);
   const box = new THREE.Box3();
   const tmp = new THREE.Box3();
@@ -1807,8 +1815,17 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   // 主人公は固有の影を持つため除外し、モンスター/NPCへ柔らかい接地影を補う。
   const box = new THREE.Box3().setFromObject(model);
   const center = box.getCenter(new THREE.Vector3());
-  const width = Math.max(0.45, box.max.x - box.min.x);
-  const depth = Math.max(0.35, box.max.z - box.min.z);
+  let width = Math.max(0.45, box.max.x - box.min.x);
+  let depth = Math.max(0.35, box.max.z - box.min.z);
+  // 2026/12/20: 素材ボスの接地影は実測寸法基準(bind箱だと影が巨大/中心ずれ)。
+  // 影はモデル直下のローカル座標に置くため、中心・足元もローカル実測で合わせる。
+  const measuredShadow = model.userData && model.userData.measuredSize;
+  if (measuredShadow) {
+    width = Math.max(0.45, measuredShadow.width);
+    depth = Math.max(0.35, measuredShadow.depth);
+    center.set(measuredShadow.centerX || 0, measuredShadow.bottom, 0);
+    box.min.y = measuredShadow.bottom;
+  }
   if (!model.userData.shadow) {
     // 共通のぼかし接地影 (足元幅の約1.15倍。硬い円板より浮いて見えない)
     const contactShadow = createGroundShadow({

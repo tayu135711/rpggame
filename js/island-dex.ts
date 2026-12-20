@@ -1803,6 +1803,9 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       const bounds = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       bounds.getSize(size);
+      // 2026/12/20: 素材ボスは実測寸法を優先(bind箱だと棚で潰れる/浮く)
+      const measuredFridge = model.userData && model.userData.measuredSize;
+      if (measuredFridge) size.set(measuredFridge.width, measuredFridge.height, measuredFridge.depth);
       // 高さだけでそろえると、横に広いキャラ(平たいケーキなど)が隣の仲間に重なるので、横幅の上限も設ける
       if (size.y > 0) {
         const widest = Math.max(size.x, size.z, 0.01);
@@ -1811,7 +1814,10 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       const scaledBounds = new THREE.Box3().setFromObject(model);
       const feetY = shelfFeetY[shelf];
       if (feetY === undefined) return;
-      const baseY = feetY - scaledBounds.min.y;
+      // 実測寸法の足元(bottom、補正後は0)で棚に接地させる
+      const baseY = measuredFridge
+        ? feetY - measuredFridge.bottom * model.scale.y
+        : feetY - scaledBounds.min.y;
       const baseX = (slot - (inRow - 1) / 2) * spacing;
       const baseZ = 0.1 + (slot % 2) * 0.25;
       model.position.set(baseX, baseY, baseZ);
@@ -1829,6 +1835,10 @@ function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: numbe
       // (spacing*0.85)でも互いに寄ったときに重ならない上限も守る。
       const displaySize = new THREE.Vector3();
       scaledBounds.getSize(displaySize);
+      if (measuredFridge) displaySize.set(
+        measuredFridge.width * model.scale.x,
+        measuredFridge.height * model.scale.y,
+        measuredFridge.depth * model.scale.z);
       const halfW = Math.max(0.01, displaySize.x / 2);
       // 両隣とも同じ上限式なら、互いに寄っても中心間隔 spacing を超えない
       const noOverlapRadiusX = Math.max(0, spacing * 0.5 - halfW);
@@ -4413,6 +4423,13 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   const box = new THREE.Box3().setFromObject(_viewerModel);
   const size = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
+  // 2026/12/20: 素材ボスは実測寸法を優先(bind箱だと図鑑で小さく/中心がずれる)
+  const measuredViewer = _viewerModel.userData && _viewerModel.userData.measuredSize;
+  if (measuredViewer) {
+    size.set(measuredViewer.width, measuredViewer.height, measuredViewer.depth);
+    center.set(measuredViewer.centerX || 0, measuredViewer.bottom + measuredViewer.height / 2, 0);
+    box.min.y = measuredViewer.bottom;
+  }
   const maxDim = Math.max(size.x, size.y, size.z, 0.6);
   _viewerMaxDim = Math.max(size.x, size.y, size.z, 0.3);
 

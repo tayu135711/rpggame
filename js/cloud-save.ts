@@ -2363,8 +2363,9 @@ async function cloudInitOnce(): Promise<void> {
   const hasLocal = !!cloudLocalSaveData();
   const dismissedRecently = Date.now() - cloudState.setupDismissedAt < 7 * 24 * 3600 * 1000;
   if (!dismissedRecently) {
-    // 起動時の初期設定案内から引き継ぎ入力へ進んで「やめる」した場合だけ、
-    // 案内を7日間抑制する。設定から自分で開いた場合は抑制しない。
+    // 起動時に出た初期設定案内を「あとで」／Escapeで閉じた場合と、
+    // そこから引き継ぎ入力へ進んで「やめる」した場合だけ、案内を7日間
+    // 抑制する。設定から自分で開いた場合は抑制しない。
     cloudShowSetupDialog(!hasLocal, true);
   } else {
     cloudSetStatus('local');
@@ -2508,9 +2509,12 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
   }
 }
 
-function cloudShowSetupDialog(isNewPlayer: boolean, dismissSetupOnRedeemCancel = false): void {
+function cloudShowSetupDialog(isNewPlayer: boolean, dismissSetupOnCancel = false): void {
   // 2026/12/15 修正(セーブ夜間点検): 「あとで」を明示し、選んだら猶予期間は
   // 案内を繰り返さない。始める・コードで引き継ぐ・あとでの3択にする。
+  // 2026/12/20 修正(監視係判断): 7日間抑制は起動時に出た案内を閉じた場合だけ。
+  // 設定の「自動保存を始める」から自分で開いて閉じた場合は抑制しない
+  // (引き継ぎ入力の「やめる」と同じ原則)。
   const modal = cloudBuildModal('セーブの自動保存');
   const desc = document.createElement('p');
   desc.textContent = isNewPlayer
@@ -2524,13 +2528,15 @@ function cloudShowSetupDialog(isNewPlayer: boolean, dismissSetupOnRedeemCancel =
   }));
   modal.body.append(cloudModalButton('コードで引き継ぐ', () => {
     modal.remove();
-    cloudOpenRedeemDialog(dismissSetupOnRedeemCancel);
+    cloudOpenRedeemDialog(dismissSetupOnCancel);
   }));
   const dismissSetup = () => {
-    cloudState.setupDismissedAt = Date.now();
-    cloudState.bootstrapWanted = false;
-    cloudSaveState(cloudState);
-    cloudSetStatus('local');
+    if (dismissSetupOnCancel) {
+      cloudState.setupDismissedAt = Date.now();
+      cloudState.bootstrapWanted = false;
+      cloudSaveState(cloudState);
+      cloudSetStatus('local');
+    }
     modal.remove();
   };
   modal.body.append(cloudModalButton('あとで', dismissSetup));

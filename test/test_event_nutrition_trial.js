@@ -183,5 +183,8 @@ check('突きつけ以外の画面では3D描画を止め、幕が変わると�
   eventSrc.includes('else if (nutritionTrialCourtCleanup)')
     && eventSrc.includes('selectedTestimony = 0;'));
 
+check('突きつけ場面は全画面3Dで表示される',
+  eventSrc.includes('nt-fullscreen'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

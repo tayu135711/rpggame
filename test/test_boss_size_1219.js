@@ -17,9 +17,11 @@ function ok(cond, label) {
 
 // 素材キー -> [名前, 戦闘目標高さ, 戦闘幅上限, フィールド目標高さ, フィールド幅上限]
 const BOSSES = {
-  gingerbreadMan: ['ジンジャーブレッド将軍', 2.6, 2.15, 3.6, 3.9],
+  // 2026/12/20 厳し目再評価: ジンジャーは戦闘目標高さ2.6→2.95・幅上限2.3、
+  // クラーケンはフィールド幅上限5.0→5.6(会話・フィールドで小さく見えた)
+  gingerbreadMan: ['ジンジャーブレッド将軍', 2.95, 2.3, 3.6, 3.9],
   squidBoss: ['ぷかぷかいか', 2.45, 2.15, 3.6, 3.9],
-  kraken: ['クラーケン大王', 2.6, 4.1, 3.6, 5.0],
+  kraken: ['クラーケン大王', 2.6, 4.1, 3.6, 5.6],
   tacoFighter: ['ブリトーファイター', 2.45, 2.6, 3.6, 3.9],
   arepaFighter: ['まるパンファイター', 2.45, 3.7, 3.6, 4.8],
   hamburguerFighter: ['バーガーファイター', 3.1, 5.0, 4.3, 5.6],
@@ -34,8 +36,11 @@ for (const [key, [name, bTarget, bCap, fTarget, fCap]] of Object.entries(BOSSES)
   const [w, h] = [parseFloat(m[1]), parseFloat(m[2])];
   const battleH = h * Math.min(bTarget / h, bCap / w);
   const fieldH = h * Math.min(fTarget / h, fCap / w);
-  ok(battleH >= 1.9 && battleH <= 2.65, `${name} 戦闘高さ ${battleH.toFixed(2)} が 1.9〜2.65`);
+  ok(battleH >= 1.9 && battleH <= 3.0, `${name} 戦闘高さ ${battleH.toFixed(2)} が 1.9〜3.0`);
   ok(fieldH >= 2.45 && fieldH <= 3.65, `${name} フィールド高さ ${fieldH.toFixed(2)} が 2.45〜3.65`);
+  // 2026/12/20: 個別に引き上げた2体の実効高さが実際に上がっていること
+  if (key === 'gingerbreadMan') ok(battleH >= 2.85, `ジンジャーブレッド戦闘高さ ${battleH.toFixed(2)} >= 2.85`);
+  if (key === 'kraken') ok(fieldH >= 3.25, `クラーケンフィールド高さ ${fieldH.toFixed(2)} >= 3.25`);
 }
 
 // 正規化側が実測寸法を優先すること
@@ -51,6 +56,19 @@ for (const name of ['クラーケン大王', 'ブリトーファイター', 'ま
 for (const name of ['クラーケン大王', 'まるパンファイター', 'パンプキンナイト']) {
   ok(maze.includes(`'${name}':`), `フィールド幅上限に ${name}`);
 }
+// 2026/12/20 厳し目再評価の実値がソース側の表にあること
+ok(battle.includes("'ジンジャーブレッド将軍': 2.95"), '戦闘目標高さ表にジンジャー2.95');
+ok(battle.includes("'ジンジャーブレッド将軍': 2.3"), '戦闘幅上限表にジンジャー2.3');
+ok(maze.includes("'クラーケン大王': 5.6"), 'フィールド幅上限表にクラーケン5.6');
+// 明るさ補正: 複製済みの個体材質だけを明るくし、共有材質を汚さないこと。
+// ジンジャーは名前修正側の上限(maxColor)で打ち消されないこと。
+ok(food.includes("key === 'kraken' || key === 'gingerbreadMan'"), 'クラーケン/ジンジャーの明るさ補正がある');
+ok(food.indexOf('o.material = Array.isArray(o.material)')
+  < food.indexOf("key === 'kraken' || key === 'gingerbreadMan'"),
+  '明るさ補正は材質複製の後に当てる(共有材質を汚さない)');
+const nameFixSrc = nameFix;
+ok(nameFixSrc.includes('maxColor: 2.0'), 'ジンジャーの色調整上限が緩められている(maxColor)');
+
 // バーガーは会話・フィールド配置・戦闘で巨大化の決まりがそろうこと
 ok((maze.match(/バーガーファイター' \? 5\.6/g) || []).length >= 2, 'バーガー幅上限5.6が会話と配置の両方');
 ok(battle.includes('isBurgerBoss && isGiantBoss'), 'バーガー戦闘巨大化の専用値');

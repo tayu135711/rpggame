@@ -786,10 +786,14 @@ if (typeof window !== 'undefined') (window as any).bossDialogueSideScore = bossD
 
 /**
  * プレイヤーが喋るときの構図(純粋関数・テスト対象、2026/12/17 追加)。
- * ボスの少し上後方から主人公を見る三人称視点。ボスは門の手前1.65に
- * 立つため、カメラが門の向こうへ出ないよう後ろへの距離は抑え、
- * 横へずらしてボスの肩越しに主人公が見える形にする。舞台セットは
- * 置かず、背景は門・壁・地面そのもの(ボス発話の構図と同じ)。
+ * ボスの上後方から主人公を見る三人称視点。舞台セットは置かず、
+ * 背景は門・壁・地面そのもの(ボス発話の構図と同じ)。
+ * 2026/12/20 厳し目再評価: 従来はカメラがボスに近すぎ(back最大1.75)、
+ * 全ボスで背中・頭が右前景に大きく切れて画面の約半分を塞いでいた。
+ * ボス後方へさらに引き・横へずらし・少し上げて、ボスは前景の肩として
+ * 小さめに収まり、主人公が中央で読める構図にした。門や壁が視線に
+ * 入る分は既存の壁フェード(fadeBossDialogueWalls、両視点対象)が
+ * 薄くする。ボス発話側の構図は変えていない。
  */
 function computeBossDialoguePlayerShot(opts: {
   bossX: number; bossZ: number; playerX: number; playerZ: number;
@@ -804,20 +808,28 @@ function computeBossDialoguePlayerShot(opts: {
   const sideZ = -axisX * sign;
   // 狭いPC横画面ほど横の余白が少ないため、少し引いて頭の縁を収める。
   const aspectPull = Math.max(1, Math.min(1.18, 2.05 / Math.max(1.2, opts.aspect || 1.78)));
-  const back = Math.max(1.3, Math.min(1.75, (0.95 + opts.bossSpan * 0.16) * aspectPull));
-  // 横へずらしつつ、ボスの頭頂より上から見る。横に広いボス(ケーキ王)は
-  // 横ずらしだけだと体に主人公が隠れ、低すぎると頭頂が画面を覆う。
-  // 先端適用後の実測でも主人公の下半身がケーキに隠れて顔だけのぞく
-  // 形だったため、横ずらしと高さをもう一段増やして肩越しに体まで
-  // 見える形にした(2026/12/17 実ブラウザ撮影で確認)
-  const sideOff = Math.max(1.55, Math.min(4.8, (0.92 + opts.bossSpan * 0.62) * aspectPull));
+  // 離れた二人(衛兵会話)は主人公が遠くて小さくなりすぎるため、
+  // 間隔が大きいほど後方への引きを弱める(横ずらしは肩越し維持のため
+  // 弱め方は控えめ)。通常の門(間隔約3)では弱めない。
+  const wide = Math.max(0, Math.min(1, (axisLen - 3.5) / 6));
+  // ボス後方への引き: 従来1.3〜1.75 → 2.2〜3.6。ボスの幅が大きいほど
+  // 引き、カメラとボス中心の距離を確保して背中・頭の切れを防ぐ。
+  const back = Math.max(2.2, Math.min(3.6, (1.6 + opts.bossSpan * 0.34) * aspectPull))
+    * (1 - wide * 0.5);
+  // 横ずらし: 従来1.55〜4.8 → 2.7〜6.2。ボスを前景の肩として画面の
+  // 端へ寄せ、主人公を中央に残す。横に広いボスほど大きくずらす。
+  const sideOff = Math.max(2.7, Math.min(6.2, (1.45 + opts.bossSpan * 0.72) * aspectPull))
+    * (1 - wide * 0.25);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
-  const camY = Math.max(3.6, Math.min(5.4, opts.bossHeight + 1.7));
+  // 高さ: 従来「身長+1.7(3.6〜5.4)」→「身長+2.05(4.2〜6.2)」。
+  // 少し上げて頭頂が画面を覆わず、肩越しに主人公の体まで見える形にする。
+  const camY = Math.max(4.2, Math.min(6.2, opts.bossHeight + 2.05));
   // 注視点は主人公の胸元。少しだけボス寄りにして肩越しの構図にする
-  const lookX = opts.playerX - axisX * 0.2;
-  const lookZ = opts.playerZ - axisZ * 0.2;
-  const lookY = 1.0;
+  // (従来0.2→0.35。引いた分、主人公が中央から外れないよう寄せ直す)
+  const lookX = opts.playerX - axisX * 0.35;
+  const lookZ = opts.playerZ - axisZ * 0.35;
+  const lookY = 1.05;
   return {
     axisX, axisZ,
     bossX: opts.bossX, bossZ: opts.bossZ,

@@ -3275,6 +3275,9 @@ function placeBattleModels(): void {
       const LIBRARY_BOSS_SPAN_CAP: Record<string, number> = {
         'クラーケン大王': 4.1, 'ブリトーファイター': 2.6,
         'まるパンファイター': 3.7, 'パンプキンナイト': 2.9, 'わたあめおばけ': 2.9,
+        // 2026/12/20: ジンジャーブレッドの目標高さ引き上げ(下記)に合わせ、
+        // 幅上限の既定2.15で頭打ちにならないよう個別に広げる
+        'ジンジャーブレッド将軍': 2.3,
       };
       const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[e.type.name] : undefined;
       const isBurgerBoss = !!e.type && e.type.name === 'バーガーファイター';
@@ -3294,7 +3297,10 @@ function placeBattleModels(): void {
       // 2026/12/19 厳し目評価: 画面圧で個別調整。ジンジャー/クラーケンは大きく、
       // 横に広いパンプキンは近すぎるため控えめに。
       const LIBRARY_BOSS_HEIGHT: Record<string, number> = {
-        'ジンジャーブレッド将軍': 2.6, 'クラーケン大王': 2.6, 'パンプキンナイト': 2.15,
+        // 2026/12/20 厳し目再評価: ジンジャーブレッドは戦闘で遠く暗く
+        // 背景に埋もれていたため目標高さ2.6→2.95へ微増(明るさ補正は
+        // models-food-monsters.ts の複製時。数値・判定等は不変)
+        'ジンジャーブレッド将軍': 2.95, 'クラーケン大王': 2.6, 'パンプキンナイト': 2.15,
         'ぷかぷかいか': 2.45, 'ブリトーファイター': 2.45, 'まるパンファイター': 2.45, 'わたあめおばけ': 2.45,
       };
       const libraryBossHeight = e.isBoss && e.type ? LIBRARY_BOSS_HEIGHT[e.type.name] : undefined;

@@ -2825,20 +2825,38 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ジンジャーブレッド将軍': { signatureMotion: 'jump', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'squash', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter', fxColor: 0xb06a2c },
   '大将軍ジンジャーブレッド': { signatureMotion: 'jump', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'both', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'fountain', fxColor: 0xd98a3a },
   // イカ: 触手を波打たせて回る。待機は水中を漂う float、被弾はのけぞる lean。
-  'ぷかぷかいか': { signatureMotion: 'spin', flavor: 'wave', idleStyle: 'float', idleSpeed: 0.8, armStyle: 'spread', hitStyle: 'lean', defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
-  'よるのぷかぷかいか': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'glideCircle', hitStyle: 'slide', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
+  // 2026/12/20: 1クリップ素材4体の差を広げる。イカは「遅く・大きく漂う」方向。
+  // flavorFreq: 2 に固定すると wave の上下は sin(tπ) で常に上向きになり、
+  // 振幅を上げても地面へ沈まない。待機 float も idleAmp 1.3 で最下点が
+  // 0.16-0.08*1.3=0.056 と地面より上に残る(味方のコマンド選択中でも 0.02)。
+  'ぷかぷかいか': { signatureMotion: 'spin', flavor: 'wave', flavorAmp: 1.35, flavorFreq: 2, idleStyle: 'float', idleSpeed: 0.6, idleAmp: 1.3, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.25, defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
+  'よるのぷかぷかいか': { signatureMotion: 'spin', flavor: 'orbit', flavorAmp: 1.3, idleStyle: 'glideCircle', idleSpeed: 0.65, idleAmp: 1.3, hitStyle: 'slide', hitAmp: 1.2, fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
   // クラーケン: 内蔵 Spin は必殺側の見せ場に残し、通常は触手の重い bodyslam。
   'クラーケン大王': { signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
   '深海のクラーケン大王': { signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
   // ブリトー: 格闘家のフットワーク zigzag + 左右交互のパンチ(alternate)。
-  'ブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', idleStyle: 'bounce', idleSpeed: 1.25, armStyle: 'alternate', hitStyle: 'recoil', defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
-  '炎のブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', idleStyle: 'hopSteps', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
+  // 2026/12/20: ブリトーは「軽快な速さ」方向。flavorFreq: 4 で zigzag を
+  // 2往復のフットワークにし、横ずれは最大 0.20*1.35=0.27、上下は動かない
+  // ので接地は崩れない。待機も速く(idleSpeed 1.45/進化形 1.5)。
+  'ブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', flavorAmp: 1.35, flavorFreq: 4, idleStyle: 'bounce', idleSpeed: 1.45, idleAmp: 1.15, armStyle: 'alternate', hitStyle: 'recoil', hitAmp: 1.15, defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
+  '炎のブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.5, idleAmp: 1.2, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
   // まるパン: 丸い体を潰して跳ねる smash + squash。ブリトーの軽快さと逆の重さ。
-  'まるパンファイター': { signatureMotion: 'smash', flavor: 'squash', idleStyle: 'squashPulse', armStyle: 'both', hitStyle: 'shake', defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
-  '目覚めのまるパンファイター': { signatureMotion: 'smash', flavor: 'doubleHop', idleStyle: 'bounce', hitStyle: 'hop', fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
+  // 2026/12/20: まるパンは「遅く・大きく潰れる」方向。flavorAmp 1.3 で
+  // 縦は最大 1-0.22*1.3=0.714 倍まで潰れ、横は +20.8% 膨らむ。上下の
+  // 味付けは上向きだけなので沈まない。待機 squashPulse も遅く大きく。
+  'まるパンファイター': { signatureMotion: 'smash', flavor: 'squash', flavorAmp: 1.3, flavorFreq: 2, idleStyle: 'squashPulse', idleSpeed: 0.75, idleAmp: 1.25, armStyle: 'both', hitStyle: 'shake', hitAmp: 1.3, defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
+  '目覚めのまるパンファイター': { signatureMotion: 'smash', flavor: 'doubleHop', flavorAmp: 1.25, idleStyle: 'bounce', idleSpeed: 1.1, idleAmp: 1.2, hitStyle: 'hop', hitAmp: 1.2, fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
   // バーガー: 層を転がして行進する roll + doubleHop。防御は回転ガード。
-  'バーガーファイター': { signatureMotion: 'roll', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'pump', hitStyle: 'hop', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xe0a85a },
-  '黄金バーガーファイター': { signatureMotion: 'roll', flavor: 'spinTwirl', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffd36b },
+  // 2026/12/20: バーガーは4体で一番差が小さかったため flavorAmp を
+  // 目安(1.2〜1.35)より大きい 1.55 にする。理由: roll 本体の回転が
+  // シルエットを支配し、doubleHop の跳ねは包絡線 env との積で実効最大が
+  // 0.24*1.55*0.77≒0.29 に留まる(amp 1.35 の他キャラの跳ねと同程度)。
+  // 潰れも最大 1-0.08*1.55=0.876 倍で、転がりの余韻だけが読める。
+  // 進化形 spinTwirl は roll と軸が重なるため回転味付けが 0.3 倍に
+  // 弱められており、amp は上下(最大 0.12*1.45=0.17)にしか効かないので
+  // こちらも 1.45 と大きめにする。待機は遅い行進 stomp/spinSlow。
+  'バーガーファイター': { signatureMotion: 'roll', flavor: 'doubleHop', flavorAmp: 1.55, idleStyle: 'stomp', idleSpeed: 0.7, idleAmp: 1.2, armStyle: 'pump', hitStyle: 'hop', hitAmp: 1.3, defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xe0a85a },
+  '黄金バーガーファイター': { signatureMotion: 'roll', flavor: 'spinTwirl', flavorAmp: 1.45, idleStyle: 'spinSlow', idleSpeed: 0.85, idleAmp: 1.25, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffd36b },
   // パンプキン: 騎士の礼 bowDip + 剣の slash。号令バフは raise。
   'パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'bowDip', idleStyle: 'nod', armStyle: 'right', hitStyle: 'recoil', hitAmp: 0.7, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'rise', fxColor: 0xff9a3a },
   '黄金パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'dashPause', idleStyle: 'armWave', hitStyle: 'lean', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xffc14e },

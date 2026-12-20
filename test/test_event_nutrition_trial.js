@@ -179,5 +179,9 @@ check('証言は村人の立ち絵つき、証拠は立ち絵とセリフつき�
   eventSrc.includes('villagerPortrait') && eventSrc.includes('nt-evidence-found')
     && eventSrc.includes('これが証拠になりそうだ'));
 
+check('突きつけ以外の画面では3D描画を止め、幕が変わると立ち絵の話者を戻す',
+  eventSrc.includes('else if (nutritionTrialCourtCleanup)')
+    && eventSrc.includes('selectedTestimony = 0;'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

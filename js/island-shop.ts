@@ -1067,7 +1067,7 @@ function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) {
           <span style="align-self:center;font-size:12px;">買う個数</span>
           ${[1, 5, 10, 30].map(q => `<button class="shop-category-btn shop-qty-btn ${shopBuyQty === q ? 'active' : ''}" data-qty="${q}">${q}こ</button>`).join('')}
           <span style="align-self:center;font-size:12px;">（上限99こ）</span></div>` : ''}
-        <div class="shop-item-desc">${count > 0 ? `${total}コインで ${count}こ買う（買ったあと ${pend.current + count}こ）${creditNote}` : 'いまは買えないよ（コイン不足か上限）'}</div>
+        <div class="shop-item-desc">${count > 0 ? (pend.id === 'btn-buy-rod' ? `${total}コインで買う（所持金 ${coinCount}コイン → ${coinCount - total}コイン）` : `${total}コインで ${count}こ買う（買ったあと ${pend.current + count}こ）${creditNote}`) : 'いまは買えないよ（コイン不足か上限）'}</div>
         <div class="shop-confirm-actions">
           <button class="btn shop-entry-btn" id="btn-item-shop-confirm-buy" ${count <= 0 ? 'disabled' : ''}>買う</button>
           <button class="btn shop-entry-btn" id="btn-item-shop-confirm-back">やめる</button>
@@ -1128,12 +1128,21 @@ function renderItemShopList(justBoughtBtnId?: string, justSwitched = false) {
     });
     return;
   }
-  // 買うボタンは個数・確認画面へ(誤タップ防止)。実際の購入は確認画面から dispatchShopBuy
+  // 2026/12/20 購入確認の統一(監視係判断): 確認は取り返しのつかないものだけ1回。
+  // 竿(高額・段階アップ)は確認画面1回だけ(旧・確認画面+ダイアログの二重確認を解消)。
+  // まとめ買い(くすり・素材)は個数選択画面が確認を兼ねる。
+  // 安い単品(えさ・とくせいえさ・家具)は村の店・屋台の消耗品と同じ即購入にそろえる。
+  // ダイヤ購入・装備売却・船パーツ・島拡張・村の一度だけの高い品・非常食(ツケ)は
+  // 取り返しがつかない/希少通貨のため従来どおり確認1回を残す。
   itemShopListEl.querySelectorAll('.shop-rows .shop-buy-btn[id^="btn-buy-"]').forEach(btn => {
     btn.addEventListener('click', (ev) => {
       ev.preventDefault(); ev.stopPropagation();
       const el = btn as HTMLButtonElement;
       if (el.disabled) return;
+      if (['btn-buy-bait', 'btn-buy-premium-bait'].includes(el.id) || el.classList.contains('btn-buy-decoration')) {
+        dispatchShopBuy(el.id);
+        return;
+      }
       const row = el.closest('.shop-item-row');
       const name = row?.querySelector('.shop-item-name')?.textContent?.trim() || 'しょうひん';
       const desc = row?.querySelector('.shop-item-desc')?.textContent || '';
@@ -1855,9 +1864,9 @@ function buyFishingRod() {
     triggerSweetPotatoReaction('sad');
     return;
   }
-  const doBuyRod = () => {
-    // 確認中に条件が変わっていたら買わない(再チェック)
-    if (fishingRodTier !== nextTier - 1 || coins < rod.price) return;
+  // 2026/12/20: 確認はどうぐやの確認画面1回だけ。ここでは二度目の
+  // ダイアログを出さず、そのまま買う(条件は上で再チェック済み)。
+  {
     coins -= rod.price;
     if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
     fishingRodTier = nextTier;
@@ -1878,20 +1887,7 @@ function buyFishingRod() {
     triggerSweetPotatoReaction('happy');
     if (typeof saveGame === 'function') saveGame(false);
     renderItemShopList('btn-buy-rod');
-  };
-  // 2026/12/10 誤タップ点検: 600/2500コインの大きな買い物は確認を挟む(消耗品の即買いは従来どおり)。
-  // 確認UIが無い環境では従来どおり即購入する(テスト環境の互換)。
-  if (typeof openConfirmDialog !== 'function') { doBuyRod(); return; }
-  const opened = openConfirmDialog({
-    id: 'rod-buy-confirm',
-    message: `${rod.name}を ${rod.price}コインで買いますか？\n（所持金 ${coins}コイン → ${coins - rod.price}コイン）`,
-    yesLabel: '買う',
-    noLabel: 'やめる',
-    initialFocus: 'no',
-    keyboardFollowsFocus: true,
-    onYes: doBuyRod,
-  });
-  if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
+  }
 }
 
 function buyBait() {

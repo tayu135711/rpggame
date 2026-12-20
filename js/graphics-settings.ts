@@ -475,6 +475,10 @@ function gfxOpenSettings(): void {
   if (cs && typeof cs.refreshDisplayName === 'function') cs.refreshDisplayName();
   // 2026/12/19 追加: 「もうひとつの続きに戻す」入口は開くたびに控えの有無を見直す
   if (typeof (window as any).refreshConflictBackupEntry === 'function') (window as any).refreshConflictBackupEntry();
+  // 2026/12/20 全体バグ点検: 折りたたみを開いたまま閉じると、次に
+  // 開いたときも開いたままでタブがスクロール必須になっていた。
+  // 開くたびに折りたたみを閉じて、スクロールなしの状態から始める。
+  modal.querySelectorAll('details[open]').forEach((d) => d.removeAttribute('open'));
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 }
@@ -511,7 +515,15 @@ function gfxInitSettingsUi(): void {
   });
   // Escで閉じる / 外側(暗い部分)をタップで閉じる
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && document.getElementById('audio-settings-modal')?.classList.contains('show')) gfxCloseSettings();
+    if (event.key !== 'Escape') return;
+    if (!document.getElementById('audio-settings-modal')?.classList.contains('show')) return;
+    // 2026/12/20 全体バグ点検: 引き継ぎ等のダイアログが手前にある
+    // ときにEscapeで後ろの設定だけが閉じていた。手前のダイアログが
+    // ある間は設定を閉じない(手前側のEscape処理に任せる)。
+    const front = [...document.querySelectorAll('body > .modal-overlay')]
+      .some((el) => el.id !== 'audio-settings-modal'
+        && getComputedStyle(el).display !== 'none');
+    if (!front) gfxCloseSettings();
   });
   document.getElementById('audio-settings-modal')?.addEventListener('click', (event) => {
     if (event.target === event.currentTarget) gfxCloseSettings();

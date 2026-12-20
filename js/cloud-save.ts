@@ -1055,6 +1055,7 @@ function cloudShowRedeemAdoptRetryDialog(): void {
     void cloudKeepLocalSave();
   }));
   modal.body.append(cloudModalButton('あとで', close));
+  modal.setEscapeHandler(close);
 }
 
 // 2026/12/09 作り直し: セーブが食い違うとき、両方の内容を比べて選べる専用モーダル。
@@ -2523,13 +2524,15 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
     modal.remove();
     cloudOpenRedeemDialog();
   }));
-  modal.body.append(cloudModalButton('あとで', () => {
+  const dismissSetup = () => {
     cloudState.setupDismissedAt = Date.now();
     cloudState.bootstrapWanted = false;
     cloudSaveState(cloudState);
     cloudSetStatus('local');
     modal.remove();
-  }));
+  };
+  modal.body.append(cloudModalButton('あとで', dismissSetup));
+  modal.setEscapeHandler(dismissSetup);
 }
 
 // メンテナンス画面。サーバーがメンテナンス中の間、ゲームに入れないようにする。
@@ -2682,6 +2685,11 @@ function cloudShowCodeDialog(code: string): void {
   savedLabel.append(savedCheck, savedText);
   const closeBtn = cloudModalButton('とじる', () => modal.remove());
   closeBtn.id = 'cloud-code-close';
+  // Escapeでも「控えた」確認を飛ばして閉じられないようにする
+  modal.setEscapeHandler(() => {
+    if (savedCheck.checked) modal.remove();
+    else showToast('コードをコピーした／メモしたにチェックしてから閉じてください');
+  });
   const syncClose = () => { closeBtn.disabled = !savedCheck.checked; };
   savedCheck.addEventListener('change', syncClose);
   syncClose();
@@ -2721,19 +2729,33 @@ function cloudOpenPracticeDialog(onDone: (() => void) | null): void {
   const result = document.createElement('p');
   result.id = 'cloud-practice-result';
   result.style.cssText = 'min-height:1.6em;margin:8px 0 0;';
-  const finish = () => { cloudMarkPracticeSeen(); modal.remove(); if (onDone) onDone(); };
+  // 2026/12/20 全体バグ点検: 練習をせずに閉じただけで「済み」になり、
+  // 初回発行時の実習が出なくなっていた。済みにするのは、入力できた
+  // ときと、発行前に明示的に「とばす」を選んだときだけにする。
+  let completed = false;
+  const finish = (markSeen: boolean, proceed: boolean) => {
+    if (markSeen) cloudMarkPracticeSeen();
+    modal.remove();
+    if (proceed && onDone) onDone();
+  };
   const checkBtn = cloudModalButton('入力できたか確かめる', () => {
     if (cloudNormalizeTransferCode(input.value) === CLOUD_PRACTICE_CODE) {
+      completed = true;
       result.textContent = 'できました。本物も同じ手順です。コードは180日間・1回だけ使えて、新しく発行すると前のコードは使えなくなります。人に見せないでください。';
       checkBtn.textContent = 'わかった';
-      checkBtn.onclick = finish;
+      checkBtn.onclick = () => finish(true, true);
     } else {
       result.textContent = '練習コードと違います。ハイフンはあってもなくても大丈夫です。もう一度打ってみてください。';
     }
   });
   checkBtn.id = 'cloud-practice-check';
-  const skipBtn = cloudModalButton(onDone ? '練習をとばす' : 'とじる', finish);
+  const skipBtn = cloudModalButton(onDone ? '練習をとばす' : 'とじる',
+    () => finish(onDone ? true : completed, true));
   skipBtn.id = 'cloud-practice-close';
+  modal.setEscapeHandler(() => finish(completed, false));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); checkBtn.click(); }
+  });
   modal.body.append(note, codeEl, input, result, checkBtn, skipBtn);
   input.focus();
 }
@@ -2777,6 +2799,10 @@ function cloudOpenRedeemDialog(): void {
     cloudSaveState(cloudState);
     modal.remove();
   });
+  modal.setEscapeHandler(() => cancelBtn.click());
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); okBtn.click(); }
+  });
   modal.body.append(note, input, okBtn, cancelBtn);
   input.focus();
 }
@@ -2795,6 +2821,9 @@ function cloudOpenDisplayNameDialog(current: string): void {
     void cloudSaveDisplayName(input.value.trim()).then((ok) => { if (ok) modal.remove(); });
   });
   const cancelBtn = cloudModalButton('やめる', () => modal.remove());
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); okBtn.click(); }
+  });
   modal.body.append(note, input, okBtn, cancelBtn);
   input.focus();
 }
@@ -2867,6 +2896,7 @@ interface CloudGeneration {
 }
 
 let cloudGenerationsInFlight = false;
+let cloudGenerationsToken = 0;
 
 function cloudGenerationKindLabel(kind: string): string {
   if (kind === 'conflict_local') return '別の続きが選ばれたときの控え';
@@ -2896,8 +2926,13 @@ function cloudGenerationsGuardMessage(): string | null {
 async function cloudOpenGenerationsDialog(): Promise<void> {
   const guard = cloudGenerationsGuardMessage();
   if (guard) { showToast(guard); return; }
-  if (cloudGenerationsInFlight) return;
+  // 2026/12/20 全体バグ点検: 読み込み中に閉じてすぐ開き直すと、
+  // 読み込み中フラグで無言で何も出なかった。ダイアログが閉じている
+  // 場合は開き直せるようにし、古い読み込みの終了で新しい方を
+  // 終わったことにしないよう世代番号で見分ける。
+  if (cloudGenerationsInFlight && document.getElementById('cloud-generations-dialog')) return;
   cloudGenerationsInFlight = true;
+  const token = ++cloudGenerationsToken;
   const modal = cloudBuildModal('前の続きに戻す');
   modal.body.id = 'cloud-generations-dialog';
   const note = document.createElement('p');
@@ -2967,7 +3002,7 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
   } catch (err) {
     listEl.textContent = '通信に失敗しました。少し待ってから、もう一度試してください。';
   } finally {
-    cloudGenerationsInFlight = false;
+    if (token === cloudGenerationsToken) cloudGenerationsInFlight = false;
   }
 }
 
@@ -3093,9 +3128,14 @@ async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number
   }
 }
 
-function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void } {
+interface CloudModalHandle {
+  body: HTMLElement;
+  remove: () => void;
+  setEscapeHandler: (fn: (() => void) | null) => void;
+}
+function cloudBuildModal(title: string): CloudModalHandle {
   const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
+  overlay.className = 'modal-overlay cloud-dialog-overlay';
   overlay.style.display = 'flex';
   // 2026/12/20 残件修正: 設定モーダル(z-modal+1)から開く練習・発行・引き継ぎ・
   // 前の続きの一覧のダイアログが設定の下に隠れていたため、設定より上に出す
@@ -3112,7 +3152,54 @@ function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void
   box.append(heading, body);
   overlay.append(box);
   document.body.append(overlay);
-  return { body, remove: () => overlay.remove() };
+  // 2026/12/20 全体バグ点検: このダイアログが開いている間、Escapeで
+  // 後ろの設定画面だけが閉じたり、Tabで後ろのタイトルボタンへ
+  // フォーカスが抜けて押せてしまった。Escapeは一番手前のこの
+  // ダイアログだけに効かせ(閉じ方は各ダイアログが指定できる)、
+  // Tabはダイアログの中で循環させる。閉じたら元の場所へ戻す。
+  const previouslyFocused = document.activeElement as HTMLElement | null;
+  let escapeHandler: (() => void) | null = null;
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    removed = true;
+    window.removeEventListener('keydown', onKeydown, true);
+    overlay.remove();
+    if (previouslyFocused && previouslyFocused !== document.body
+      && document.contains(previouslyFocused)
+      && typeof previouslyFocused.focus === 'function') {
+      previouslyFocused.focus();
+    }
+  };
+  const onKeydown = (event: KeyboardEvent) => {
+    if (removed) return;
+    // 確認ダイアログが手前にあるときはそちらのキー操作を優先する
+    if ((window as any).confirmDialogOpen) return;
+    const overlays = document.querySelectorAll('body > .cloud-dialog-overlay');
+    if (overlays[overlays.length - 1] !== overlay) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (escapeHandler) escapeHandler();
+      else remove();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const focusables = [...box.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), summary, [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.getClientRects().length > 0 || el === document.activeElement);
+      if (!focusables.length) return;
+      const idx = focusables.indexOf(document.activeElement as HTMLElement);
+      event.preventDefault();
+      event.stopPropagation();
+      const next = event.shiftKey
+        ? focusables[idx <= 0 ? focusables.length - 1 : idx - 1]
+        : focusables[idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1];
+      if (next) next.focus();
+    }
+  };
+  window.addEventListener('keydown', onKeydown, true);
+  return { body, remove, setEscapeHandler: (fn) => { escapeHandler = fn; } };
 }
 
 function cloudModalButton(label: string, onClick: () => void): HTMLButtonElement {
@@ -3224,11 +3311,15 @@ function cloudWireSettingsButtons(): void {
   const generationsBtn = document.getElementById('btn-cloud-generations');
   if (generationsBtn) generationsBtn.addEventListener('click', () => { void cloudOpenGenerationsDialog(); });
   const nameBtn = document.getElementById('btn-cloud-display-name');
+  let displayNameOpening = false;
   if (nameBtn) nameBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
+    // 取得待ちの間に連打すると表示名ダイアログが重なって開いていた
+    if (displayNameOpening) return;
+    displayNameOpening = true;
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
-    }).catch(() => cloudOpenDisplayNameDialog(''));
+    }).catch(() => cloudOpenDisplayNameDialog('')).finally(() => { displayNameOpening = false; });
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {

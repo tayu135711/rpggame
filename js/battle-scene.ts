@@ -3279,7 +3279,11 @@ function placeBattleModels(): void {
         // 幅上限の既定2.15で頭打ちにならないよう個別に広げる
         'ジンジャーブレッド将軍': 2.3,
       };
-      const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[e.type.name] : undefined;
+      // 2026/12/20 修正(全体バグ点検): EXボスは spawnExBoss で「怒りの〜」へ
+      // 改名されるため、表は素の種族名で引く(外さないとクラーケン高さ2.44→1.28、
+      // まるパン2.11→1.23まで潰れていた。pickBossSpeechLine と同じ流儀)。
+      const libraryBossBaseName = e.type ? String(e.type.name || '').replace(/^怒りの/, '') : '';
+      const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[libraryBossBaseName] : undefined;
       const isBurgerBoss = !!e.type && e.type.name === 'バーガーファイター';
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
       if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, { outlineColor: 0x2d2030 });
@@ -3303,7 +3307,7 @@ function placeBattleModels(): void {
         'ジンジャーブレッド将軍': 2.95, 'クラーケン大王': 2.6, 'パンプキンナイト': 2.15,
         'ぷかぷかいか': 2.45, 'ブリトーファイター': 2.45, 'まるパンファイター': 2.45, 'わたあめおばけ': 2.45,
       };
-      const libraryBossHeight = e.isBoss && e.type ? LIBRARY_BOSS_HEIGHT[e.type.name] : undefined;
+      const libraryBossHeight = e.isBoss && e.type ? LIBRARY_BOSS_HEIGHT[libraryBossBaseName] : undefined;
       const targetHeight = libraryBossHeight !== undefined ? libraryBossHeight
         : isDragonBoss
         ? (window.DRAGON_BATTLE_HEIGHT || 3.4)
@@ -3461,8 +3465,12 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   }
 
   const bounds = new THREE.Box3().setFromObject(model);
-  const rawHeight = bounds.max.y - bounds.min.y;
-  const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  // 2026/12/20 修正(全体バグ点検): 素材モデルは bind pose 箱ではなく実測寸法
+  // (measuredSize)を優先する。通常戦闘の敵・味方と同じ決まりにそろえる。
+  const measuredRoom = model.userData && model.userData.measuredSize;
+  const rawHeight = measuredRoom ? measuredRoom.height : bounds.max.y - bounds.min.y;
+  const rawSpan = measuredRoom ? Math.max(measuredRoom.width, measuredRoom.depth)
+    : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
   const trainerScale = window.PLAYER_BATTLE_SCALE ?? 0.45;
   const scale = isTrainer
     ? trainerScale
@@ -3477,7 +3485,8 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
     : { typeName: descriptor?.typeName || fighter.name, name: fighter.name, evolved: !!descriptor?.evolved, typeRef: (window.ENEMY_TYPES || []).find((entry: any) => entry.name === (descriptor?.typeName || fighter.name)) || null, element: fighter.element });
   model.userData.baseScale = scale;
   // 2026/12/02 追加(F): 頭上アイコン用にモデルの頭のローカルYを覚えておく
-  model.userData.modelTopY = (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);
+  model.userData.modelTopY = measuredRoom ? measuredRoom.bottom + measuredRoom.height
+    : (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);
   if (model.userData.characterPresentation) {
     if (!model.userData.characterPresentation.baseScale) {
       model.userData.characterPresentation.baseScale = new THREE.Vector3();

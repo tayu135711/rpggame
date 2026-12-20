@@ -2918,10 +2918,12 @@ function openIslandOverlay() {
           ...((!storyFlags.seenTakeoCurseAftermath || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ'))))
             ? [{ name: 'タケオ', text: nextName ? `次は「${nextName}」だな。行ってみれば、何か分かるかもな。準備ができたら出発しようぜ。` : 'ここまでよく来たな。島でゆっくり休んでくれ。' }]
             : (nextName ? [{ name: '桜餅', text: `次は「${nextName}」ね。行ってみれば、何か分かるかもしれないわ。` }] : [])),
-        ]);
-        // 会話が実際に始まってから既読にする(待機中に条件が変わっても取りこぼさない)
-        storyFlags[`welcomed_stage${highest}`] = true;
-        if (typeof saveGame === 'function') saveGame(false);
+        ], () => {
+          // 2026/12/20 修正(全体バグ点検): 見送りと同じく、会話完了後に既読化する。
+          // 開始時点で既読にすると、会話中の再読み込みで出迎えが消えてしまう。
+          storyFlags[`welcomed_stage${highest}`] = true;
+          if (typeof saveGame === 'function') saveGame(false);
+        });
       } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
     };
     sakuraWelcomeWatchId = setTimeout(tickSakuraWelcome, 900);

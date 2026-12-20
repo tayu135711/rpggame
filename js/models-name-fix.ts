@@ -842,6 +842,18 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
     nfBox(g, 'gingerIcing', b.w * 0.5, 0.07, 0.04, 0xfff6e8, b.cx, b.bottom + b.h * 0.3, b.front + 0.01);
     nameFixSpots(g, b, 'gingerIcing', 0xfff6e8, 8, 0.035, 90, 0.35, 0.9);
+    // 2026/12/20 修正(全体バグ点検): 軍帽は大きな作り直し側
+    // (models-name-fix-big.ts)にもあり、bind pose 箱基準で頭から浮いて
+    // 二重になっていた。実測寸法基準のこちらへ寄せ、big 側は対象外にした。
+    // 大将軍(進化形)は前立て+羽飾りが記号のため軍帽は付けない。
+    if (!ev) {
+      nfCyl(g, 'generalCap', b.w * 0.2, b.w * 0.23, b.h * 0.09, 0x7a3a1e,
+        b.cx, b.top - b.h * 0.02, b.cz - b.d * 0.05, [0.1, 0, 0.06]);
+      nfBox(g, 'generalCapBrim', b.w * 0.42, 0.035, b.d * 0.22, 0x2a2a33,
+        b.cx, b.top - b.h * 0.07, b.cz + b.d * 0.2, [0.12, 0, 0]);
+      nfSphere(g, 'generalStar', 0.045, 0xffd75e, b.cx, b.top - b.h * 0.01, b.cz + b.d * 0.2,
+        [1, 1, 0.4], { metalness: 0.55, roughness: 0.3 });
+    }
     nameFixGeneral(g, b, ev, 0.55); // 肩は頭の下(胴の上端)
   },
   // いか大将: 大将の帽子。深海は深海色

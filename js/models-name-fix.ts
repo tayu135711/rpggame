@@ -755,7 +755,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nfTorus(g, 'squidMouth', 0.07, 0.022, 0x7a3a4a, b.cx, b.bottom + b.h * 0.3,
       b.front - b.d * 0.02, [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
   },
-  // クラーケン大王: 王冠。深海は深海色
+  // クラーケン大王: 深海形は深海色。王冠記号は付けない(下記)
   92: (g, b, ev) => {
     if (ev) {
       nameFixDeepSea(g, b);
@@ -764,8 +764,11 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       // 2026/12/20: 本体側の明るさ補正を上げた分、深海形は少し戻す
       nameFixTint(g, [1.35, 1.28, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.55 }); // 2026/12/20: 深海でも顔が見える明るさへ
     }
-    // 王冠は触手の先端(b.top)ではなく頭の上へ。浮いて見えたため下げる
-    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 1.0, -b.h * 0.17);
+    // 2026/12/20 監視係判断: 王冠は骨非追従の静的配置では頭頂中央に
+    // 密着して読めず(触手で外接箱中心が頭からずれ、左寄り・浮き・
+    // 頭に埋没して帯に見える)、記号最小限・読めない記号は残さない
+    // 方針で外した。「大王」は名前・水盤・触手の圧で読ませる。
+    // 装備「ウニの王冠」(固定ドロップ)は別物で変更なし。
   },
   // タコス/ブリトーファイター: 炎は炎
   93: (g, b, ev) => {

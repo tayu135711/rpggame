@@ -54,5 +54,9 @@ check('羊羹将軍の小修正側に将軍記号なし', !/9: \(g, b, ev\) => \
 check('マスクメロン将軍の小修正側に将軍記号なし', !/13: \(g, b, ev\) => nameFixGeneral/.test(small));
 check('高野豆腐将軍の小修正側に将軍記号なし', !/48: \(g, b\) => nameFixGeneral/.test(small));
 
+// 5. クラーケン王冠は外す(骨非追従では頭頂中央に密着して読めず、
+//    左寄り・浮き・埋没した。読めない記号は残さない)。装備名は別物。
+check('クラーケンに王冠記号を付けない', !small.includes("'krakenCrown'"));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

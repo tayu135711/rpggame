@@ -164,12 +164,12 @@ check('じゆう配置の基本上限が25(20→25)', freeMaxMatch && Number(fre
 
 console.log('\n[decoration-refresh] ピッカーの改善');
 check('ピッカーは持っている家具を先に出し、もっていない家具も開いて全種類を見られる',
-  deco.includes("ownedHeader.textContent = '持っている家具'")
+  deco.includes("label: '持っている'")
   && deco.includes('decorationPickerShowUnowned')
-  && deco.includes("unownedHeader.textContent = 'もっていない家具'")
+  && deco.includes("header.textContent = 'もっていない家具'")
   && html.includes('id="btn-decoration-toggle-unowned"'));
-check('ピッカーがテーマ別に見出し付きで並べる',
-  deco.includes('DECORATION_THEME_ORDER') && deco.includes("header.textContent = theme"));
+check('ピッカーがテーマ別タブで並べる',
+  deco.includes('DECORATION_THEME_ORDER') && deco.includes('decoration-picker-tabs'));
 check('所持数0の種類は未所持カード表示で、入手方法のヒントが付く',
   deco.includes("owned > 0 ? 'owned' : 'unowned'")
   && css.includes('.decoration-picker-card.unowned')

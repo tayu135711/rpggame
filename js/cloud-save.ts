@@ -2896,10 +2896,24 @@ function cloudOpenDisplayNameDialog(current: string): void {
   input.maxLength = 12;
   input.autocomplete = 'off';
   input.style.cssText = 'width:100%;font-size:18px;padding:10px;box-sizing:border-box;';
-  const okBtn = cloudModalButton('保存する', () => {
-    void cloudSaveDisplayName(input.value.trim()).then((ok) => { if (ok) modal.remove(); });
-  });
+  // 2026/12/20 夜のバグ点検: 保存待ちの間に連打すると保存が複数回
+  // 飛んでいた。保存中はボタンと入力を止める。
+  let saving = false;
   const cancelBtn = cloudModalButton('やめる', () => modal.remove());
+  const okBtn = cloudModalButton('保存する', () => {
+    if (saving) return;
+    saving = true;
+    okBtn.disabled = true;
+    cancelBtn.disabled = true;
+    input.disabled = true;
+    void cloudSaveDisplayName(input.value.trim()).then((ok) => {
+      if (ok) { modal.remove(); return; }
+      saving = false;
+      okBtn.disabled = false;
+      cancelBtn.disabled = false;
+      input.disabled = false;
+    });
+  });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); okBtn.click(); }
   });
@@ -3027,6 +3041,10 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
   listEl.textContent = '読み込み中……';
   const closeBtn = cloudModalButton('とじる', () => modal.remove());
   closeBtn.id = 'cloud-generations-close';
+  // 2026/12/20 夜のバグ点検: 740x300では一覧4件で「とじる」が画面外に
+  // 切れていた。下に貼り付けて常に見える形にする。
+  closeBtn.style.position = 'sticky';
+  closeBtn.style.bottom = '0';
   modal.body.append(note, listEl, closeBtn);
   try {
     // 未保存分があると今の続きが残らないまま戻してしまうため、先に保存し終える
@@ -3069,11 +3087,11 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
       btn.type = 'button';
       btn.className = 'btn cloud-generation-btn';
       btn.dataset.generationId = gen.generationId;
-      btn.style.cssText = 'display:block;width:100%;margin-top:6px;min-height:44px;padding:6px 10px;text-align:left;';
+      btn.style.cssText = 'display:block;width:100%;margin-top:4px;min-height:40px;padding:4px 10px;text-align:left;';
       const when = document.createElement('span');
       when.textContent = `${cloudFormatGenerationTime(gen.createdAt)}に残した続き`;
       const kind = document.createElement('small');
-      kind.style.cssText = 'display:block;font-weight:normal;opacity:.85;font-size:12px;line-height:1.3;';
+      kind.style.cssText = 'display:block;font-weight:normal;opacity:.85;font-size:12px;line-height:1.25;';
       kind.textContent = sameAsCurrent ? '今の続きと同じです' : cloudGenerationKindLabel(gen.kind);
       btn.append(when, kind);
       btn.disabled = sameAsCurrent;

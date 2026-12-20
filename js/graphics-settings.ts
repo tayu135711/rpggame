@@ -460,9 +460,17 @@ function gfxSetSettingsTab(tab: string, justSwitched = false): void { // loop56�
   if (scroll) scroll.scrollTop = 0;
 }
 
+let gfxSettingsPreviouslyFocused: HTMLElement | null = null;
+
 function gfxOpenSettings(): void {
   const modal = document.getElementById('audio-settings-modal');
   if (!modal) return;
+  // 2026/12/20 夜のバグ点検: Tabで後ろのタイトルボタンへフォーカスが
+  // 抜けて押せてしまった。開いたら中へフォーカスを移し、閉じたら戻す。
+  const active = document.activeElement as HTMLElement | null;
+  if (active && active !== document.body && !modal.contains(active)) {
+    gfxSettingsPreviouslyFocused = active;
+  }
   gfxSetSettingsTab('play');
   gfxRefreshSettingsUi();
   // 2026/12/15 修正(セーブ夜間点検): 表示名の取得は設定画面を開いたときだけにする
@@ -481,6 +489,7 @@ function gfxOpenSettings(): void {
   modal.querySelectorAll('details[open]').forEach((d) => d.removeAttribute('open'));
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
+  document.querySelector<HTMLButtonElement>('#settings-tabs .cooking-tab.active')?.focus();
 }
 
 function gfxCloseSettings(): void {
@@ -488,6 +497,12 @@ function gfxCloseSettings(): void {
   if (!modal) return;
   modal.classList.remove('show');
   modal.setAttribute('aria-hidden', 'true');
+  const prev = gfxSettingsPreviouslyFocused;
+  gfxSettingsPreviouslyFocused = null;
+  if (prev && document.contains(prev)
+    && typeof prev.focus === 'function') {
+    prev.focus();
+  }
 }
 
 function gfxInitSettingsUi(): void {
@@ -515,15 +530,30 @@ function gfxInitSettingsUi(): void {
   });
   // Escで閉じる / 外側(暗い部分)をタップで閉じる
   window.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    if (!document.getElementById('audio-settings-modal')?.classList.contains('show')) return;
+    if (event.key !== 'Escape' && event.key !== 'Tab') return;
+    const modal = document.getElementById('audio-settings-modal');
+    if (!modal?.classList.contains('show')) return;
     // 2026/12/20 全体バグ点検: 引き継ぎ等のダイアログが手前にある
     // ときにEscapeで後ろの設定だけが閉じていた。手前のダイアログが
     // ある間は設定を閉じない(手前側のEscape処理に任せる)。
     const front = [...document.querySelectorAll('body > .modal-overlay')]
       .some((el) => el.id !== 'audio-settings-modal'
-        && getComputedStyle(el).display !== 'none');
-    if (!front) gfxCloseSettings();
+        && getComputedStyle(el).display !== 'none')
+      || !!(window as any).confirmDialogOpen;
+    if (front) return;
+    if (event.key === 'Escape') { gfxCloseSettings(); return; }
+    // 2026/12/20 夜のバグ点検: Tabで後ろのタイトルボタンへフォーカスが
+    // 抜けて押せてしまった。設定の中だけで循環させる。
+    const focusables = [...modal.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.getClientRects().length > 0 || el === document.activeElement);
+    if (!focusables.length) return;
+    const idx = focusables.indexOf(document.activeElement as HTMLElement);
+    event.preventDefault();
+    const next = event.shiftKey
+      ? focusables[idx <= 0 ? focusables.length - 1 : idx - 1]
+      : focusables[idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1];
+    if (next) next.focus();
   });
   document.getElementById('audio-settings-modal')?.addEventListener('click', (event) => {
     if (event.target === event.currentTarget) gfxCloseSettings();

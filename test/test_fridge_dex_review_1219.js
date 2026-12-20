@@ -82,5 +82,36 @@ check('未発見の出現停止種セルは一覧に出さない', dex.includes(
     && total - retired + 1 + allies === 108);
 }
 
+// 夜のバグ点検(2026/12/20)キャンセル系: 多重ポインタ・blur・Escape
+check('冷蔵庫ドラッグは1本のポインタだけ',
+  dex.includes('let fridgeDragPointerId: number | null = null;')
+  && dex.includes('if (fridgeDragPointerId !== null) return;')
+  && dex.includes('if (moveEvent.pointerId !== event.pointerId) return;')
+  && dex.includes('if (upEvent.pointerId !== event.pointerId) return;')
+  && dex.includes('if (cancelEvent.pointerId !== event.pointerId) return;'));
+check('冷蔵庫ドラッグはblur/Escapeでキャンセル(ドロップしない)',
+  dex.includes("window.addEventListener('blur', onWindowBlur);")
+  && dex.includes("window.addEventListener('keydown', onDragKeyDown, true);")
+  && dex.includes("window.removeEventListener('blur', onWindowBlur);"));
+check('実習のEscapeは本番へ進まず済みにもしない(3実習)',
+  (dex.match(/Escapeは「とばす」ではなくキャンセル|Escapeはキャンセル/g) || []).length === 3
+  && (dex.match(/const cancel = \(\) => \{/g) || []).length === 3);
+check('実習の二重起動で本番処理が差し替わらない',
+  dex.includes("if (document.getElementById('fridge-wrap-practice')) return;")
+  && dex.includes('if (document.getElementById(id)) return null;')
+  && dex.includes('if (!overlay) return;'));
+check('実習のfinishは一度だけ',
+  (dex.match(/let settled = false;/g) || []).length === 3);
+check('図鑑ビューアは押していないポインタで回転しない',
+  dex.includes('if (!_viewerPointers.has(e.pointerId)) return;'));
+check('図鑑ビューアはblur/非表示でドラッグを終わらせる',
+  dex.includes('const cancelViewerDrag = () => {')
+  && dex.includes("window.addEventListener('blur', cancelViewerDrag);"));
+check('図鑑ビューアはEscapeで閉じ後ろへ伝えない',
+  dex.includes("if (dexViewerModalEl.style.display !== 'flex') return;")
+  && dex.includes('closeDex3DViewer();'));
+check('図鑑ビューアのピンチはtouchcancelで基準を捨てる',
+  dex.includes("dexViewerCanvasWrapEl.addEventListener('touchcancel'"));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

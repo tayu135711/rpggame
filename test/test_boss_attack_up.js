@@ -71,11 +71,11 @@ check(ultBase * 1.25 > 175, `S12第2形態の必殺は約184(計算値${(ultBase
 // bossAtk の引き上げ範囲
 check(ENEMY_STAGE_SCALE[11].bossAtk === 1.0, 'S11ボスのbossAtkは不変');
 // 2026/12/19 是正: simの装備過大評価で引き上げ過ぎていた帯を戻した(config.ts参照)。
-// 回復なしでは勝てない水準は維持し、S13・S16は据え置き。
+// 回復なしでは勝てない水準は維持し、S13は据え置き。S16は2026/12/20に必殺追撃込み再測で1.75へ是正。
 check(ENEMY_STAGE_SCALE[12].bossAtk === 1.45 && ENEMY_STAGE_SCALE[13].bossAtk === 2.00
   && ENEMY_STAGE_SCALE[14].bossAtk === 1.70 && ENEMY_STAGE_SCALE[15].bossAtk === 1.60
-  && ENEMY_STAGE_SCALE[16].bossAtk === 1.94 && ENEMY_STAGE_SCALE[17].bossAtk === 1.15,
-  '終盤ボス(S12〜17)のbossAtkが是正後の回復必須水準(2026/12/19)');
+  && ENEMY_STAGE_SCALE[16].bossAtk === 1.75 && ENEMY_STAGE_SCALE[17].bossAtk === 1.15,
+  '終盤ボス(S12〜17)のbossAtkが是正後の回復必須水準(2026/12/19・S16は12/20)');
 check(ENEMY_STAGE_SCALE[6].bossAtk === 1.20 && ENEMY_STAGE_SCALE[8].bossAtk === 1.28
   && ENEMY_STAGE_SCALE[9].bossAtk === 1.38,
   '中盤ボス(S6・8・9)のbossAtkは是正後の値(2026/12/19)');

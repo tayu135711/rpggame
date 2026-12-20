@@ -47,9 +47,8 @@ check('外見プレビューのまばたきは共通表示に一本化',
 check('図鑑アクション割り込みで姿勢が残らない(ループ9で180msブレンド化)',
   dex.includes('viewerBlendFrom')
   && dex.includes('_viewerModelWrapper.position.set(0, 0, 0);'));
-check('図鑑自動回転・冷蔵庫向き・島カメラはdt換算',
+check('図鑑自動回転・島カメラはdt換算',
   dex.includes('_spherical.theta += 0.006 * frameDt * 60;')
-  && dex.includes('1 - Math.pow(1 - 0.12, fridgeDt * 60)')
   && stage.includes('const camLerp = (k: number) => 1 - Math.pow(1 - k, camDt * 60);'));
 check('メニュー・会話中は島住民も止まる',
   stage.indexOf('島住民もメニュー・会話中は止める') > stage.indexOf('isIslandMenuOpen()'));

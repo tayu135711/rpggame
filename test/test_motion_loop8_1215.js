@@ -48,8 +48,7 @@ check('釣りさざ波の位相は累積で周期変更でも跳ばない',
   fishing.includes('fishingRipplePhase = (fishingRipplePhase + Math.max(0, dt) * 1000 / period) % 1;'));
 check('釣り竿の振りかぶりは平滑化角度と同期する',
   fishing.includes('theta = 1.9 - 1.1 * (1 - (1 - t) * (1 - t));') && fishing.includes('fishingRodTheta += (theta - fishingRodTheta)'));
-check('冷蔵庫の仲間は棚上面に接地する',
-  dex.includes('const shelfFeetY = shelfRows === 1 ? [0.27] : [0.27, 2.63];'));
+// 旧3D棚削除(2026-12-20): 棚上面接地の確認は対象外
 check('境界岩は決定的な回転・倍率で作られる',
   !islandScene.includes('boundaryRock.rotation.y = Math.random()'));
 

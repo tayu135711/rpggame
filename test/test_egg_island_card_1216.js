@@ -64,8 +64,6 @@ check('追従の作り直しは戦闘中は待つ',
   party.includes('!(window as any).battleState && typeof party'));
 check('追従の作り直しで歩行位相を引き継ぐ',
   party.includes('nud.walkPhase = oud.walkPhase'));
-check('冷蔵庫は素材到着で作り直す',
-  islandDex.includes('boxFridgeActors.some(actor => (window as any).assetFallbackNowReady(actor.model))'));
 check('図鑑ビューアは素材到着で作り直す',
   islandDex.includes('_viewerConfig') && islandDex.includes('assetFallbackNowReady(_viewerModel)'));
 check('図鑑ビューアはアクション中は切らない',

@@ -35,7 +35,7 @@ ok(food.includes('root.position.x -= def.visualSize[4] || 0'), '中心ずれ(cen
 ok(food.includes('depth: def.visualSize[2], bottom: 0, centerX: 0'), '補正後はbottom/centerX=0');
 
 /* measuredSize 経路 */
-ok(dex.includes('measuredFridge'), '冷蔵庫棚がmeasuredSize優先');
+// 旧3D棚削除(2026-12-20): 冷蔵庫棚のmeasuredSize確認は対象外
 ok(dex.includes('measuredViewer'), '図鑑3DビューアがmeasuredSize優先');
 ok(party.includes('measuredIcon'), 'アイコン撮影がmeasuredSize優先');
 ok(party.includes('measuredPortrait'), 'ポートレートがmeasuredSize優先');

@@ -500,18 +500,6 @@ console.log('--- 5) 島の発見・図鑑の端境 ---');
     && /caughtCounts = sanitizedCounts;/.test(saveSrc));
   check('図鑑ボーナス(HP/攻撃)は新規なかまにも反映される', /dexHpBonus/.test(cfgSrc) && /calcRecruitStats/.test(cfgSrc));
   check('図鑑ボーナスの倍率はセーブ・復元される', /dexSpeedBonusMult/.test(saveSrc) && /dexExpBonusMult/.test(saveSrc) && /dexCoinBonusMult/.test(saveSrc));
-  // 冷蔵庫: 破棄→作り直しの経路が揃っている
-  // 2026/12/16 追随(loop13): リサイズ再構築で選択リングのフェード値が跳ばないよう、
-  // 破棄前に prevRingOpacity へ控える1行が入った。破棄自体は作り直しの前に残っている。
-  // 2026/12/16 追随(loop15): リサイズ再構築で仮想時計を戻す restoreVirtualSec 引数が
-  // 増えた。破棄→作り直しの順序自体は不変なので、引数の新形にだけ合わせる。
-  // 2026/12/16 追随(loop22): 向き(prevRotationY)も破棄前に控える行が増え、
-  // 関数冒頭から破棄までの距離が伸びた。順序の意味は不変なので窓だけ広げる。
-  check('冷蔵庫シーンは作り直す前に破棄する', /function initBoxFridgeScene\(canvas: HTMLCanvasElement(?:, restoreVirtualSec\?: number)?\): void \{[\s\S]{0,600}?disposeBoxFridgeScene\(\);/.test(dexSrc)
-    && dexSrc.indexOf('prevRingOpacity') < dexSrc.indexOf('disposeBoxFridgeScene();', dexSrc.indexOf('function initBoxFridgeScene')));
-  check('冷蔵庫の破棄で forceContextLoss する(コンテキスト解放)', /boxFridgeRenderer\.forceContextLoss\(\)/.test(dexSrc));
-  check('冷蔵庫は8体まで表示し、残りは文言で案内する', /box\.slice\(0, 8\)/.test(dexSrc) && /ほか \$\{box\.length - 8\}体/.test(dexSrc));
-  check('冷蔵庫の表示は空のボックスでも落ちない(showFighters が空でも描画する)', /const showFighters = box\.slice\(0, 8\);/.test(dexSrc));
 }
 
 // =========================================================

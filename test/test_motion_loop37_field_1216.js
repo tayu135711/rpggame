@@ -42,7 +42,7 @@ const story = read('js/story.ts');
 //   縦持ち・タブ非表示で遷移がゲート裏で終わっていた
 {
   const gate = main.slice(main.indexOf('function showGateConfirm'),
-    main.indexOf('function showGateConfirm') + 9000);
+    main.indexOf('function showGateConfirm') + 14000);
   check('2a ゲート遷移の待ちが保留タイマー経由',
     gate.includes('scheduleGate(() => {') && gate.includes('(window as any).scheduleHeldTimeout'));
   check('2b 待ち300msは従来どおり', gate.includes('}, 300);'));

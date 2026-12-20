@@ -254,6 +254,7 @@ function setupStage9() {
 
     spawnBossGate(0, -6, {
       kind: 'stairs',
+      bossAhead: true, // 先は衛兵ボス戦。門前警告を出す
       label: 'カニ衛兵隊長・壱が 立ちふさがる……！ すすみますか？',
       desc:  'ここから先は、たおすまで もどれません',
       nextAction: () => setupStage9Arena(1),
@@ -412,6 +413,7 @@ function spawnStage9NextGate(next: 2 | 3 | 4) {
   };
   spawnBossGate(0, -(STAGE9_ARENA_HALF - 3), {
     kind: 'stairs',
+    bossAhead: true, // 先は衛兵ボス戦。門前警告を出す
     label: `${labels[next]}が 立ちふさがる……！ すすみますか？`,
     desc:  'ここから先は、たおすまで もどれません',
     nextAction: () => setupStage9Arena(next),

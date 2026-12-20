@@ -135,6 +135,7 @@ interface MazeBossGate {
   appearDurationMs?: number;
   appearMidSoundPlayed?: boolean;
   appearDust?: any;
+  bossAhead?: boolean; // 2026/12/20追加: 見た目は階段(kind:'stairs')でも先がボス戦なら true(門前警告の対象にする)
   entryBlocked?: () => boolean; // 宝箱を開ける前など、まだ入れない間は true
   entryBlockedMessage?: string;
   nextAction: () => void;

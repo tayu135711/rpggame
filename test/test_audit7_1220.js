@@ -107,7 +107,7 @@ if (rematchBlock) {
 /* ---- 4. ジンジャー二重飾り ---- */
 const targetsLine = nameFixBig.match(/const targets = \[([^\]]+)\]/);
 ok(!!targetsLine && !/\b90\b/.test(targetsLine[1]), 'big-fix 対象に idx90 が無い');
-ok(!nameFixBig.includes('case 90:'), 'big-fix に case 90 が無い');
+ok(/case 90:[^\n]*\n\s*break;/.test(nameFixBig), 'big-fix の case 90 は飾りを付けない空ケース'); // 2026/12/20 二重顔解消で空ケースが入った
 ok(nameFix.includes("'generalCap'"), '小修正側に軍帽がある(飾りが消えない)');
 ok(nameFix.includes("'gingerIcing'"), '小修正側にアイシングがある');
 

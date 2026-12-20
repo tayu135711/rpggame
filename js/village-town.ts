@@ -263,7 +263,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       VILLAGE_HINT_HOUSE,
     ],
     grannyClear: [
-      'うに大王を 倒したって！？ こりゃあ 大漁だ！ 村じゅう お祭りさわぎだよ。',
+      'クラーケン大王を 倒したって！？ こりゃあ 大漁だ！ 村じゅう お祭りさわぎだよ。',
       '広場の宝箱は、村の みんなからの お礼だ。持っていきな。',
       'あの大王から 海の幸を分けてもらうとは、大したもんだ。……この先の島も、味が薄まってるって噂だ。気をつけてな。',
     ],
@@ -274,12 +274,12 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       VILLAGE_CHILD_BOSS_CAPTURE,
       ...VILLAGE_CHILD_FRIDGE_LINES,
     ],
-    childClear: ['うに大王の 海の幸、すっごく おいしかった！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, ...VILLAGE_CHILD_FRIDGE_LINES],
+    childClear: ['クラーケン大王の 海の幸、すっごく おいしかった！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, ...VILLAGE_CHILD_FRIDGE_LINES],
     board: 'この先は 魚介のしま。つりざおを お忘れなく！', boardClear: VILLAGE_BOARD_THANKS,
     keeper: {
       item: 'へい、らっしゃい！ 海の男は くすりを けちらねえもんだ。',
       arms: '潮風に 鍛えられた装備だ。1点ずつしかねえから、早いもん勝ちだぜ。',
-      itemClear: 'うに大王を倒すたぁ、大したもんだ！ ごひいきに！',
+      itemClear: 'クラーケン大王を倒すたぁ、大したもんだ！ ごひいきに！',
       armsClear: '「とっておき」を 出すぜ。大王を倒した腕に ふさわしい品だ。',
     },
   },

@@ -356,8 +356,8 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         p.face(0.42, 0.1);
         break;
       }
-      case 90: // ジンジャーブレッド将軍: 飾りは small 側だけ(2026/12/20 二重付け・白い二重顔を解消)
-        break;
+      // idx90 ジンジャーブレッド将軍は対象外: 飾りは small 側だけ
+      // (2026/12/20 二重付け・白い二重顔を解消)
       default:
         break;
     }

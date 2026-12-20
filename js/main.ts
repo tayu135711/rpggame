@@ -2373,12 +2373,12 @@ function animate() {
 
   } else if (diamondShopVisible) {
     // ダイヤショップ (2026/08/02 追加: どうぐやと同じ構造の専用シーン)
-    if (typeof window.updateSquidMerchantIdle === 'function') window.updateSquidMerchantIdle(dt);
+    if (typeof window.updateMukimukiShopIdle === 'function') window.updateMukimukiShopIdle(dt);
     window.diamondShopRenderer?.render(window.diamondShopScene, window.diamondShopCamera);
 
   } else if (fusionShopVisible) {
     // 食材合成屋 (2026/08/13 追加: どうぐや/ダイヤショップと同じ構造の専用シーン)
-    if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
+    if (typeof window.updateMukimukiShopIdle === 'function') window.updateMukimukiShopIdle(dt);
     window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
   } else if (!battleState && ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || (typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive) || isFieldMenuOpen())) {

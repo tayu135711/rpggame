@@ -183,17 +183,19 @@ function nameFixGold(g: any, b: NameFixBox, crown = true): void {
   if (crown) nameFixCrown(g, b, 'goldCrown', 0xf7c948);
 }
 
-function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1, yOff = 0): void {
+function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1, yOff = 0, xOff = 0): void {
   const r = Math.min(b.w, b.h) * 0.15 * scale;
   const y = b.top - r * 0.55 + yOff; // 2026/12/20: 浮かせず頭に密着させる(骨非追従のため深めに沈める)
-  nfCyl(g, kind, r, r * 1.08, r * 0.62, color, b.cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
+  // 頭の中心が外接箱の中心とずれる素材(クラーケン)は xOff で頭頂中央へ寄せる
+  const cx = b.cx + xOff;
+  nfCyl(g, kind, r, r * 1.08, r * 0.62, color, cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
     nfCone(g, kind, r * 0.28, r * 0.65, color,
-      b.cx + Math.cos(a) * r * 0.82, y + r * 0.45, b.cz + Math.sin(a) * r * 0.82,
+      cx + Math.cos(a) * r * 0.82, y + r * 0.45, b.cz + Math.sin(a) * r * 0.82,
       undefined, undefined, { metalness: 0.55, roughness: 0.3 });
   }
-  nfSphere(g, kind, r * 0.3, 0xe83a5a, b.cx, y + r * 0.1, b.cz + r * 1.02, [1, 1, 0.5], { roughness: 0.25 });
+  nfSphere(g, kind, r * 0.3, 0xe83a5a, cx, y + r * 0.1, b.cz + r * 1.02, [1, 1, 0.5], { roughness: 0.25 });
 }
 
 /** 深海系: 暗い深海色へ寄せて泡と発光の粒。

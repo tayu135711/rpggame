@@ -829,12 +829,12 @@ function computeBossDialoguePlayerShot(opts: {
   // 細いボス(ステージ2・5・16)でも背中が右前景を大きく占めたため、
   // 下限を上げて全ボスで占有をさらに減らす。
   const back = Math.max(3.4, Math.min(6.0, (2.7 + opts.bossSpan * 0.55) * aspectPull))
-    * (1 + narrow * 0.24 + phone * (0.10 + tall * 0.22)) * (1 - wide * 0.55);
+    * (1 + narrow * 0.55 + phone * (0.10 + tall * 0.22)) * (1 - wide * 0.55);
   // 横ずらし: 3.7〜8.4 → 4.4〜9.2。ボスを前景の肩として画面右へ寄せ、
   // 主人公を中央寄りに残す。壁・門に視線が入る分は既存の壁フェード
   // (両視点対象)が薄くする。
   const sideOff = Math.max(4.4, Math.min(9.8, (2.6 + opts.bossSpan * 1.18) * aspectPull))
-    * (1 + narrow * 0.16 + phone * (0.06 + tall * 0.14)) * (1 - wide * 0.4);
+    * (1 + narrow * 0.38 + phone * (0.06 + tall * 0.14)) * (1 - wide * 0.4);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
   // 高さ: 「身長+2.05(4.2〜6.2)」→「身長+1.25(3.3〜5.3)」。

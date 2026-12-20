@@ -813,16 +813,16 @@ function computeBossDialoguePlayerShot(opts: {
   // 間隔が大きいほど後方への引きを弱める(横ずらしは肩越し維持のため
   // 弱め方は控えめ)。通常の門(間隔約3)では弱めない。
   const wide = Math.max(0, Math.min(1, (axisLen - 3.5) / 6));
-  // ボス後方への引き: 2.2〜3.6 → 2.9〜5.2(2026/12/20 再採点対応)。
-  // PR #691版でも実画面で背中が右約40%を占め頭頂が切れていたため、
-  // もう一段引く。ボスの幅が大きいほど引き、背中・頭の切れを防ぐ。
-  const back = Math.max(2.9, Math.min(5.2, (2.3 + opts.bossSpan * 0.52) * aspectPull))
-    * (1 - wide * 0.55);
-  // 横ずらし: 2.7〜6.2 → 3.7〜8.4。ボスを前景の肩として画面右へ寄せ、
-  // 主人公を中央に残す。横に広いボスほど大きくずらす。壁・門に視線が
-  // 入る分は既存の壁フェード(両視点対象)が薄くする。
-  const sideOff = Math.max(3.7, Math.min(8.4, (2.05 + opts.bossSpan * 0.98) * aspectPull))
-    * (1 - wide * 0.4);
+  // ボス後方への引き: PR #692版(2.9〜5.2)でもステージ2・5・16で
+  // 背中が右前景を大きく占めたため、引きを約1.2倍・横ずらしを約1.1倍へ。
+  // 幾何実測で背中占有は最大42%→38%、主人公の画面高さは10%以上を保つ。
+  const back = Math.max(3.5, Math.min(6.2, (2.76 + opts.bossSpan * 0.62) * aspectPull))
+    * (1 - wide * 0.65);
+  // 横ずらし: ボスを前景の肩として画面右へ寄せ、主人公を中央に残す。
+  // 横に広いボスほど大きくずらす。壁・門に視線が入る分は既存の
+  // 壁フェード(両視点対象)が薄くする。
+  const sideOff = Math.max(4.1, Math.min(9.2, (2.26 + opts.bossSpan * 1.08) * aspectPull))
+    * (1 - wide * 0.5);
   const camX = opts.bossX - axisX * back + sideX * sideOff;
   const camZ = opts.bossZ - axisZ * back + sideZ * sideOff;
   // 高さ: 「身長+2.05(4.2〜6.2)」→「身長+1.25(3.3〜5.3)」。

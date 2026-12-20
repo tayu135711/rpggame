@@ -183,9 +183,9 @@ function nameFixGold(g: any, b: NameFixBox, crown = true): void {
   if (crown) nameFixCrown(g, b, 'goldCrown', 0xf7c948);
 }
 
-function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1): void {
+function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1, yDrop = 0): void {
   const r = Math.min(b.w, b.h) * 0.15 * scale;
-  const y = b.top - r * 0.3; // 2026/12/20: 浮かせず頭に密着させる
+  const y = b.top - r * 0.3 - yDrop; // 2026/12/20: 浮かせず頭に密着させる
   nfCyl(g, kind, r, r * 1.08, r * 0.62, color, b.cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2;
@@ -706,8 +706,9 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     // 暗いシルエットを明るくして顔・模様を読めるように。材質色が白基準の
     // テクスチャ素材のため上限1だと倍率が効かず暗いままだった(2026/12/20)。
     // maxColor で上限を緩め、複製時の明るさ補正(models-food-monsters.ts)と
-    // 合わせて実効約1.95/1.65/1.38倍にする。
-    nameFixTint(g, [1.65, 1.45, 1.25], { emissive: 0x4a2c14, emissiveIntensity: 0.55, maxColor: 2.0 });
+    // 合わせて実効約2.07/1.80/1.56倍にする。
+    // 戦闘の茶色背景・霧でも埋もれないよう青寄りを足して金色へ寄せる
+    nameFixTint(g, [1.75, 1.58, 1.42], { emissive: 0x4a2c14, emissiveIntensity: 0.8, maxColor: 2.2 });
     // アイシングの縁取り(頭と胴の輪郭)
     // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
     // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)
@@ -757,7 +758,9 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       // 2026/12/20: 本体側の明るさ補正を上げた分、深海形は少し戻す
       nameFixTint(g, [1.35, 1.28, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.55 }); // 2026/12/20: 深海でも顔が見える明るさへ
     }
-    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.75);
+    // 実測高さは触手の上がり幅込みで頭頂より高いため、王冠だけ下げる
+    // (フィールド会話で頭から浮いて見えた。戦闘でも沈みすぎない幅)。
+    nameFixCrown(g, b, 'krakenCrown', ev ? 0x9fd8f2 : 0xf7c948, 0.75, b.h * 0.12);
   },
   // タコス/ブリトーファイター: 炎は炎
   93: (g, b, ev) => {

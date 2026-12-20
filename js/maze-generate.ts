@@ -8819,6 +8819,7 @@ interface BossGateOptions {
   desc?: string;
   warning?: string; // 2026/12/13追加: 裏ボスゲートの赤い警告表示(推奨レベル99など)
   appear?: boolean; // 2026/12/13追加: 地面からゴゴゴとせり上がる出現演出
+  bossAhead?: boolean; // 見た目は階段でも先がボス戦(S12ボス門・S9衛兵アリーナ)なら門前警告を出す
   entryBlocked?: () => boolean;
   entryBlockedMessage?: string;
   nextAction?: () => void;
@@ -8963,6 +8964,7 @@ function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
     appearDurationMs: appearing ? 2400 : undefined,
     appearMidSoundPlayed: false,
     appearDust,
+    bossAhead: !!opts.bossAhead,
     entryBlocked: opts.entryBlocked,
     entryBlockedMessage: opts.entryBlockedMessage,
     nextAction: opts.nextAction || (() => { if (typeof setupBossArena === 'function') setupBossArena(); }),

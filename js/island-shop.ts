@@ -199,9 +199,10 @@ const POTION_PRICE   = 15;
 const POTION_CREDIT_HOLD_CAP = 6;
 const POTION_CREDIT_DEBT_FLOOR = -1200;
 /** ツケで買えるきずぐすりの残り個数(所持上限と借金下限の両方で制限する) */
-function potionCreditRoom(current: number): number {
+function potionCreditRoom(current: number, price: number = POTION_PRICE): number {
   const byHold = Math.max(0, POTION_CREDIT_HOLD_CAP - current);
-  const byDebt = Math.max(0, Math.floor((coins - POTION_CREDIT_DEBT_FLOOR) / POTION_PRICE));
+  // 市場の屋台の値引き時など実売価が違う店では、その価格で借金下限を判定する
+  const byDebt = Math.max(0, Math.floor((coins - POTION_CREDIT_DEBT_FLOOR) / Math.max(1, price)));
   return Math.min(byHold, byDebt);
 }
 (window as any).potionCreditRoom = potionCreditRoom;
@@ -1264,7 +1265,7 @@ function renderItemShopBuyRows() {
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
-        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)${coins < POTION_PRICE ? ` ツケあと${potionCreditRoom(potionCount)}こ` : ''}</div>
+        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)${coins < POTION_PRICE ? (potionCreditRoom(potionCount) > 0 ? ` ツケあと${potionCreditRoom(potionCount)}こ` : ' ツケ上限') : ''}</div>
       </div>
       ${renderBulkPurchaseButton('btn-buy-potion', POTION_PRICE, potionCount, '', true)}
     </div>

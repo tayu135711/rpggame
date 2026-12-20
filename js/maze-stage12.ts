@@ -1210,6 +1210,7 @@ function setupStage12Room6() {
     // 奥への扉(正しいレーンの突き当たり。ここでようやくボスの間へ)
     spawnBossGate(correctX, -lenZ + 1.3, {
       kind: 'stairs',
+      bossAhead: true, // 階段の見た目だが先はボス戦。門前警告(編成門番含む)を出す
       label: 'この先に ボスの気配がする……すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
       nextAction: () => setupStage12BossArena(),

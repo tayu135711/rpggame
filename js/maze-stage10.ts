@@ -721,6 +721,8 @@ function openAltarGatePrompt(exIdx: number) {
   const st = exStageState[exIdx];
   if (!ex || !st) return;
   let label, desc, action;
+  // 2026/12/20追加: 解放だけ(戦闘なし)と挑戦(戦闘あり)を門前警告側で区別する
+  const altarAction = st.unlocked ? 'challenge' : 'unlock';
 
   if (st.unlocked) {
     label = st.cleared ? `${ex.name}に もう一度 いどみますか？` : `${ex.name}が まちうけている……！ いどみますか？`;
@@ -741,7 +743,7 @@ function openAltarGatePrompt(exIdx: number) {
   bossGate = {
     mesh: null, x: null, z: null,
     triggered: false, promptOpen: false, promptAnswered: false,
-    kind: 'altar', label, desc, nextAction: action,
+    kind: 'altar', altarAction, label, desc, nextAction: action,
   };
   if (typeof showGateConfirm === 'function') showGateConfirm();
 }

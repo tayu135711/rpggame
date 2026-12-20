@@ -3708,6 +3708,28 @@ function getStageUnlockHint(stageNo: number): string {
 }
 
 /**
+ * 試練ゲートの進行目的 (2026/12/20追加・夜のバグ点検)。
+ * ステージ9クリア後〜ステージ11解放前は、解放済み未クリアのメインステージが
+ * 無いため「すべて攻略」と誤表示していた。ステージ10解放済み・ステージ11
+ * 未解放・EX表示中なら、試練の進捗(x/必要数)を共通の目的として返す。
+ * ステージ選択・やること帳・航行HUDはこの判定を共有する(表示を食い違わせない)。
+ * 解放条件そのものは変えない。
+ */
+function getTrialGateObjectiveInfo(): { cleared: number; needed: number; label: string } | null {
+  if (typeof window !== 'undefined' && !window.FEATURE_FLAGS?.exStages) return null;
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : [];
+  const st10 = stages.find(s => s.no === 10);
+  const st11 = stages.find(s => s.no === 11);
+  if (!st10 || !st10.unlocked || !st11 || st11.unlocked) return null;
+  const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+  const clearedRaw = (typeof exStageState !== 'undefined' && Array.isArray(exStageState))
+    ? exStageState.filter(s => s.cleared).length : 0;
+  const cleared = Math.min(clearedRaw, needed);
+  return { cleared, needed, label: `ステージ10の試練（${cleared}/${needed}）` };
+}
+(window as any).getTrialGateObjectiveInfo = getTrialGateObjectiveInfo;
+
+/**
  * つぎの目的の表示内容 (2026/12/11 追加)。
  * 次のステージ・次に開く島の解放条件・やること帳の近い目標を、
  * 解放/クリア判定とやること帳の定義からそのまま取る。
@@ -3724,14 +3746,26 @@ function getNextObjectiveInfo(): { stageLabel: string; lockedLabel: string; todo
     stageLabel = discoveryBlocked
       ? `ステージ${nextStage.no}（船で探しに行こう）`
       : `${nextStage.no}. ${nextStage.name}`;
-  } else if (mainStages.length > 0) {
-    stageLabel = 'メインステージを すべて攻略';
   }
   // 次に開く島: 最初の未解放ステージ (名前は伏せ、解放条件だけ出す)
   const nextLocked = stages.find(s => !s.unlocked);
-  const lockedLabel = nextLocked
+  let lockedLabel = nextLocked
     ? `つぎの島は ${getStageUnlockConditionText(nextLocked.no)}`
     : '';
+  if (!nextStage && mainStages.length > 0) {
+    // 2026/12/20修正: 解放済み未クリアが無いだけでは「すべて攻略」ではない。
+    // 試練ゲート中は試練の進捗、全メインクリア時のみ「すべて攻略」を出す。
+    const trialGate = getTrialGateObjectiveInfo();
+    if (trialGate) {
+      stageLabel = trialGate.label;
+    } else if (mainStages.every(s => isStageCleared(s.no))) {
+      stageLabel = 'メインステージを すべて攻略';
+    } else if (nextLocked) {
+      // EX非表示で解放付け替え前など: 次の島の解放条件そのものを目的にする
+      stageLabel = getStageUnlockConditionText(nextLocked.no);
+      lockedLabel = '';
+    }
+  }
   // やること帳の近い目標: 受け取れる報酬を優先し、なければ進行中の最初の段
   let todoLabel = '';
   if (typeof todoEntries === 'function') {

@@ -136,6 +136,7 @@ interface MazeBossGate {
   appearMidSoundPlayed?: boolean;
   appearDust?: any;
   bossAhead?: boolean; // 2026/12/20追加: 見た目は階段(kind:'stairs')でも先がボス戦なら true(門前警告の対象にする)
+  altarAction?: 'challenge' | 'unlock'; // 2026/12/20追加: 試練の鳥居の挑戦/解放だけの区別(解放だけは食中毒警告なし)
   entryBlocked?: () => boolean; // 宝箱を開ける前など、まだ入れない間は true
   entryBlockedMessage?: string;
   nextAction: () => void;

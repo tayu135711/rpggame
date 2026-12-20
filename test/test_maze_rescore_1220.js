@@ -47,7 +47,7 @@ check('島の店: 他商品にcreditを付けていない',
   && !shop.includes("shopBulkCount(MP_POTION_PRICE, current, true)"));
 check('島の店: ボタンにツケ明示', shop.includes('こ買う（ツケ）'));
 check('島の店: 残り上限を明示', shop.includes('ツケあと${potionCreditRoom(potionCount)}こ')
-  && shop.includes('（ツケ・上限まであと${potionCreditRoom(pend.current)}こ）'));
+  && shop.includes('（ツケ・買ったあと上限まであと${Math.max(0, creditRoom - count)}こ）'));
 check('島の店: 上限到達時の理由表示', shop.includes('ツケは${POTION_CREDIT_HOLD_CAP}こまで持てるよ')
   && shop.includes('ツケの上限だよ'));
 check('村の店: きずぐすり単品だけツケ可(5こセット対象外)',

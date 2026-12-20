@@ -145,7 +145,12 @@ function cloudSaveState(state: CloudState): void {
     const main = localStorage.getItem(SAVE_KEY);
     let mainValid = false;
     if (main) {
-      try { mainValid = typeof isValidSaveData === 'function' && isValidSaveData(JSON.parse(stripCloudBom(main))); } catch (err) { mainValid = false; }
+      try {
+        const parsedMain = JSON.parse(stripCloudBom(main));
+        mainValid = typeof isLoadableSaveData === 'function'
+          ? isLoadableSaveData(parsedMain)
+          : (typeof isValidSaveData === 'function' && isValidSaveData(parsedMain));
+      } catch (err) { mainValid = false; }
     }
     const backup = mainValid ? localStorage.getItem(`${SAVE_KEY}_backup`) : null;
     if (mainValid) localStorage.removeItem(`${SAVE_KEY}_backup`);
@@ -568,7 +573,9 @@ function cloudPreserveConflictBackup(saveData: string | null): void {
   try {
     const parsed = JSON.parse(stripCloudBom(saveData));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-    if (!isValidSaveData(parsed) && !cloudIsFutureSaveData(saveData)) return;
+    const loadable = typeof isLoadableSaveData === 'function'
+      ? isLoadableSaveData(parsed) : isValidSaveData(parsed);
+    if (!loadable && !cloudIsFutureSaveData(saveData)) return;
   } catch (err) {
     return;
   }
@@ -673,7 +680,16 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       cloudShowFutureSaveNotice();
       return 'failed';
     }
-    if (typeof saveData !== 'string' || !isValidSaveData(JSON.parse(stripCloudBom(saveData)))) return 'failed';
+    // 2026/12/20 修正(セーブ点検): {coins:1} のような断片を取り込むと
+    // この端末の進行が初期状態に置き換わるため、実セーブの形(party+coins)
+    // を必須にする(主人公欠落の旧セーブは従来どおり取り込める)。
+    if (typeof saveData !== 'string') return 'failed';
+    {
+      const parsedSave = JSON.parse(stripCloudBom(saveData));
+      const loadable = typeof isLoadableSaveData === 'function'
+        ? isLoadableSaveData(parsedSave) : isValidSaveData(parsedSave);
+      if (!loadable) return 'failed';
+    }
     const previous = cloudLocalSaveData();
     // 2026/12/09 追加: サーバー側がこの端末より明らかに進んでいない場合は、
     // 確認なしに置き換えない。発行端末のセーブが同期されておらず、サーバーに
@@ -690,10 +706,36 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
         if (!confirmed) return 'cancelled';
       }
     }
+    // 2026/12/20 修正(セーブ点検): 控えの置き換えは本体書き込みが成功して
+    // から行う。先に控えると、容量不足などで取り込みに失敗したときに前に
+    // 残した本当の前の続きまで消えてしまう。
+    try {
+      localStorage.setItem(SAVE_KEY, saveData);
+    } catch (err) {
+      // 2026/12/20 追加(セーブ点検): 容量不足の救済。通常保存と同じく
+      // 通常控え(_backup)を空けて本体だけ再試行する。競合控え
+      // (_conflictBackup)は消さない。再試行も失敗したら控えを戻す。
+      const isQuotaErr = !!err && ((err as any).name === 'QuotaExceededError' || (err as any).code === 22);
+      if (!isQuotaErr) throw err;
+      let priorBackup: string | null = null;
+      try { priorBackup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (backupErr) { priorBackup = null; }
+      try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (removeErr) { /* noop */ }
+      try {
+        localStorage.setItem(SAVE_KEY, saveData);
+      } catch (retryErr) {
+        if (priorBackup) {
+          try { localStorage.setItem(`${SAVE_KEY}_backup`, priorBackup); } catch (restoreErr) { /* noop */ }
+        }
+        throw retryErr;
+      }
+    }
     // 2026/12/19 修正(セーブ点検): 保存時刻などの差だけの取り込みで、前に残した
     // 本当の前の続きを上書きして消さない。実質差があるときだけ控える。
     if (previous && previous !== saveData && !cloudSavesSubstantivelyEqual(previous, saveData)) cloudPreserveConflictBackup(previous);
-    localStorage.setItem(SAVE_KEY, saveData);
+    // 2026/12/20 修正(セーブ点検): 保存された続きを取り込めた時点で、競合
+    // 復元の優先印は役目を終える。残すと後の競合で古い端末側を強制採用して
+    // しまう(引き継ぎ取り込み・世代復元もこの経路を通る)。
+    cloudClearConflictRestorePending();
     // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み全体を失敗扱いに
     // しない(本体は置き換え済みのため、状態の記録まで進める必要がある)
     try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
@@ -934,9 +976,12 @@ function cloudIsUnplayedSave(summary: CloudSaveSummary | null): boolean {
   // 2026/12/14 修正(リリース前点検): ダイヤ・ボックス・開けた宝箱・仲間の
   // レベルも見る。コインを使い切っただけの進行セーブを「未プレイ」と
   // 誤判定して選択なしに捨てないため。
+  // 2026/12/20 修正(セーブ点検): 家具・魚・図鑑・装備だけ進んだセーブを
+  // 初期扱いして捨てないよう、それらの進行(extraProgress)も見る。
   return summary.maxStage <= 1 && summary.level <= 1 && summary.coins === 0 && summary.proofs === 0
     && summary.diamonds === 0 && summary.boxCount === 0 && summary.chestCount === 0
-    && summary.partyLevelSum <= summary.partyCount;
+    && summary.partyLevelSum <= summary.partyCount
+    && (summary.extraProgress || 0) === 0;
 }
 
 /**
@@ -944,8 +989,20 @@ function cloudIsUnplayedSave(summary: CloudSaveSummary | null): boolean {
  * 定期処理からの自動再試行では、失敗してもダイアログを繰り返し出さない。
  */
 async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolean> {
-  if (cloudCommStopped) return false;
-  if (!cloudState.deviceId || cloudState.transferred || !cloudState.redeemAdoptPending) return false;
+  // 2026/12/20 修正(セーブ点検): 手動再試行で進めないときに無言で終わると
+  // ボタンが死んで見えるため、理由を知らせる(自動再試行では出さない)。
+  if (cloudCommStopped || !cloudState.deviceId || cloudState.transferred || !cloudState.redeemAdoptPending) {
+    if (showDialogOnFailure && typeof showToast === 'function') {
+      showToast(cloudCommStopped
+        ? '自動保存は止まっています。ページを再読み込みして、最新版で試してください'
+        : cloudState.transferred
+          ? 'この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では読み込めません'
+          : !cloudState.deviceId
+            ? '自動保存はまだ始まっていません'
+            : '保存された続きの読み込みは終わっています');
+    }
+    return false;
+  }
   if (cloudRedeemAdoptInFlight) return false;
   cloudRedeemAdoptInFlight = true;
   try {
@@ -998,6 +1055,7 @@ function cloudShowRedeemAdoptRetryDialog(): void {
     void cloudKeepLocalSave();
   }));
   modal.body.append(cloudModalButton('あとで', close));
+  modal.setEscapeHandler(close);
 }
 
 // 2026/12/09 作り直し: セーブが食い違うとき、両方の内容を比べて選べる専用モーダル。
@@ -1008,6 +1066,9 @@ interface CloudSaveSummary {
   // 違う項目をカードへ出すための追加材料。
   diamonds: number; partyCount: number; partyLevelSum: number;
   boxCount: number; chestCount: number; stamina: number;
+  // 2026/12/20 追加(セーブ点検): 家具・魚・図鑑・装備など、要約の主項目に
+  // 出ない進行の数。未プレイ判定で「少しでも遊んだ形跡」として見る。
+  extraProgress: number;
 }
 
 function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): CloudSaveSummary | null {
@@ -1018,6 +1079,16 @@ function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): Cloud
     const stages = Array.isArray(d.stages) ? d.stages : [];
     const maxStage = stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0);
     const party = Array.isArray(d.party) ? d.party : [];
+    const countOf = (v: any): number => (Array.isArray(v) ? v.length : 0);
+    const furnitureOwned = (d.decorationInventory && typeof d.decorationInventory === 'object' && !Array.isArray(d.decorationInventory))
+      ? Object.values(d.decorationInventory).reduce((sum: number, v: any) => sum + (typeof v === 'number' && v > 0 ? v : 0), 0)
+      : 0;
+    const furniturePlaced = (d.placedDecorations && typeof d.placedDecorations === 'object' && !Array.isArray(d.placedDecorations))
+      ? Object.keys(d.placedDecorations).length : 0;
+    const extraProgress = furnitureOwned + furniturePlaced + countOf(d.freeDecorations)
+      + (typeof d.fishCount === 'number' && d.fishCount > 0 ? d.fishCount : 0)
+      + countOf(d.fishStock) + countOf(d.discoveredMonsters) + countOf(d.caughtMonsters)
+      + countOf(d.equipInventory) + countOf(d.storyItems);
     return {
       savedAt: typeof d.savedAt === 'number' ? d.savedAt : fallbackSavedAt,
       maxStage,
@@ -1030,6 +1101,7 @@ function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): Cloud
       boxCount: Array.isArray(d.box) ? d.box.length : 0,
       chestCount: Array.isArray(d.openedChests) ? d.openedChests.length : 0,
       stamina: typeof d.stamina === 'number' ? d.stamina : 0,
+      extraProgress,
     };
   } catch (err) {
     return null;
@@ -1617,11 +1689,14 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
     // 2026/12/18 追加: 上書きされる保存された続きを競合専用控えに残す。
     // 自動解決でこの端末の続きを使う場合も、選ばなかった続きへ戻れる余地を
     // 残すため(取り込み側は cloudAdoptCloudSaveDetailed が控えを残す)。
+    // 2026/12/20 修正(セーブ点検): 控えの置き換え自体は同期成功後に行う。
+    // 先に控えると、上書きに失敗したときに前に残した控えまで消えてしまう。
+    let serverSaveToPreserve: string | null = null;
     if (options?.preserveServerBackup !== false
       && current.status === 200 && typeof current.body.saveData === 'string'
       && current.body.saveData !== cloudLocalSaveData()
       && !cloudSavesSubstantivelyEqual(current.body.saveData, cloudLocalSaveData())) {
-      cloudPreserveConflictBackup(current.body.saveData);
+      serverSaveToPreserve = current.body.saveData;
     }
     cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
     cloudState.dirty = true;
@@ -1631,6 +1706,8 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
     cloudPermanentFailSaveData = null;
     await cloudSyncNow(true, true);
     if (cloudStatus === 'synced') {
+      // 上書きが確定してから、選ばなかった続きを控えに残す(2026/12/20)
+      if (serverSaveToPreserve) cloudPreserveConflictBackup(serverSaveToPreserve);
       // 成功してからガードを解く
       cloudConflictPending = false;
       cloudState.redeemAdoptPending = false;
@@ -2447,13 +2524,15 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
     modal.remove();
     cloudOpenRedeemDialog();
   }));
-  modal.body.append(cloudModalButton('あとで', () => {
+  const dismissSetup = () => {
     cloudState.setupDismissedAt = Date.now();
     cloudState.bootstrapWanted = false;
     cloudSaveState(cloudState);
     cloudSetStatus('local');
     modal.remove();
-  }));
+  };
+  modal.body.append(cloudModalButton('あとで', dismissSetup));
+  modal.setEscapeHandler(dismissSetup);
 }
 
 // メンテナンス画面。サーバーがメンテナンス中の間、ゲームに入れないようにする。
@@ -2606,6 +2685,11 @@ function cloudShowCodeDialog(code: string): void {
   savedLabel.append(savedCheck, savedText);
   const closeBtn = cloudModalButton('とじる', () => modal.remove());
   closeBtn.id = 'cloud-code-close';
+  // Escapeでも「控えた」確認を飛ばして閉じられないようにする
+  modal.setEscapeHandler(() => {
+    if (savedCheck.checked) modal.remove();
+    else showToast('コードをコピーした／メモしたにチェックしてから閉じてください');
+  });
   const syncClose = () => { closeBtn.disabled = !savedCheck.checked; };
   savedCheck.addEventListener('change', syncClose);
   syncClose();
@@ -2645,19 +2729,33 @@ function cloudOpenPracticeDialog(onDone: (() => void) | null): void {
   const result = document.createElement('p');
   result.id = 'cloud-practice-result';
   result.style.cssText = 'min-height:1.6em;margin:8px 0 0;';
-  const finish = () => { cloudMarkPracticeSeen(); modal.remove(); if (onDone) onDone(); };
+  // 2026/12/20 全体バグ点検: 練習をせずに閉じただけで「済み」になり、
+  // 初回発行時の実習が出なくなっていた。済みにするのは、入力できた
+  // ときと、発行前に明示的に「とばす」を選んだときだけにする。
+  let completed = false;
+  const finish = (markSeen: boolean, proceed: boolean) => {
+    if (markSeen) cloudMarkPracticeSeen();
+    modal.remove();
+    if (proceed && onDone) onDone();
+  };
   const checkBtn = cloudModalButton('入力できたか確かめる', () => {
     if (cloudNormalizeTransferCode(input.value) === CLOUD_PRACTICE_CODE) {
+      completed = true;
       result.textContent = 'できました。本物も同じ手順です。コードは180日間・1回だけ使えて、新しく発行すると前のコードは使えなくなります。人に見せないでください。';
       checkBtn.textContent = 'わかった';
-      checkBtn.onclick = finish;
+      checkBtn.onclick = () => finish(true, true);
     } else {
       result.textContent = '練習コードと違います。ハイフンはあってもなくても大丈夫です。もう一度打ってみてください。';
     }
   });
   checkBtn.id = 'cloud-practice-check';
-  const skipBtn = cloudModalButton(onDone ? '練習をとばす' : 'とじる', finish);
+  const skipBtn = cloudModalButton(onDone ? '練習をとばす' : 'とじる',
+    () => finish(onDone ? true : completed, true));
   skipBtn.id = 'cloud-practice-close';
+  modal.setEscapeHandler(() => finish(completed, false));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); checkBtn.click(); }
+  });
   modal.body.append(note, codeEl, input, result, checkBtn, skipBtn);
   input.focus();
 }
@@ -2701,6 +2799,10 @@ function cloudOpenRedeemDialog(): void {
     cloudSaveState(cloudState);
     modal.remove();
   });
+  modal.setEscapeHandler(() => cancelBtn.click());
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); okBtn.click(); }
+  });
   modal.body.append(note, input, okBtn, cancelBtn);
   input.focus();
 }
@@ -2719,6 +2821,9 @@ function cloudOpenDisplayNameDialog(current: string): void {
     void cloudSaveDisplayName(input.value.trim()).then((ok) => { if (ok) modal.remove(); });
   });
   const cancelBtn = cloudModalButton('やめる', () => modal.remove());
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); okBtn.click(); }
+  });
   modal.body.append(note, input, okBtn, cancelBtn);
   input.focus();
 }
@@ -2791,6 +2896,7 @@ interface CloudGeneration {
 }
 
 let cloudGenerationsInFlight = false;
+let cloudGenerationsToken = 0;
 
 function cloudGenerationKindLabel(kind: string): string {
   if (kind === 'conflict_local') return '別の続きが選ばれたときの控え';
@@ -2820,8 +2926,13 @@ function cloudGenerationsGuardMessage(): string | null {
 async function cloudOpenGenerationsDialog(): Promise<void> {
   const guard = cloudGenerationsGuardMessage();
   if (guard) { showToast(guard); return; }
-  if (cloudGenerationsInFlight) return;
+  // 2026/12/20 全体バグ点検: 読み込み中に閉じてすぐ開き直すと、
+  // 読み込み中フラグで無言で何も出なかった。ダイアログが閉じている
+  // 場合は開き直せるようにし、古い読み込みの終了で新しい方を
+  // 終わったことにしないよう世代番号で見分ける。
+  if (cloudGenerationsInFlight && document.getElementById('cloud-generations-dialog')) return;
   cloudGenerationsInFlight = true;
+  const token = ++cloudGenerationsToken;
   const modal = cloudBuildModal('前の続きに戻す');
   modal.body.id = 'cloud-generations-dialog';
   const note = document.createElement('p');
@@ -2891,7 +3002,7 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
   } catch (err) {
     listEl.textContent = '通信に失敗しました。少し待ってから、もう一度試してください。';
   } finally {
-    cloudGenerationsInFlight = false;
+    if (token === cloudGenerationsToken) cloudGenerationsInFlight = false;
   }
 }
 
@@ -3002,15 +3113,29 @@ async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number
       showToast('戻せたか確認できませんでした。もう一度読み込んでください');
       cloudShowRedeemAdoptRetryDialog();
     }
+  } catch (err) {
+    // 2026/12/20 修正(セーブ点検): 保存・取得の例外で無言のまま終わらせない。
+    // 取り込み待ちに入っている場合は同期を止めたまま再試行できる形にする。
+    if (cloudState.redeemAdoptPending) {
+      showToast('前の続きに戻しましたが、読み込みが終わっていません。もう一度読み込んでください');
+      cloudShowRedeemAdoptRetryDialog();
+    } else {
+      showToast('前の続きに戻せませんでした。通信を確認して、もう一度試してください');
+    }
   } finally {
     cloudGenerationsInFlight = false;
     cloudRenderSettings();
   }
 }
 
-function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void } {
+interface CloudModalHandle {
+  body: HTMLElement;
+  remove: () => void;
+  setEscapeHandler: (fn: (() => void) | null) => void;
+}
+function cloudBuildModal(title: string): CloudModalHandle {
   const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
+  overlay.className = 'modal-overlay cloud-dialog-overlay';
   overlay.style.display = 'flex';
   // 2026/12/20 残件修正: 設定モーダル(z-modal+1)から開く練習・発行・引き継ぎ・
   // 前の続きの一覧のダイアログが設定の下に隠れていたため、設定より上に出す
@@ -3027,7 +3152,54 @@ function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void
   box.append(heading, body);
   overlay.append(box);
   document.body.append(overlay);
-  return { body, remove: () => overlay.remove() };
+  // 2026/12/20 全体バグ点検: このダイアログが開いている間、Escapeで
+  // 後ろの設定画面だけが閉じたり、Tabで後ろのタイトルボタンへ
+  // フォーカスが抜けて押せてしまった。Escapeは一番手前のこの
+  // ダイアログだけに効かせ(閉じ方は各ダイアログが指定できる)、
+  // Tabはダイアログの中で循環させる。閉じたら元の場所へ戻す。
+  const previouslyFocused = document.activeElement as HTMLElement | null;
+  let escapeHandler: (() => void) | null = null;
+  let removed = false;
+  const remove = () => {
+    if (removed) return;
+    removed = true;
+    window.removeEventListener('keydown', onKeydown, true);
+    overlay.remove();
+    if (previouslyFocused && previouslyFocused !== document.body
+      && document.contains(previouslyFocused)
+      && typeof previouslyFocused.focus === 'function') {
+      previouslyFocused.focus();
+    }
+  };
+  const onKeydown = (event: KeyboardEvent) => {
+    if (removed) return;
+    // 確認ダイアログが手前にあるときはそちらのキー操作を優先する
+    if ((window as any).confirmDialogOpen) return;
+    const overlays = document.querySelectorAll('body > .cloud-dialog-overlay');
+    if (overlays[overlays.length - 1] !== overlay) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (escapeHandler) escapeHandler();
+      else remove();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const focusables = [...box.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), summary, [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.getClientRects().length > 0 || el === document.activeElement);
+      if (!focusables.length) return;
+      const idx = focusables.indexOf(document.activeElement as HTMLElement);
+      event.preventDefault();
+      event.stopPropagation();
+      const next = event.shiftKey
+        ? focusables[idx <= 0 ? focusables.length - 1 : idx - 1]
+        : focusables[idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1];
+      if (next) next.focus();
+    }
+  };
+  window.addEventListener('keydown', onKeydown, true);
+  return { body, remove, setEscapeHandler: (fn) => { escapeHandler = fn; } };
 }
 
 function cloudModalButton(label: string, onClick: () => void): HTMLButtonElement {
@@ -3139,11 +3311,15 @@ function cloudWireSettingsButtons(): void {
   const generationsBtn = document.getElementById('btn-cloud-generations');
   if (generationsBtn) generationsBtn.addEventListener('click', () => { void cloudOpenGenerationsDialog(); });
   const nameBtn = document.getElementById('btn-cloud-display-name');
+  let displayNameOpening = false;
   if (nameBtn) nameBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
+    // 取得待ちの間に連打すると表示名ダイアログが重なって開いていた
+    if (displayNameOpening) return;
+    displayNameOpening = true;
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
-    }).catch(() => cloudOpenDisplayNameDialog(''));
+    }).catch(() => cloudOpenDisplayNameDialog('')).finally(() => { displayNameOpening = false; });
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {

@@ -98,7 +98,7 @@ check('おまつりの掲示板(ステージ1・未クリア時)は文章のま�
 const deadEight = ['choco-bloom', 'grape-bloom', 'strawberry-slime-no-ripening', 'melon-ripening',
   'pineapple-ripening', 'dango-starch-aging', 'dango-starch-aging-2', 'yokan-survival'];
 const pool = KNOWLEDGE_BANK.filter((e) => e.format === 'クイズ' && e.quizQuestion && e.quizAnswer && e.quizDistractors);
-check('出題プールが55件ある', pool.length === 55, `件数=${pool.length}`);
+check('出題プールが72件ある', pool.length === 72, `件数=${pool.length}`);
 const monsterNames = new Set(KNOWLEDGE_BANK.filter((e) => e.category === 'モンスター別').map((e) => e.target));
 pool.forEach((entry) => {
   check(`${entry.id} の問題文が「？」で終わる`, entry.quizQuestion.endsWith('？'), `Q=${entry.quizQuestion}`);
@@ -137,14 +137,14 @@ check('掲示板クイズではヒントボタンを出さない', villageSrc.in
 // 出題結果の選択肢・正解にゲームのキャラ名が混ざらないこと(全問を引くまで回す)
 const seenAnswers = new Set();
 let noMonsterOption = true;
-for (let i = 0; i < 600 && seenAnswers.size < pool.length; i++) {
+for (let i = 0; i < 3000 && seenAnswers.size < pool.length; i++) {
   const q = getRandomQuizQuestion();
   if (!q) { noMonsterOption = false; break; }
   seenAnswers.add(q.correctAnswer);
   if (!q.question.endsWith('？') || q.options.some((o) => monsterNames.has(o))) { noMonsterOption = false; break; }
 }
 check('出題の選択肢と正解にゲームのキャラ名が混ざらない', noMonsterOption);
-check('全27問が出題されうる', seenAnswers.size === pool.length, `引けた=${seenAnswers.size}/${pool.length}`);
+check('全問が出題されうる', seenAnswers.size === pool.length, `引けた=${seenAnswers.size}/${pool.length}`);
 
 // ---------- 案C2: 会話内クイズも現実の食べ物の話 ----------
 check('ステージ3のクイズが果物の追熟の話', mazeSrc.includes("prompt: 'とったあとに甘くならない果物の組み合わせは、どれでしょう？'") && !mazeSrc.includes('酸味は 何%だっけ'));

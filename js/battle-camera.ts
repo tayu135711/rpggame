@@ -113,10 +113,23 @@ function computeSizePullbackFromEnemyBounds(): number {
   const enemyModels: any[] = window.enemyBattleModels || [];
   enemyModels.forEach((m: any) => {
     if (!m) return;
-    const box = new THREE.Box3().setFromObject(m);
-    if (box.isEmpty()) return;
-    const h = box.max.y - box.min.y;
-    const span = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    // 2026/12/20 修正(全体バグ点検): 素材モデルは bind pose 箱が実体より
+    // はるかに大きく、ジンジャーブレッド将軍で引きが約8.26まで膨らんで
+    // いた。実測寸法(measuredSize)×現在の倍率で計算する。
+    const measured = m.userData && m.userData.measuredSize;
+    let h: number;
+    let span: number;
+    if (measured) {
+      const sy = Math.abs(m.scale && m.scale.y) || 1;
+      const sx = Math.abs(m.scale && m.scale.x) || 1;
+      h = measured.height * sy;
+      span = Math.max(measured.width, measured.depth) * sx;
+    } else {
+      const box = new THREE.Box3().setFromObject(m);
+      if (box.isEmpty()) return;
+      h = box.max.y - box.min.y;
+      span = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    }
     maxPullback = Math.max(
       maxPullback,
       Math.max(0, h - NORMAL_ENEMY_HEIGHT_BASELINE) * SIZE_PULLBACK_PER_HEIGHT,

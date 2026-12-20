@@ -6132,6 +6132,14 @@ function coopFinishBattle(): void {
     if (typeof w.spawnVictoryParticles === 'function') w.spawnVictoryParticles();
     if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#ffd700', 0.4);
     if (mesh && typeof w.triggerEnemyDefeatEffect === 'function') {
+      // 2026/12/20 修正(全体バグ点検): 通常戦闘(removeEnemyFromBattle)と
+      // しもべ撃破(coopRemoveMinionVisual)と同じく、撃破演出へ渡す前に
+      // enemyBattleModels から外す。残したままだと撃破モデルが二重に
+      // 登録され、待機更新や片付けと競合する。
+      if (Array.isArray(w.enemyBattleModels)) {
+        const modelIdx = w.enemyBattleModels.indexOf(mesh);
+        if (modelIdx !== -1) w.enemyBattleModels.splice(modelIdx, 1);
+      }
       w.triggerEnemyDefeatEffect(mesh, () => {
         try {
           if (w.battleScene) w.battleScene.remove(mesh);

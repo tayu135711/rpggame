@@ -2425,8 +2425,12 @@ function startBattle(enemy: BattleEnemy): void {
           // 各ボス専用の短い再戦セリフを挟む(2026/12/17 追加、ユーザー要望)。
           if (alreadySeen) {
             const rematchBossName = (enemy as any)?.type?.name || '';
+            // 2026/12/20 修正(全体バグ点検): 撃破記録は素の種族名で入る
+            // (recordLoreBossDefeat が「怒りの」を外す)ため、EXボスの
+            // 再戦セリフ判定も接頭辞を外して引く。話者名は従来どおり。
+            const rematchRecordName = rematchBossName.replace(/^怒りの/, '');
             const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
-              ? (loreBossDefeatCounts[rematchBossName] || 0) : 0;
+              ? (loreBossDefeatCounts[rematchRecordName] || 0) : 0;
             const gateAlreadyShowed = (window as any).__rematchLineShownForStage === stageNo;
             if (gateAlreadyShowed) (window as any).__rematchLineShownForStage = null;
             const rematchLines = defeatCount >= 1 && !gateAlreadyShowed

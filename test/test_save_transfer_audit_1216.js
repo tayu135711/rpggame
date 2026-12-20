@@ -142,8 +142,11 @@ check('引き継ぎ済みでは競合の自動解決を走らせない',
 // 10. 競合の自動解決で取得失敗時に見ていないサーバー内容を上書きしない
 check('取得失敗時は競合状態のまま再試行に回す',
   cloud.includes('見ていない保存された続きを上書きしない'));
+// 2026/12/20 セーブ点検: 控えの置き換えは上書き成功後に移したため、
+// 見た版の内容を保持して成功後に控える形で固定する(失敗時に前の控えを消さない)
 check('上書きは再取得で見た版と同じときだけ実行する',
-  cloud.includes('expectedRevision') && cloud.includes('cloudPreserveConflictBackup(current.body.saveData)'));
+  cloud.includes('expectedRevision') && cloud.includes('serverSaveToPreserve = current.body.saveData')
+  && cloud.includes('cloudPreserveConflictBackup(serverSaveToPreserve)'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

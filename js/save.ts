@@ -1066,6 +1066,47 @@ function isValidSaveData(data: any): boolean {
 }
 
 /**
+ * 2026/12/20 追加(セーブ点検): 読み込み・取り込み・付与など「今の進行を
+ * 置き換える/書き足す」経路で使う断片判定。isValidSaveData は旧セーブ互換の
+ * ため緩く、{version:8} や {coins:1} だけの断片でも通ってしまう。実セーブは
+ * どの版でも party(配列)と coins(数値)を必ず持つので、その2つを必須にする。
+ * coins が Infinity(1e999)等の壊れた数値でも、読み込み側が0へ丸める既存の
+ * 救済を壊さないよう有限までは求めない。
+ * 主人公(trainer)欠落の旧セーブ互換は維持する(trainer は必須にしない)。
+ * stages の型違いも従来どおり読み込み側の補完に任せる。
+ */
+function isLoadableSaveData(data: any): boolean {
+  if (!isValidSaveData(data)) return false;
+  return Array.isArray(data.party) && typeof data.coins === 'number';
+}
+
+/**
+ * 2026/12/20 追加(セーブ点検): 後読みスクリプト(種族表 ENEMY_TYPES 等)が
+ * そろう前にタイトル設定からファイル復元・控え復元すると、仲間復元で
+ * 例外になっていた。「つづきから」と同じく全スクリプト完了を待ってから
+ * 復元を実行する。入口(src/main.ts)が無い環境では従来どおり即実行する。
+ */
+function runAfterFullGameScripts(run: () => void): void {
+  const w = window as any;
+  if (typeof w.isGameFullyLoaded !== 'function' || w.isGameFullyLoaded()) { run(); return; }
+  if (w.__kuutabiRestoreWaitPending) return;
+  if (!w.gameFullyLoaded || typeof w.gameFullyLoaded.then !== 'function') { run(); return; }
+  w.__kuutabiRestoreWaitPending = true;
+  if (typeof w.showLoadingOverlay === 'function') w.showLoadingOverlay('読み込み中……');
+  const finishWait = () => {
+    w.__kuutabiRestoreWaitPending = false;
+    if (typeof w.hideLoadingOverlay === 'function') w.hideLoadingOverlay();
+  };
+  w.gameFullyLoaded.then(
+    () => { finishWait(); run(); },
+    () => {
+      finishWait();
+      if (typeof showToast === 'function') showToast('読み込みに失敗した部分があります。ページを再読み込みしてから試してね');
+    },
+  );
+}
+
+/**
  * 2026/12/14 追加(リリース前点検): ファイル読み込み専用の厳しめ判定。
  * isValidSaveData は旧セーブ互換のため緩く、{"coins":1} のような断片や
  * 別ゲームのJSONでも通って進行を消し、サーバーへ同期してしまう。
@@ -1120,12 +1161,13 @@ function tryRestoreSaveBackup(): boolean {
     return true;
   }
   const fromConflict = !backup;
-  const run = () => {
+  const gate = typeof runAfterFullGameScripts === 'function' ? runAfterFullGameScripts : (fn: () => void) => fn();
+  const run = () => gate(() => {
     if (fromConflict && typeof captureConflictSwapPrevious === 'function') captureConflictSwapPrevious();
     const ok = restoreSaveContent(source, fromConflict ? 'もうひとつの続きに戻しました！' : 'バックアップから戻しました！');
     // もうひとつの続きから戻した場合は控えの入れ替えも行う(戻す前の続きを控えに残す)
     if (ok && fromConflict && typeof swapConflictBackupAfterRestore === 'function') swapConflictBackupAfterRestore();
-  };
+  });
   if (typeof openConfirmDialog === 'function') {
     const opened = openConfirmDialog({
       id: 'restore-save-backup',
@@ -1272,7 +1314,20 @@ function saveGame(showMsg: boolean = true): boolean {
     // 容量不足で控えの書き込みが失敗しても本体保存まで止めず、本体自体が
     // 容量不足のときは控えを消して空きを作り、本体だけ再試行する
     // (前の本体は書き込み失敗でも残るため、控えを消しても進行は失われない)。
+    // 2026/12/20 修正(セーブ点検): 本体が壊れている・断片のときは控えへ
+    // 退避しない(良い控えを壊れた内容で上書きし、復元元を失うため)。
+    // 未来版は新しい版で読める可能性があるため控えに残す。
+    let previousUsable = false;
     if (previous) {
+      try {
+        const parsedPrevious = JSON.parse(String(previous).replace(/^\uFEFF/, ''));
+        previousUsable = (typeof isLoadableSaveData === 'function'
+            ? isLoadableSaveData(parsedPrevious)
+            : (typeof isValidSaveData === 'function' && isValidSaveData(parsedPrevious)))
+          || (typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(parsedPrevious));
+      } catch (err) { previousUsable = false; }
+    }
+    if (previous && previousUsable) {
       try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (err) { /* 控えは書けなくても本体を優先する */ }
     }
     try {
@@ -1284,8 +1339,8 @@ function saveGame(showMsg: boolean = true): boolean {
       try {
         localStorage.setItem(SAVE_KEY, nextData);
       } catch (retryErr) {
-        // 再試行も失敗したら控えを戻しておく(書ける範囲で)
-        if (previous) {
+        // 再試行も失敗したら控えを戻しておく(書ける範囲で。壊れた本体は戻さない)
+        if (previous && previousUsable) {
           try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (restoreErr) { /* noop */ }
         }
         throw retryErr;
@@ -1514,6 +1569,10 @@ function migrateSaveData(data: SaveData): SaveData {
  * @returns 成功したらtrue
  */
 function loadGame(showMsg: boolean = true): boolean {
+  // 2026/12/20 修正(セーブ点検): 前回の未来版判定が古いまま残ると、次に
+  // 壊れたセーブを読んだときも更新案内だけが出て控え復元へ進めなかった。
+  // 今回読む内容で判定し直すため入口でリセットする。
+  saveLoadFailedFutureVersion = false;
   let raw;
   try { raw = localStorage.getItem(SAVE_KEY); }
   catch (err) { return false; }
@@ -1539,6 +1598,15 @@ function loadGame(showMsg: boolean = true): boolean {
   }
   // 2026/12/03 追加(バグ修正の弾・S2): 形の違うデータを弾く(半分だけ適用されるのを防ぐ)。
   if (!isValidSaveData(data)) {
+    saveLoadFailed = true;
+    saveLoadFailedFutureVersion = false;
+    return false;
+  }
+  // 2026/12/20 追加(セーブ点検): {coins:1} のような断片を本体として読むと
+  // 初期状態に置き換わり、次の保存で控えまで上書きしてしまう。断片は
+  // 壊れたセーブとして扱い、控え復元の案内へ回す(主人公欠落の旧セーブは
+  // party+coins があるため従来どおり読める)。
+  if (typeof isLoadableSaveData === 'function' && !isLoadableSaveData(data)) {
     saveLoadFailed = true;
     saveLoadFailedFutureVersion = false;
     return false;
@@ -2767,7 +2835,11 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
     // 復元直後に冗長性が無くなるため)。本体が正常なときだけ退避する。
     let currentValid = false;
     if (current) {
-      try { currentValid = isValidSaveData(JSON.parse(stripSaveBom(current))); } catch (err) { currentValid = false; }
+      try {
+        const parsedCurrent = JSON.parse(stripSaveBom(current));
+        currentValid = typeof isLoadableSaveData === 'function'
+          ? isLoadableSaveData(parsedCurrent) : isValidSaveData(parsedCurrent);
+      } catch (err) { currentValid = false; }
     }
     restoreSnapshot = { current, currentValid, priorBackup, priorSavedAt };
     // 2026/12/14 修正(セーブ候補3): 控えと保存時刻の書き込み失敗(容量不足)で
@@ -3044,13 +3116,17 @@ function restoreConflictBackupWithConfirm(): void {
       initialFocus: 'no',
       keyboardFollowsFocus: true, // 取り返しのつかない確認は「やめる」側を初期選択にする
       onYes: () => {
-        if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
-        else run();
+        // 2026/12/20 修正(セーブ点検): 後読みスクリプト完了前だと仲間復元で
+        // 例外になるため、「つづきから」と同じ関所を通す
+        runAfterFullGameScripts(() => {
+          if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
+          else run();
+        });
       },
     });
     if (!opened) showToast('少し待ってから、もう一度押してね');
   } else {
-    run();
+    runAfterFullGameScripts(run);
   }
 }
 
@@ -3165,17 +3241,33 @@ function importSaveFromFile(file: File): void {
       // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
       // 2026/12/19: 要約は summarizeSaveDataForConfirm へ共通化(控え入口と共用)
       const importSummary = summarizeSaveDataForConfirm(data);
+      // 2026/12/20 追加(セーブ点検): 今の続きを控えに残すとき、前に残した
+      // 「もうひとつの続き」は置き換わる。無警告で消えないよう確認文で知らせる
+      // (今の続きが読めない場合は控えを置き換えないため知らせない)。
+      let conflictBackupNote = '';
+      try {
+        const currentRaw = localStorage.getItem(SAVE_KEY);
+        const currentLoadable = !!currentRaw && typeof isLoadableSaveData === 'function'
+          && isLoadableSaveData(JSON.parse(stripSaveBom(currentRaw)));
+        if (currentLoadable && readConflictBackupState().kind === 'ready') {
+          conflictBackupNote = '\n今残っている「もうひとつの続き」は、今の続きに置き換わります。';
+        }
+      } catch (err) { conflictBackupNote = ''; }
       const opened = openConfirmDialog({
         id: 'restore-import',
-        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます。`,
+        message: `選択したセーブデータを読み込みますか？\n読み込む内容: ${importSummary}\n現在の進行状況は置き換えられます。今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます。${conflictBackupNote}`,
         yesLabel: '読み込む',
         noLabel: 'やめる',
         initialFocus: 'no',
         keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => {
           const run = () => restoreSaveContent(content, 'ファイルから読み込みました！');
-          if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
-          else run();
+          // 2026/12/20 修正(セーブ点検): 後読みスクリプト完了前だと仲間復元で
+          // 例外になるため、「つづきから」と同じ関所を通す
+          runAfterFullGameScripts(() => {
+            if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
+            else run();
+          });
         },
       });
       if (!opened) showToast('少し待ってから、もう一度ファイルを選んでね');

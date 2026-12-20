@@ -83,7 +83,9 @@ check('冷凍庫の番人(idx75): 扉・取っ手・霜', has(75, false, 'freeze
 check('チーズケーキの精(idx84): ミントの葉(王冠なし)', has(84, false, 'mintLeaf') && !props(84, false).includes('crownBand'));
 check('バタークロワッサンぼうや(idx85): バター', has(85, false, 'butterBlock'));
 check('かがみもちさま(idx87): 餅の重なり+橙', has(87, false, 'mochiLower', 'mochiUpper', 'mochiOrange'));
-check('ジンジャーブレッド将軍(idx90): アイシング+ボタン+将軍の記号', has(90, false, 'icingDots', 'icingButton', 'generalCap'));
+// 2026/12/20: idx90は小修正側(models-name-fix.ts)が実測寸法基準で完備。
+// 大きな作り直し側も重ねると軍帽・肩章が浮いて二重になるため対象外。
+check('ジンジャーブレッド将軍(idx90)は大きな作り直しの対象外(二重飾り防止)', props(90, false).length === 0 && props(90, true).length === 0);
 check('ぷかぷかいか(idx91)は改名に合わせ大将の飾りを付けない', props(91, false).length === 0);
 check('対象外の種族(idx0)には飾りが付かない', props(0, false).length === 0);
 check('名前文字列に依存しない(idxで引く)',

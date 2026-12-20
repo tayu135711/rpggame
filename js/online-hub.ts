@@ -906,8 +906,16 @@ let raw: string | null = null;
 try { raw = localStorage.getItem(key); } catch (err) { return fail; }
 if (!raw) return fail; // セーブがまだ無い。ゲーム開始時に付与する(控えは残す)
 let data: any = null;
-try { data = JSON.parse(raw); } catch (err) { return fail; }
-if (!data || typeof data !== 'object') return fail;
+try { data = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch (err) { return fail; }
+if (!data || typeof data !== 'object' || Array.isArray(data)) return fail;
+// 2026/12/20 修正(セーブ点検): 未来版セーブへ古い版の理解で直接書き足すと、
+// 新しい項目と食い違う内容を同期してしまう。付与は保留のままにして、
+// ゲームを更新したあとに付与する(控えは消さない)。
+if (typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(data)) return fail;
+// 断片JSON({coins:1}等)へ書き足して実セーブらしく見せない。実セーブは
+// どの版でも party(配列)と coins(有限数)を必ず持つ(主人公欠落の旧セーブ
+// 互換のため trainer は必須にしない)。
+if (!Array.isArray(data.party) || typeof data.coins !== 'number' || !Number.isFinite(data.coins)) return fail;
 if (!force && ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id)))) {
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);

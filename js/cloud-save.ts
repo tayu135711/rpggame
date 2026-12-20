@@ -123,7 +123,45 @@ function cloudLoadState(): CloudState {
   try {
     const raw = localStorage.getItem(CLOUD_STATE_KEY);
     if (!raw) return fallback;
-    return { ...fallback, ...JSON.parse(stripCloudBom(raw)) };
+    const parsed = JSON.parse(stripCloudBom(raw));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+    // 2026/12/20 修正(セーブ夜間点検): 記録の型が崩れていると、壊れた
+    // deviceIdで通信し続けたり dirty が解けなくなったりするため、
+    // 項目ごとに型を確認し、合わないものは既定値へ戻す。
+    const str = (v: any): string => (typeof v === 'string' ? v : '');
+    const strOrNull = (v: any): string | null => (typeof v === 'string' && v ? v : null);
+    const num = (v: any): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+    const bool = (v: any): boolean => v === true;
+    const pendingRaw = parsed.pending;
+    const pending: CloudPending | null = pendingRaw && typeof pendingRaw === 'object' && !Array.isArray(pendingRaw)
+      && typeof pendingRaw.deviceId === 'string' && pendingRaw.deviceId
+      && typeof pendingRaw.operation === 'string' && pendingRaw.operation
+      ? {
+          deviceId: pendingRaw.deviceId,
+          operation: pendingRaw.operation,
+          idempotencyKey: typeof pendingRaw.idempotencyKey === 'string' ? pendingRaw.idempotencyKey : null,
+        }
+      : null;
+    return {
+      deviceId: strOrNull(parsed.deviceId),
+      playerId: strOrNull(parsed.playerId),
+      lastRevision: num(parsed.lastRevision),
+      lastSyncAt: num(parsed.lastSyncAt),
+      dirty: bool(parsed.dirty),
+      pending,
+      transferred: bool(parsed.transferred),
+      codePromptedFirstSave: bool(parsed.codePromptedFirstSave),
+      codePromptedProgress: bool(parsed.codePromptedProgress),
+      setupDismissedAt: num(parsed.setupDismissedAt),
+      displayName: str(parsed.displayName),
+      pendingDisplayName: str(parsed.pendingDisplayName),
+      redeemAdoptPending: bool(parsed.redeemAdoptPending),
+      serverAdoptPending: bool(parsed.serverAdoptPending),
+      serverAdoptRevision: num(parsed.serverAdoptRevision),
+      serverAdoptStaleHash: str(parsed.serverAdoptStaleHash),
+      serverAdoptSaveHash: str(parsed.serverAdoptSaveHash),
+      bootstrapWanted: bool(parsed.bootstrapWanted),
+    };
   } catch (err) {
     return fallback;
   }
@@ -389,6 +427,20 @@ function cloudScheduleSync(delayMs: number): void {
   }, delayMs);
 }
 
+/**
+ * 同期PUT成功後に未保存分が残っているか。
+ * 2026/12/20 修正(セーブ夜間点検): PUT進行中に「はじめから」で削除すると
+ * cloudLatestSaveData が null になり、単純な !== 比較では dirty が true へ
+ * 戻って、ローカルセーブが無い間は解けず永続化していた(「前の続きに戻す」
+ * が開けなくなる)。削除済み・ローカルと一致する場合は未保存なしとする。
+ */
+function cloudDirtyAfterSync(sentSaveData: string): boolean {
+  if (cloudSuppressAdoptAfterDelete && !cloudLatestSaveData && !cloudLocalSaveData()) return false;
+  const current = cloudLatestSaveData || cloudLocalSaveData();
+  if (!current) return false;
+  return current !== sentSaveData;
+}
+
 async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetried = false): Promise<void> {
   if (cloudCommStopped) return;
   // 上書き処理中は他の同期を止める(上書き側のPUTだけを通す)
@@ -446,7 +498,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
       cloudLastSyncedSaveData = saveData;
       cloudState.lastRevision = Number(result.body.revision) || cloudState.lastRevision;
       cloudState.lastSyncAt = Date.now();
-      cloudState.dirty = cloudLatestSaveData !== saveData;
+      cloudState.dirty = cloudDirtyAfterSync(saveData);
       cloudSaveState(cloudState);
       cloudSetStatus('synced');
       cloudMaybePromptCodeAfterFirstSave();
@@ -466,7 +518,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
           cloudLastSyncedSaveData = saveData;
           cloudState.lastRevision = Number(current.body.revision) || cloudState.lastRevision;
           cloudState.lastSyncAt = Date.now();
-          cloudState.dirty = cloudLatestSaveData !== saveData;
+          cloudState.dirty = cloudDirtyAfterSync(saveData);
           cloudSaveState(cloudState);
           cloudSetStatus('synced');
           if (cloudState.dirty) cloudScheduleSync(500);
@@ -866,6 +918,21 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       cloudSetStatus('adopt-pending');
       cloudShowFutureSaveNotice();
       return;
+    }
+    // 2026/12/20 修正(セーブ夜間点検): 断片セーブ({version:8}等)は
+    // 取り込み・競合自動解決では弾かれるが、この検証経路だけ判定なしで
+    // ローカルへ書き戻していた。ガードを保ったまま取り込まない。
+    {
+      let loadable = false;
+      try {
+        const parsedServer = JSON.parse(stripCloudBom(serverSave));
+        loadable = typeof isLoadableSaveData === 'function'
+          ? isLoadableSaveData(parsedServer) : isValidSaveData(parsedServer);
+      } catch (err) { loadable = false; }
+      if (!loadable) {
+        cloudSetStatus('adopt-pending');
+        return;
+      }
     }
     const localSave = cloudLocalSaveData();
     if (localSave === serverSave) {
@@ -2909,6 +2976,10 @@ interface CloudGeneration {
 
 let cloudGenerationsInFlight = false;
 let cloudGenerationsToken = 0;
+// 2026/12/20 修正(セーブ夜間点検): 復元実行中は一覧読み込みとは別の印で
+// 守る。同じ印だと、復元の前半(保存・確認中)に一覧を再度開けて印が
+// 競合し、復元の終了で一覧側の印まで消えていた。
+let cloudGenerationRestoreInFlight = false;
 
 function cloudGenerationKindLabel(kind: string): string {
   if (kind === 'conflict_local') return '別の続きが選ばれたときの控え';
@@ -2936,6 +3007,7 @@ function cloudGenerationsGuardMessage(): string | null {
 }
 
 async function cloudOpenGenerationsDialog(): Promise<void> {
+  if (cloudGenerationRestoreInFlight) { showToast('前の続きに戻しています。少し待ってから、もう一度試してください'); return; }
   const guard = cloudGenerationsGuardMessage();
   if (guard) { showToast(guard); return; }
   // 2026/12/20 全体バグ点検: 読み込み中に閉じてすぐ開き直すと、
@@ -3035,10 +3107,10 @@ function cloudConfirmRestoreGeneration(gen: CloudGeneration, baseRevision: numbe
 }
 
 async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number): Promise<void> {
+  if (cloudGenerationRestoreInFlight) return;
   const guard = cloudGenerationsGuardMessage();
   if (guard) { showToast(guard); return; }
-  if (cloudGenerationsInFlight) return;
-  cloudGenerationsInFlight = true;
+  cloudGenerationRestoreInFlight = true;
   try {
     // 一覧を見ている間に進んだ分も、今の続きとして残してから戻す
     if (cloudState.dirty) {
@@ -3093,6 +3165,7 @@ async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number
       cloudState.redeemAdoptPending = false;
       cloudSaveState(cloudState);
       showToast('続きが新しくなったため、もう一度選んでください');
+      cloudGenerationRestoreInFlight = false;
       void cloudOpenGenerationsDialog();
       return;
     }
@@ -3100,6 +3173,7 @@ async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number
       cloudState.redeemAdoptPending = false;
       cloudSaveState(cloudState);
       showToast('その続きはもう残っていません。もう一度選んでください');
+      cloudGenerationRestoreInFlight = false;
       void cloudOpenGenerationsDialog();
       return;
     }
@@ -3135,7 +3209,7 @@ async function cloudRestoreGeneration(gen: CloudGeneration, baseRevision: number
       showToast('前の続きに戻せませんでした。通信を確認して、もう一度試してください');
     }
   } finally {
-    cloudGenerationsInFlight = false;
+    cloudGenerationRestoreInFlight = false;
     cloudRenderSettings();
   }
 }

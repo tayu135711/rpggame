@@ -186,5 +186,8 @@ check('突きつけ以外の画面では3D描画を止め、幕が変わると�
 check('突きつけ場面は全画面3Dで表示される',
   eventSrc.includes('nt-fullscreen'));
 
+check('突きつけ場面は実キャラ(主人公の姿と村人NPC)で表示される',
+  eventSrc.includes('buildHeroModel') && eventSrc.includes("buildVillagerNPC({ name: 'うわさ好きの村人' })"));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

@@ -7,7 +7,7 @@
 // 2. 破棄漏れ: material.dispose() はテクスチャを解放しない。お絵かき
 //    仲間の絵(map/emissiveMap)・桜餅の粒感(bumpMap)はモデルを作る
 //    たび新規生成されるのに、島住民の作り直し・外見プレビューの切替・
-//    冷蔵庫のリサイズ再構築・図鑑ビューアの開き直しで形状と素材しか
+//    図鑑ビューアの開き直しで形状と素材しか
 //    破棄しておらず、GPUテクスチャが残っていた。
 const fs = require('fs');
 const path = require('path');
@@ -76,7 +76,7 @@ function mockModel() {
   const cases = [
     ['島住民', read('js/island-life.ts'), 'function islandLifeDisposeModel', 'function islandResidentVisualKey', 'islandLifeDisposeModel'],
     ['外見プレビュー', read('js/appearance-chooser.ts'), 'function appearanceDisposeModel', 'function appearanceFrameCamera', 'appearanceDisposeModel'],
-    ['図鑑/冷蔵庫', read('js/island-dex.ts'), 'function disposeDexModelObject', 'function disposeBoxFridgeScene', 'disposeDexModelObject'],
+    ['図鑑', read('js/island-dex.ts'), 'function disposeDexModelObject', 'function buildFridgeFighterModel', 'disposeDexModelObject'],
   ];
   for (const [label, src, start, end, fnName] of cases) {
     const code = extractFn(src, start, end);
@@ -91,10 +91,10 @@ function mockModel() {
       JSON.stringify(counts));
     fn(null); // 空でも落ちない
   }
-  // 到達経路: 冷蔵庫の再構築と図鑑ビューアの開閉で同じ破棄を使う
+  // 到達経路: 図鑑ビューアの開閉で破棄を使う
   const dex = read('js/island-dex.ts');
-  check('2 到達: 冷蔵庫+ビューア開閉の3経路が破棄ヘルパーを通る',
-    (dex.match(/disposeDexModelObject\(/g) || []).length === 4); // 定義1+呼び出し3
+  check('2 到達: ビューア開閉の2経路が破棄ヘルパーを通る',
+    (dex.match(/disposeDexModelObject\(/g) || []).length === 3); // 定義1+呼び出し2
   // 根拠: テクスチャはモデル生成のたび新規生成される
   check('根拠: お絵かき仲間の絵は生成のたび新規CanvasTexture',
     read('js/character-draw.ts').includes('const map = new THREE.CanvasTexture(art.tex);'));

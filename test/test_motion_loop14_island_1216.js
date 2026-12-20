@@ -121,10 +121,6 @@ check('7 飾り付けモード切替も同じ包絡に寄せる',
 // 8. 独立rAFループの仮想時計(タブ復帰で位相が跳ばない)
 const clampDt = (sec) => Math.min(0.1, Math.max(0, sec));
 check('8 5秒離れても仮想時計は0.1秒ぶんだけ進む', near(clampDt(5), 0.1) && near(clampDt(1 / 60), 1 / 60));
-check('8 冷蔵庫はクランプ済みdt積算で歩行位相を進める',
-  dex.includes('boxFridgeVirtualSec += fridgeDt;')
-  && dex.includes('const t = boxFridgeVirtualSec;')
-  && !dex.includes('const t = (performance.now() - boxFridgeStartAt) / 1000;'));
 check('8 図鑑ビューアは仮想時計でアクション経過とブレンドを数える',
   dex.includes('_viewerVirtualSec += frameDt;')
   && dex.includes('const elapsed = _viewerVirtualSec - _viewerActionStartTime;')

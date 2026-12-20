@@ -2830,13 +2830,11 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
     assert(dex.includes('window.closePartyCardDetail') && dex.includes('party-detail-close'), '詳細を閉じる操作がある');
     assert(dex.includes("if (denpaRosterTab === 'party') partyDetailOpen = true;"), 'カード選択で詳細を開く');
   });
-  test('ボックス棚画面: 3段×6体の棚を表示し、ドラッグで置き場所をかえられる', () => {
+  test('ボックス棚画面: 3段×4体の棚を表示し、ドラッグで置き場所をかえられる', () => {
     // 2026/12/18 変更(冷蔵庫仕様): 旧3Dショーケース表示は棚画面(配置・ページ送り)に置き換えた。
-    // 旧シーンのコードは未使用だが参照テストが多いため残置(削除は判断待ち)。
+    // 旧3Dショーケースのコードは2026-12-20に削除済み。
     assert(dex.includes('fridge-shelf-screen') && dex.includes('renderFridgeShelfHtml()') && dex.includes('bindFridgeShelfInteractions(el)'), '棚画面を表示してドラッグ配線する');
     assert(dex.includes("denpaRosterTab === 'box' ? renderFridgeShelfHtml()"), 'ボックスタブは棚画面を出す');
-    assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
-    assert(dex.includes('Math.atan2(velX, velZ)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });
   test('イベント第1章: 難破船はイベントタブから直接出発し、ボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
     // 2026/12/07 変更: 実りのオアシス削除に伴い、旧ハブ(船長の影→難破船出現)は廃止。

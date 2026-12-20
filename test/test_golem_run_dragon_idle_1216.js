@@ -228,9 +228,8 @@ check('0 ゴーレムGLBにRun・龍GLBにIdle_loopがある',
   const maze = read('js/maze-generate.ts');
   const dragon = read('js/models-dragon-glb.ts');
   const config = read('js/config.ts');
-  check('5 図鑑・冷蔵庫・島・会話へ地上待機を配線',
+  check('5 図鑑・島・会話へ地上待機を配線',
     dex.includes('setDragonGroundIdle(_viewerModel, true)')
-    && dex.includes('setDragonGroundIdle(model, true)')
     && life.includes('setDragonGroundIdle(model, true)')
     && life.includes("moving ? 'Walk_menacing_loop' : 'Idle_loop'")
     && maze.includes('setDragonGroundIdle(mesh, true)'));

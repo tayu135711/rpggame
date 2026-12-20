@@ -1507,7 +1507,7 @@ function openFridgeExpiryViewerNow(sel: Fighter): void {
     element: (sel.element as ElementKey) || null,
     expiryFighter: sel,
     buildFn: () => {
-      const model = buildBoxFridgeFighterModel(sel);
+      const model = buildFridgeFighterModel(sel);
       if (model && typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, sel);
       return model;
     },
@@ -1601,38 +1601,10 @@ function teardownFridgeExpiryViewerBar(): void {
   if (hint) hint.textContent = 'ドラッグで360°回転 ／ スクロール・ピンチで拡大縮小';
 }
 
-interface BoxFridgeActor {
-  fighter: Fighter;
-  model: any;
-  baseX: number;
-  baseY: number;
-  baseZ: number;
-  phase: number;
-  walkRadiusX: number;
-  walkRadiusZ: number;
-  bounceAmp: number;
-  selectedRing: any;
-  ringOpacity: number; // 選択リングの現在不透明度(dt補間で二値切替の跳びを防ぐ)
-}
-
-let boxFridgeRenderer: any = null;
-let boxFridgeScene: any = null;
-let boxFridgeCamera: any = null;
-let boxFridgeFrame = 0;
-let boxFridgeStartAt = 0;
-// 2026/12/16 修正(モーション点検ループ14): 冷蔵庫の歩行位相は実時間ではなく
-// クランプ済みdt積算の仮想時計で進める。タブ復帰時に位相が跳ばないようにする
-// (周期・振幅・移動半径は不変)。
-let boxFridgeVirtualSec = 0;
-let boxFridgeLastNowMs = 0;
-let boxFridgeActors: BoxFridgeActor[] = [];
-let boxFridgeReducedMotion = false; // loop57島: reducedでは歩行位相を進めない(見た目選択プレビューと同じ静止)
-let boxFridgeResizeObserver: ResizeObserver | null = null;
-
 // 2026/12/16 修正(モーション点検ループ40): material.dispose() は
 // テクスチャを解放しない。お絵かき仲間の絵(map/emissiveMap)や桜餅の
-// 粒感(bumpMap)はモデルを作るたび新規生成されるため、冷蔵庫の
-// リサイズ再構築・図鑑ビューアの開き直しでGPUテクスチャが残って
+// 粒感(bumpMap)はモデルを作るたび新規生成されるため、図鑑ビューアの
+// 開き直しでGPUテクスチャが残って
 // いた。形状・素材・テクスチャを集めてから破棄する(同一モデル内の
 // 共有は二重破棄しない。共有テクスチャは画像が残り再アップロードされる)
 function disposeDexModelObject(root: any): void {
@@ -1656,329 +1628,10 @@ function disposeDexModelObject(root: any): void {
   materials.forEach((material: any) => material.dispose?.());
 }
 
-function disposeBoxFridgeScene(): void {
-  if (boxFridgeFrame) cancelAnimationFrame(boxFridgeFrame);
-  boxFridgeFrame = 0;
-  boxFridgeResizeObserver?.disconnect();
-  boxFridgeResizeObserver = null;
-  if (boxFridgeScene) disposeDexModelObject(boxFridgeScene);
-  if (boxFridgeRenderer) {
-    boxFridgeRenderer.renderLists?.dispose?.();
-    boxFridgeRenderer.dispose?.();
-    // 2026/12/03 追加(cu): dispose() だけでは WebGL コンテキストは解放されない。
-    // ボックスを開き直すたびに古い canvas のコンテキストが GC 待ちで残るので、
-    // forceContextLoss() で明示的に返す。
-    try {
-      if (typeof (window as any).gameRuntime?.unregisterWebglContext === 'function') (window as any).gameRuntime.unregisterWebglContext(boxFridgeRenderer.domElement);
-      if (typeof boxFridgeRenderer.forceContextLoss === 'function') boxFridgeRenderer.forceContextLoss();
-    } catch (e) { /* noop */ }
-  }
-  boxFridgeRenderer = null;
-  boxFridgeScene = null;
-  boxFridgeCamera = null;
-  boxFridgeActors = [];
-}
-
-function buildBoxFridgeFighterModel(fighter: Fighter): any {
+function buildFridgeFighterModel(fighter: Fighter): any {
   if (fighter.isDrawnAlly && fighter.typeRef?.build) return fighter.typeRef.build({ ally: true });
   if (fighter.evolved && fighter.typeRef?.evolvedBuild) return fighter.typeRef.evolvedBuild({ ally: true });
   return fighter.typeRef?.build?.({ ally: true }) || null;
-}
-
-function initBoxFridgeScene(canvas: HTMLCanvasElement, restoreVirtualSec?: number): void {
-  boxFridgeReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // loop57島
-  // リサイズ再構築で選択リングのフェード途中の値が目標へ跳ばないよう控える
-  const prevRingOpacity = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.ringOpacity]));
-  // 向きも控える。再構築で初期向き(±0.12π)へ戻ると、歩行方向を向いていた
-  // 仲間が一瞬正面寄りへ跳んでから向き直していた(歩行位相・速度は不変)
-  const prevRotationY = new Map<any, number>(boxFridgeActors.map(a => [a.fighter, a.model.rotation.y]));
-  disposeBoxFridgeScene();
-  if (typeof THREE === 'undefined' || !canvas) return;
-
-  // 2026/12/03 追加(cu): 破棄したレンダラーの canvas はコンテキストがロスト済みのため、
-  // 同じ canvas に新しいレンダラーを作ると、ロストしたままのコンテキストが返って
-  // 描画が復旧しない(外見プレビューと同じ落とし穴)。新しい canvas に取り替えてから作り直す。
-  // リサイズで作り直す経路(下の ResizeObserver)でも同じ canvas を使い回していたため、ここで統一する。
-  if (canvas.parentElement) {
-    const freshCanvas = document.createElement('canvas');
-    freshCanvas.id = canvas.id;
-    freshCanvas.className = canvas.className;
-    const ariaLabel = canvas.getAttribute('aria-label');
-    if (ariaLabel) freshCanvas.setAttribute('aria-label', ariaLabel);
-    canvas.parentElement.replaceChild(freshCanvas, canvas);
-    canvas = freshCanvas;
-  }
-
-  // 2026/11/18 見直し: 冷蔵庫の中が白×白で仲間が見えず、画面も縦に長すぎて「ボックスの一覧」が下に押し出されていた。
-  //  ・庫内を中間色の青緑にして、白っぽい仲間(だんご・ケーキなど)がはっきり浮かぶようにした
-  //  ・仲間を大きく(高さ 1.08 → 1.4)し、カメラを寄せて棚の部分だけを映す
-  //  ・横長で背が低い画面は「1段の棚」、それ以外は「2段の棚」にする(低い画面で2段だと仲間が小さくなるため)
-  const width = Math.max(200, canvas.clientWidth || 560);
-  const height = Math.max(60, canvas.clientHeight || 120);
-  const aspect = width / height;
-  const shelfRows = aspect >= 2.3 ? 1 : 2;
-  try {
-    boxFridgeRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'low-power' });
-    // 2026/12/03 追加(cu): 生きているコンテキストの台帳へ登録(ロスト時の数表示用)。
-    if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('冷蔵庫', boxFridgeRenderer.domElement);
-    boxFridgeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
-    boxFridgeRenderer.setSize(width, height, false);
-    boxFridgeRenderer.outputEncoding = THREE.sRGBEncoding;
-    boxFridgeScene = new THREE.Scene();
-    boxFridgeScene.background = new THREE.Color(0x5f97a6);
-
-    // カメラ: 1段=棚1段分(高さ約3.0)、2段=棚2段分(高さ約5.5)が画面にちょうど収まる距離に置く
-    const fov = 30;
-    const viewH = shelfRows === 1 ? 3.0 : 5.5;
-    const dist = viewH / (2 * Math.tan((fov / 2) * Math.PI / 180));
-    const viewW = viewH * aspect;
-    const lookY = shelfRows === 1 ? 1.45 : 2.6;
-    boxFridgeCamera = new THREE.PerspectiveCamera(fov, aspect, 0.1, 60);
-    boxFridgeCamera.position.set(0, lookY + (shelfRows === 1 ? 0.15 : 0.8), dist);
-    boxFridgeCamera.lookAt(0, lookY, 0);
-
-    boxFridgeScene.add(new THREE.HemisphereLight(0xffffff, 0x7aa3ae, 1.15));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    keyLight.position.set(-4, 8, 8);
-    boxFridgeScene.add(keyLight);
-    const coolLight = new THREE.PointLight(0xbdf3ff, 0.7, 24);
-    coolLight.position.set(0, 4.6, 4);
-    boxFridgeScene.add(coolLight);
-
-    const mat = (color: number, roughness = 0.78, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    const backWall = mat(0x6fa5b4, 0.85);
-    const sideWall = mat(0x5f95a4, 0.85);
-    const ceiling = mat(0x7fb1be, 0.85);
-    const floorMat = mat(0xcfe6ec, 0.7);
-    const shelfMat = mat(0xd9eef2, 0.4, 0.1);
-    const trim = mat(0x2f6f82, 0.45, 0.2);
-    const glow = new THREE.MeshStandardMaterial({ color: 0xaff4ff, emissive: 0x6bcde0, emissiveIntensity: 0.55, roughness: 0.4 });
-    const addBox = (w: number, h: number, d: number, material: any, x: number, y: number, z: number) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(x, y, z);
-      boxFridgeScene.add(mesh);
-      return mesh;
-    };
-
-    // 正面を開いた冷蔵庫の内装。横幅は画面に映る幅より少し広めにして、左右に背景が見えないようにする。
-    const shellW = viewW + 4;
-    addBox(shellW, 8.2, 0.35, backWall, 0, 3.9, -3.1);
-    addBox(0.36, 8.1, 6.7, sideWall, -shellW / 2, 3.9, 0.05);
-    addBox(0.36, 8.1, 6.7, sideWall, shellW / 2, 3.9, 0.05);
-    addBox(shellW, 0.32, 6.6, ceiling, 0, 7.85, 0.05);
-    addBox(shellW, 0.35, 6.6, floorMat, 0, -0.02, 0.05);
-    addBox(shellW - 0.4, 0.18, 5.8, floorMat, 0, 0.18, -0.02);
-    addBox(shellW - 0.6, 0.16, 5.8, shelfMat, 0, 2.55, -0.15);
-    addBox(shellW - 0.6, 0.16, 5.8, shelfMat, 0, 4.85, -0.15);
-    // 棚の前縁(濃い色で棚の高さが分かるように)と青白い庫内灯
-    addBox(shellW - 0.6, 0.12, 0.18, trim, 0, 2.66, 2.72);
-    addBox(shellW - 0.6, 0.12, 0.18, trim, 0, 4.96, 2.72);
-    addBox(shellW - 0.6, 0.1, 0.18, trim, 0, 0.12, 2.72);
-    // 奥のパネルに冷気のラインを追加
-    const lineCount = Math.max(7, Math.round(shellW / 1.6));
-    for (let i = 0; i < lineCount; i++) {
-      addBox(0.025, 5.6, 0.035, glow, -shellW / 2 + 0.8 + i * ((shellW - 1.6) / Math.max(1, lineCount - 1)), 3.9, -2.88);
-    }
-
-    // 仲間の並べ方: 1段なら1列に最大8体、2段なら下の棚→上の棚へ4体ずつ。
-    const showFighters = box.slice(0, 8);
-    const perShelf = shelfRows === 1 ? 8 : 4;
-    // 2026/12/15 修正(モーション点検): 足元は実際の棚上面に合わせる。
-    // 下段は床板(中心0.18・厚さ0.18)の上面0.27、上段は棚板(中心2.55・厚さ0.16)の上面2.63。
-    // 以前は0.35/2.7で、仲間と選択リングが棚面より浮いていた。
-    const shelfFeetY = shelfRows === 1 ? [0.27] : [0.27, 2.63];
-    const rowCount = Math.min(showFighters.length, perShelf);
-    const spacing = Math.min(2.5, (viewW - 1.8) / Math.max(1, Math.min(perShelf, Math.max(rowCount, 4))));
-    const targetH = Math.min(1.4, spacing * 0.6);
-    showFighters.forEach((fighter, index) => {
-      const shelf = Math.floor(index / perShelf);
-      const slot = index % perShelf;
-      const inRow = Math.min(perShelf, showFighters.length - shelf * perShelf);
-      const model = buildBoxFridgeFighterModel(fighter);
-      if (!model) return;
-      // 2026/12/16 追加(ユーザー決定): 冷蔵庫の棚は地上場面。おこげ龍は
-      // 飛行待機ではなく地上の歩行/待機クリップを使う(下の描画で歩行)。
-      if (typeof (window as any).setDragonGroundIdle === 'function') (window as any).setDragonGroundIdle(model, true);
-      if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
-      const bounds = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      bounds.getSize(size);
-      // 2026/12/20: 素材ボスは実測寸法を優先(bind箱だと棚で潰れる/浮く)
-      const measuredFridge = model.userData && model.userData.measuredSize;
-      if (measuredFridge) size.set(measuredFridge.width, measuredFridge.height, measuredFridge.depth);
-      // 高さだけでそろえると、横に広いキャラ(平たいケーキなど)が隣の仲間に重なるので、横幅の上限も設ける
-      if (size.y > 0) {
-        const widest = Math.max(size.x, size.z, 0.01);
-        model.scale.setScalar(Math.min(targetH / size.y, (spacing * 0.85) / widest));
-      }
-      const scaledBounds = new THREE.Box3().setFromObject(model);
-      const feetY = shelfFeetY[shelf];
-      if (feetY === undefined) return;
-      // 実測寸法の足元(bottom、補正後は0)で棚に接地させる
-      const baseY = measuredFridge
-        ? feetY - measuredFridge.bottom * model.scale.y
-        : feetY - scaledBounds.min.y;
-      const baseX = (slot - (inRow - 1) / 2) * spacing;
-      const baseZ = 0.1 + (slot % 2) * 0.25;
-      model.position.set(baseX, baseY, baseZ);
-      model.rotation.y = prevRotationY.get(fighter) ?? (index % 2 ? Math.PI * 0.12 : -Math.PI * 0.12);
-      boxFridgeScene.add(model);
-
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(targetH * 0.38, targetH * 0.52, 28),
-        new THREE.MeshBasicMaterial({ color: 0xffc933, transparent: true, opacity: prevRingOpacity.get(fighter) ?? (fighter === denpaSelectedFighter ? 0.95 : 0), side: THREE.DoubleSide })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(baseX, feetY + 0.03, baseZ);
-      boxFridgeScene.add(ring);
-      // 移動半径と跳ね量は表示寸法に比例させる。横半径は、隣が最大幅
-      // (spacing*0.85)でも互いに寄ったときに重ならない上限も守る。
-      const displaySize = new THREE.Vector3();
-      scaledBounds.getSize(displaySize);
-      if (measuredFridge) displaySize.set(
-        measuredFridge.width * model.scale.x,
-        measuredFridge.height * model.scale.y,
-        measuredFridge.depth * model.scale.z);
-      const halfW = Math.max(0.01, displaySize.x / 2);
-      // 両隣とも同じ上限式なら、互いに寄っても中心間隔 spacing を超えない
-      const noOverlapRadiusX = Math.max(0, spacing * 0.5 - halfW);
-      boxFridgeActors.push({
-        fighter, model, baseX, baseY, baseZ,
-        phase: index * 1.47,
-        walkRadiusX: Math.min(
-          0.24 + (index % 3) * 0.045,
-          Math.max(0.02, displaySize.x * 0.35),
-          noOverlapRadiusX),
-        walkRadiusZ: Math.min(
-          0.10 + (index % 2) * 0.035,
-          Math.max(0.015, displaySize.z * 0.18)),
-        bounceAmp: Math.max(0.01, displaySize.y * 0.055),
-        selectedRing: ring,
-        ringOpacity: prevRingOpacity.get(fighter) ?? (fighter === denpaSelectedFighter ? 0.95 : 0),
-      });
-    });
-
-    if (box.length > 8) {
-      const moreText = document.getElementById('box-fridge-more');
-      if (moreText) moreText.textContent = `ほか ${box.length - 8}体は上の一覧で確認できます`;
-    }
-
-    const resize = () => {
-      if (!boxFridgeRenderer || !boxFridgeCamera) return;
-      const w = Math.max(200, canvas.clientWidth || 560);
-      const h = Math.max(60, canvas.clientHeight || 120);
-      const nextAspect = w / h;
-      // 棚の段数が変わる、または縦横比が大きく変わったときは、並べ直すために作り直す
-      if ((nextAspect >= 2.3 ? 1 : 2) !== shelfRows || Math.abs(nextAspect - aspect) / aspect > 0.25) {
-        // 再構築で歩行位相が開始へ跳ばないよう、初回描画前に保持仮想秒へ復元する
-        // (2026/12/16 修正・ループ15: 以前は init 内の初回 render() が位相0姿勢を
-        // 1フレーム描いてから復元していた)
-        initBoxFridgeScene(canvas, boxFridgeVirtualSec);
-        return;
-      }
-      boxFridgeRenderer.setSize(w, h, false);
-      boxFridgeCamera.aspect = nextAspect;
-      boxFridgeCamera.updateProjectionMatrix();
-    };
-    if (typeof ResizeObserver !== 'undefined') {
-      boxFridgeResizeObserver = new ResizeObserver(resize);
-      boxFridgeResizeObserver.observe(canvas);
-    }
-    boxFridgeStartAt = performance.now();
-    boxFridgeVirtualSec = restoreVirtualSec ?? 0;
-    boxFridgeLastNowMs = boxFridgeStartAt;
-    const render = () => {
-      if (!boxFridgeRenderer || !boxFridgeScene || !boxFridgeCamera) return;
-      const partyModalEl = document.getElementById('party-modal');
-      if (!document.body.contains(canvas) || (partyModalEl && partyModalEl.style.display === 'none') || denpaRosterTab !== 'box') {
-        disposeBoxFridgeScene();
-        return;
-      }
-      // 素材読み込み前に作られた棚の仲間は、素材が届いたら作り直す
-      // (カード・島・戦闘と姿をそろえる。歩行位相・向き・リングは再構築側が引き継ぐ)
-      if (typeof (window as any).assetFallbackNowReady === 'function'
-        && boxFridgeActors.some(actor => (window as any).assetFallbackNowReady(actor.model))) {
-        initBoxFridgeScene(canvas, boxFridgeVirtualSec);
-        return;
-      }
-      const fridgeNowMs = performance.now();
-      // 縦持ち中は仮想時計を止める(歩行位相・選択リングが裏で進まない)
-      // loop57島: reduced-motionでも同じく止める(常駐の歩行・揺れ・素材クリップが
-      // 動き続けていた。選択リングだけ下で目標へ即時反映し、静止画として読める形にする)
-      const fridgeDt = ((window as any).isPortraitOrientationBlocked?.() || boxFridgeReducedMotion)
-        ? 0
-        : Math.min(0.1, Math.max(0, (fridgeNowMs - boxFridgeLastNowMs) / 1000));
-      boxFridgeLastNowMs = fridgeNowMs;
-      boxFridgeVirtualSec += fridgeDt;
-      const t = boxFridgeVirtualSec;
-      boxFridgeActors.forEach(actor => {
-        // 棚の同じ段の中で小さな楕円ルートを歩く。行き先に合わせて向きを変え、
-        // 足どりのリズムに合わせて上下・左右へ揺らす。
-        const walkPhase = t * 0.82 + actor.phase;
-        const nextX = actor.baseX + Math.sin(walkPhase) * actor.walkRadiusX;
-        const nextZ = actor.baseZ + Math.cos(walkPhase * 0.72) * actor.walkRadiusZ;
-        actor.model.position.x = nextX;
-        actor.model.position.z = nextZ;
-        actor.model.position.y = actor.baseY + Math.abs(Math.sin(walkPhase * 6.2)) * actor.bounceAmp;
-        // 2026/12/15 修正(モーション点検): 向きは1フレームの移動量から決めると
-        // 楕円の端で震えるため、経路の速度ベクトルから決めてなめらかに寄せる。
-        const velX = Math.cos(walkPhase) * actor.walkRadiusX * 0.82;
-        const velZ = -Math.sin(walkPhase * 0.72) * actor.walkRadiusZ * 0.72 * 0.82;
-        if (Math.abs(velX) + Math.abs(velZ) > 0.01) {
-          const targetRotY = Math.atan2(velX, velZ);
-          let diff = targetRotY - actor.model.rotation.y;
-          while (diff > Math.PI) diff -= Math.PI * 2;
-          while (diff < -Math.PI) diff += Math.PI * 2;
-          actor.model.rotation.y += diff * (1 - Math.pow(1 - 0.12, fridgeDt * 60)); // dt換算(60Hzでは従来どおり)
-        }
-        actor.model.rotation.z = Math.sin(walkPhase * 6.2) * 0.022;
-        // おこげ龍は棚の上を歩く地上場面なので歩行クリップ(飛行待機にしない)。
-        // 同じクリップの再指定は playDragonClip 側で無視される。
-        if ((actor.model.userData || {}).dragonMixer && typeof (window as any).playDragonClip === 'function') {
-          (window as any).playDragonClip(actor.model, 'Walk_menacing_loop', true, 0.6);
-        }
-        // 素材モデル(GLB)のクリップを進める(進めないと骨アニメが固まる)
-        if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(actor.model, boxFridgeVirtualSec * 1000);
-        // 既存の腕・脚だけを足どりに合わせて振る。手足は付け足さない。
-        // 素材クリップの骨はミキサーが決めるため上書きしない。
-        const aud = actor.model.userData || {};
-        const hasAssetMixer = !!(aud.foodMixer || aud.golemMixer || aud.dragonMixer || aud.blockyMixer);
-        if (!aud.boxFridgeLimbBase) {
-          aud.boxFridgeLimbBase = {
-            armL: aud.armL ? aud.armL.rotation.x : 0,
-            armR: aud.armR ? aud.armR.rotation.x : 0,
-            legL: aud.legL ? aud.legL.rotation.x : 0,
-            legR: aud.legR ? aud.legR.rotation.x : 0,
-          };
-        }
-        const swing = Math.sin(walkPhase * 6.2) * 0.4;
-        if (!hasAssetMixer) {
-          if (aud.armL) aud.armL.rotation.x = aud.boxFridgeLimbBase.armL + swing;
-          if (aud.armR) aud.armR.rotation.x = aud.boxFridgeLimbBase.armR - swing;
-          if (aud.legL) aud.legL.rotation.x = aud.boxFridgeLimbBase.legL - swing;
-          if (aud.legR) aud.legR.rotation.x = aud.boxFridgeLimbBase.legR + swing;
-        }
-        const selected = actor.fighter === denpaSelectedFighter;
-        // 選択が変わった瞬間に0⇔0.95で跳ばないよう、現在値を目標へdt補間する
-        // (選択判定・表示人数は不変。約0.15秒でほぼ到達)
-        const ringTarget = selected ? 0.95 : 0;
-        if (boxFridgeReducedMotion) actor.ringOpacity = ringTarget; // loop57島: 静止時は補間せず目標値
-        else actor.ringOpacity += (ringTarget - actor.ringOpacity) * (1 - Math.exp(-18 * Math.max(0, fridgeDt)));
-        if (Math.abs(ringTarget - actor.ringOpacity) < 0.001) actor.ringOpacity = ringTarget;
-        actor.selectedRing.material.opacity = actor.ringOpacity;
-        actor.selectedRing.position.x = actor.model.position.x;
-        actor.selectedRing.position.z = actor.model.position.z;
-      });
-      boxFridgeRenderer.render(boxFridgeScene, boxFridgeCamera);
-      boxFridgeFrame = requestAnimationFrame(render);
-    };
-    render();
-  } catch (error) {
-    console.warn('ボックスの3D冷蔵庫シーンを初期化できませんでした', error);
-    disposeBoxFridgeScene();
-    const fallback = canvas.parentElement?.querySelector('.box-fridge-fallback') as HTMLElement | null;
-    if (fallback) fallback.hidden = false;
-  }
 }
 
 function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, justSwitched = false, preserveScroll = false): void { // loop51島: 直後に替わったタグだけ印を付ける / loop54島: ページめくりだけ格子に印を付ける / loop55島: タブ切替だけ画面に印を付ける / loop57島: 同じタブの再描画だけスクロールを保つ
@@ -2326,12 +1979,6 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     if (rosterScrollEl) rosterScrollEl.scrollTop = prevRosterScrollTop; // loop57島
   }
   if (denpaRosterTab === 'box') bindFridgeShelfInteractions(el);
-  const fridgeCanvas = el.querySelector('#box-fridge-canvas') as HTMLCanvasElement | null;
-  // loop57島: 一覧の再描画(選択・入れ替え等)でも冷蔵庫を作り直すため、
-  // 仮想秒を渡さないと歩行位相が0へ戻り全員が跳んでいた。リサイズ再構築(loop15)と
-  // 同じく保持仮想秒を渡す(周期・振幅・表示人数は不変)
-  if (fridgeCanvas) initBoxFridgeScene(fridgeCanvas, boxFridgeVirtualSec);
-  else disposeBoxFridgeScene();
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
 
@@ -2987,7 +2634,6 @@ document.getElementById('btn-open-appearance')?.addEventListener('click', () => 
 });
 
 document.getElementById('btn-party-close')!.addEventListener('click', () => {
-  disposeBoxFridgeScene();
   partyModal.style.display = 'none';
   // 2026/12/07 修正: 開く前のBGMへ戻す(村・ボス戦など汎用BGMでない場所でも変わらない)。
   // 記録が無い場合のみ従来の場面判定にフォールバックする

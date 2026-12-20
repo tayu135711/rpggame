@@ -4334,15 +4334,15 @@ function renderItemPanel(): void {
         <button class="btn" id="${id}" ${disabled ? 'disabled' : ''}>つかう</button>
       </div>`;
     itemPanelList.innerHTML = `
-      ${itemRow('btn-use-potion', '🧪', 'きずぐすり', `HP +${POTION_HEAL}`, consumables.potion, !canUsePotion)}
+      ${itemRow('btn-use-potion', '🧪', 'きずぐすり', consumables.potion <= 0 ? 'もっていないよ' : canUsePotion ? `HP +${POTION_HEAL}` : 'みんなHPまんたんだよ', consumables.potion, !canUsePotion)}
       ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t =>
         itemRow(`btn-use-${t.key}`, '🧪', t.name, fighters.some(f => f.hp > 0 && f.hp < f.maxHp) ? (t.full ? 'HP全回復' : `HP +${t.heal}`) : 'みんなHPまんたんだよ', potionCount(t.key), !battleState || !fighters.some(f => f.hp > 0 && f.hp < f.maxHp))
       ).join('')}
-      ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', hasFainted ? `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活` : 'たおれている仲間がいないよ', consumables.revive, !canUseRevive)}
+      ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', consumables.revive <= 0 ? 'もっていないよ' : hasFainted ? `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活` : 'たおれている仲間がいないよ', consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
         itemRow(`btn-use-${t.key}`, '✨', t.name, hasFainted ? `HP${Math.round(t.pct * 100)}%で復活` : 'たおれている仲間がいないよ', consumableCount(t.key), !canUseReviveTier)
       ).join('')}
-      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', hasMpToRestore ? 'MP全回復' : 'みんなMPまんたんだよ', consumables.mpPotion, !canUseMpPotion)}
+      ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', consumables.mpPotion <= 0 ? 'もっていないよ' : hasMpToRestore ? 'MP全回復' : 'みんなMPまんたんだよ', consumables.mpPotion, !canUseMpPotion)}
       ${consumableCount('fullRevivePotion') > 0 ? itemRow('btn-use-full-revive-potion', '薬', '金ぴかの完全な復活の薬', needsFullRevive ? 'みんなHP・MPまんたん' : 'みんなまんたんだよ', consumableCount('fullRevivePotion'), !canUseFullRevivePotion, 'golden-potion-row-icon') : ''}`;
     const useBtn = document.getElementById('btn-use-potion');
     if (useBtn) useBtn.addEventListener('click', () => openItemTargetSelect('potion'));

@@ -64,7 +64,7 @@ ok(maze.includes("'クラーケン大王': 5.6"), 'フィールド幅上限表�
 // ジンジャーは名前修正側の上限(maxColor)で打ち消されないこと。
 ok(food.includes("key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss'"), 'クラーケン/ジンジャー/ぷかぷかいかの明るさ補正がある');
 ok(food.includes('[1.72, 1.60, 1.52]'), 'クラーケンの明るさ倍率1.72/1.60/1.52');
-ok(food.includes('[1.34, 1.28, 1.24]'), 'ぷかぷかいかの明るさ倍率1.34/1.28/1.24');
+ok(food.includes('[1.22, 1.18, 1.15]'), 'ぷかぷかいかの明るさ倍率1.22/1.18/1.15');
 ok(nameFix.includes('0x35609c'), 'ぷかぷかいかの帽子が明るくなっている');
 ok(food.indexOf('o.material = Array.isArray(o.material)')
   < food.indexOf("key === 'kraken' || key === 'gingerbreadMan'"),

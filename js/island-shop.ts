@@ -2097,7 +2097,8 @@ function updateMukimukiShopIdle(dt: number) {
     + (0.5 - 0.5 * Math.cos(mukimukiShopIdleTime * 2.4)) * 0.06;
   if (npc.userData.armR) npc.userData.armR.rotation.x = Math.sin(mukimukiShopIdleTime * 1.8) * 0.12 - 0.1;
   if (npc.userData.armL) npc.userData.armL.rotation.x = Math.cos(mukimukiShopIdleTime * 1.5) * 0.08;
-  if (npc.userData.headGroup) npc.userData.headGroup.rotation.x = Math.sin(mukimukiShopIdleTime * 1.5) * 0.03;
+  const mukimukiHead = npc.userData.headGroup;
+  if (mukimukiHead) mukimukiHead.rotation.x = Math.sin(mukimukiShopIdleTime * 1.5) * 0.03;
   if (typeof npc.userData.setBlink === 'function') {
     if (mukimukiShopBlinkRemaining > 0) {
       mukimukiShopBlinkRemaining -= dt;

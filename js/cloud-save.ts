@@ -2363,7 +2363,9 @@ async function cloudInitOnce(): Promise<void> {
   const hasLocal = !!cloudLocalSaveData();
   const dismissedRecently = Date.now() - cloudState.setupDismissedAt < 7 * 24 * 3600 * 1000;
   if (!dismissedRecently) {
-    cloudShowSetupDialog(!hasLocal);
+    // 起動時の初期設定案内から引き継ぎ入力へ進んで「やめる」した場合だけ、
+    // 案内を7日間抑制する。設定から自分で開いた場合は抑制しない。
+    cloudShowSetupDialog(!hasLocal, true);
   } else {
     cloudSetStatus('local');
   }
@@ -2506,7 +2508,7 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
   }
 }
 
-function cloudShowSetupDialog(isNewPlayer: boolean): void {
+function cloudShowSetupDialog(isNewPlayer: boolean, dismissSetupOnRedeemCancel = false): void {
   // 2026/12/15 修正(セーブ夜間点検): 「あとで」を明示し、選んだら猶予期間は
   // 案内を繰り返さない。始める・コードで引き継ぐ・あとでの3択にする。
   const modal = cloudBuildModal('セーブの自動保存');
@@ -2522,7 +2524,7 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
   }));
   modal.body.append(cloudModalButton('コードで引き継ぐ', () => {
     modal.remove();
-    cloudOpenRedeemDialog();
+    cloudOpenRedeemDialog(dismissSetupOnRedeemCancel);
   }));
   const dismissSetup = () => {
     cloudState.setupDismissedAt = Date.now();
@@ -2764,7 +2766,7 @@ function cloudMaybePracticeBeforeIssue(onProceed: () => void): void {
   cloudOpenPracticeDialog(onProceed);
 }
 
-function cloudOpenRedeemDialog(): void {
+function cloudOpenRedeemDialog(dismissSetupOnCancel = false): void {
   const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
   note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます）。';
@@ -2795,8 +2797,12 @@ function cloudOpenRedeemDialog(): void {
     });
   });
   const cancelBtn = cloudModalButton('やめる', () => {
-    cloudState.setupDismissedAt = Date.now();
-    cloudSaveState(cloudState);
+    // 2026/12/20 監視係判断: 初期設定案内から開いた場合だけ7日間抑制する。
+    // 設定などから自分で開いて閉じただけでは、案内を消さない。
+    if (dismissSetupOnCancel) {
+      cloudState.setupDismissedAt = Date.now();
+      cloudSaveState(cloudState);
+    }
     modal.remove();
   });
   modal.setEscapeHandler(() => cancelBtn.click());

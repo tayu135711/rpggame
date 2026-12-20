@@ -919,6 +919,7 @@ function openNutritionTrialEvent(): void {
     });
     const courtCanvas = overlay.querySelector<HTMLCanvasElement>('.nt-court-3d');
     if (courtCanvas) setupCourt3d(courtCanvas);
+    else if (nutritionTrialCourtCleanup) { nutritionTrialCourtCleanup(); nutritionTrialCourtCleanup = null; }
   };
 
   // 2026/12/20 追加(ユーザー要望): 突きつけ場面をボス会話と同じ三人称視点の3Dにする。
@@ -1410,6 +1411,7 @@ function openNutritionTrialEvent(): void {
     }
     if (action === 'next-act') {
       actIndex++;
+      selectedTestimony = 0;
       fieldPos.x = 50; fieldPos.y = 88;
       collected.clear();
       wrongCount = 0;

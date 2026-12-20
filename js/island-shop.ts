@@ -2489,7 +2489,7 @@ function openDiamondShop() {
   renderDiamondShopList();
   diamondShopDialogueEl.textContent = hasNewArrivalsDiamond
     ? 'おっ、新しい品が入ったよ！「新入荷」の印を見てみな！'
-    : ((() => { const entry = SQUID_MERCHANT_LINES.filter((l) => !l.startsWith('また')) // 2026/12/20: 別れのセリフ「また来いよ！」が入店時に出ないよう接頭辞で外す; return entry[Math.floor(Math.random() * entry.length)] ?? ''; })());
+    : ((() => { const entry = SQUID_MERCHANT_LINES.filter((l) => !l.startsWith('また')); return entry[Math.floor(Math.random() * entry.length)] ?? ''; })());
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';

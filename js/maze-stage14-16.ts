@@ -4479,11 +4479,16 @@ function renderMarketStallModal(): void {
   if (!boxEl) return;
   const rows = MARKET_STALL_ITEMS.map(item => {
     const price = marketStallPrice(item.basePrice());
-    const ok = coins >= price;
+    // 2026/12/20修正: きずぐすり単品のツケは島・村のどうぐやと同じ上限で屋台でも使える
+    // (借金中だけ屋台で買えない店差をなくす。値引き時は実売価で借金下限を判定)
+    const creditRoom = (item.id === 'potion' && coins < price
+      && typeof (window as any).potionCreditRoom === 'function')
+      ? (window as any).potionCreditRoom((typeof consumables !== 'undefined' ? consumables.potion : 0), price) : 0;
+    const ok = coins >= price || creditRoom > 0;
     return `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.08);">
       <div><div style="font-weight:700;">${item.name}</div>
-      <div style="font-size:0.85em; opacity:0.75;">${item.desc}</div></div>
-      <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${price} コイン</button>
+      <div style="font-size:0.85em; opacity:0.75;">${item.desc}${creditRoom > 0 ? `（ツケあと${creditRoom}こ）` : ''}</div></div>
+      <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${price} コイン${creditRoom > 0 ? '（ツケ）' : ''}</button>
     </div>`;
   }).join('');
   let haggle = '';
@@ -4570,12 +4575,16 @@ function buyMarketStallItem(id: string): void {
   const item = MARKET_STALL_ITEMS.find(i => i.id === id);
   if (!item) return;
   const price = marketStallPrice(item.basePrice());
-  if (coins < price) {
-    if (typeof window.showToast === 'function') window.showToast('コインが たりないよ！');
+  const onCredit = coins < price;
+  const canCredit = item.id === 'potion' && onCredit
+    && typeof (window as any).potionCreditRoom === 'function'
+    && (window as any).potionCreditRoom((typeof consumables !== 'undefined' ? consumables.potion : 0), price) > 0;
+  if (onCredit && !canCredit) {
+    if (typeof window.showToast === 'function') window.showToast(item.id === 'potion' ? 'ツケの上限に 達しているよ！' : 'コインが たりないよ！');
     return;
   }
   coins -= price;
-  const message = item.grant();
+  const message = item.grant() + (canCredit ? '（ツケ）' : '');
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   if (typeof window.showToast === 'function') window.showToast(message);

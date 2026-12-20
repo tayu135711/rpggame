@@ -2781,6 +2781,10 @@ function animate() {
         else showGateConfirm();
       } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && ((player.position.z - gateZ) > 1.6 || Math.abs(player.position.x - gateX) > 1.6)))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
+        // 2026/12/20修正: 離れている間に薬を使い切る/かびる等で準備が変わるため、
+        // 門前警告・食中毒警告の「警告済み」も一緒に戻し、再接近で今の状態を伝える
+        (gate as any).prepWarned = false;
+        (gate as any).foodPoisonWarned = false;
       }
     }
 
@@ -3869,7 +3873,10 @@ function showGateConfirm() {
   const gate = bossGate;
   // 2026/12/16 追加(既定案承認): 食中毒中はボス戦も例外なしのため、
   // 会話の前に警告して引き返せるようにする。
-  if (gate.kind !== 'stairs' && !(gate as any).foodPoisonWarned
+  // 2026/12/20修正: S12ボス門・S9衛兵門は見た目が階段(kind:'stairs')のため
+  // 門前警告が一切出ていなかった。bossAhead の階段門もボス門として扱う
+  const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;
+  if (bossAheadGate && !(gate as any).foodPoisonWarned
     && typeof (window as any).isFoodPoisonActive === 'function' && (window as any).isFoodPoisonActive()) {
     const opened = openConfirmDialog({
       message: '食中毒のまま ボスと 戦うと、コマンドが ランダムになり、3ターン以内に 勝てないと ゲームオーバーだよ。\nそれでも すすむ？（島へ戻れば 食中毒は 治るよ）',
@@ -3895,22 +3902,23 @@ function showGateConfirm() {
   // 足りているときは何も出さない。数値・判定・報酬は変えない案内だけの追加。
   // 試練の祭壇の鳥居(kind:'altar')は解放・挑戦の確認にこの関数を流用しており、
   // 推奨Lvもステージ10のものと食い違うため対象外(解放確認の前に割り込まない)。
-  if (gate.kind !== 'stairs' && gate.kind !== 'altar' && !(gate as any).prepWarned) {
+  if (bossAheadGate && gate.kind !== 'altar' && !(gate as any).prepWarned) {
     const w = window as any;
     const bag = (typeof w.consumables === 'object' && w.consumables) ? w.consumables : {};
     const healItems = ['potion', 'potionM', 'potionL', 'potionMax', 'fullRevivePotion']
       .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
-    const reviveItems = ['revive', 'reviveM', 'reviveMax']
+    // 完全な復活の薬は復活もできるため復活側にも数える(これだけ所持で誤警告しない)
+    const reviveItems = ['revive', 'reviveM', 'reviveMax', 'fullRevivePotion']
       .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
     const members: any[] = [typeof TRAINER !== 'undefined' ? TRAINER : null,
       ...(typeof party !== 'undefined' && Array.isArray(party) ? party : [])].filter(Boolean);
     const molded = members.filter((f) => f.molded
       || (typeof w.getFreshnessStatus === 'function' && w.getFreshnessStatus(f) === 'SPOILED'));
     const lacks: string[] = [];
-    if (healItems <= 0) lacks.push('💊 回復のくすりが ない');
-    else if (reviveItems <= 0 && typeof currentStageNo === 'number' && currentStageNo >= 6) {
-      lacks.push('✨ ふっかつのくすりが ない');
-    }
+    const noRevive = reviveItems <= 0 && typeof currentStageNo === 'number' && currentStageNo >= 6;
+    if (healItems <= 0 && noRevive) lacks.push('💊 回復と ふっかつのくすりが ない');
+    else if (healItems <= 0) lacks.push('💊 回復のくすりが ない');
+    else if (noRevive) lacks.push('✨ ふっかつのくすりが ない');
     // 2026/12/20 短縮(スマホ横持ち740x360で「る）」だけ折り返していた)
     if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびて弱い`);
     if (typeof currentStageNo === 'number' && currentStageNo >= 1 && currentStageNo <= 17
@@ -3926,7 +3934,22 @@ function showGateConfirm() {
     // 足りていれば出ない。ボス級判定は既存の bodySlam(捕獲ボス)と
     // isBossSpeciesForCapture、回復役は実技解決(getFighterSkillInfo/第2とくぎ)を使う。
     if (typeof currentStageNo === 'number' && currentStageNo >= 12 && currentStageNo <= 17) {
-      const companions: any[] = (typeof party !== 'undefined' && Array.isArray(party)) ? party : [];
+      const companions: any[] = (typeof party !== 'undefined' && Array.isArray(party)) ? [...party] : [];
+      // 2026/12/20修正: ボス戦にゲスト参戦する仲間は party 外のため、参戦するのに
+      // 「ボス級/回復役がいない」と誤警告していた。戦闘側(battle-ui.ts)と同じ条件で数える。
+      // S12初回: タケオが支援参戦(おべんとう回復+とくぎ)。S13: 桜餅がゲスト参戦(バフ役)。
+      if (currentStageNo === 12 && typeof w.isStage12TakeoGuestAllowed === 'function'
+        && w.isStage12TakeoGuestAllowed({ isBoss: true }, 12,
+          (typeof storyFlags !== 'undefined' ? storyFlags : {}),
+          (typeof isStageCleared === 'function' ? isStageCleared(12) : false),
+          (typeof takeoRecruited !== 'undefined' && takeoRecruited))) {
+        companions.push({ name: 'タケオ', isTakeoAlly: true, guestSupport: true,
+          skillProfile: { role: 'attack', name: '一本釣りスラッシュ' } });
+      }
+      if (currentStageNo === 13 && !companions.some((f: any) => f.isSweetPotatoAlly)) {
+        companions.push({ name: '桜餅', isSweetPotatoAlly: true,
+          skillProfile: { role: 'buff', name: 'みんな応援！' } });
+      }
       const isStrongAlly = (f: any) => !!(f.isTakeoAlly || f.isSweetPotatoAlly || f.isMukimukiAlly
         || (f.typeRef && f.typeRef.bodySlam)
         || (typeof w.isBossSpeciesForCapture === 'function'

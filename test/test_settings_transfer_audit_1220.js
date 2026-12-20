@@ -68,4 +68,37 @@ check('設定を開くたびに折りたたみが閉じた状態から始まる'
   assert.match(gfx, /modal\.querySelectorAll\('details\[open\]'\)\.forEach\(\(d\) => d\.removeAttribute\('open'\)\);/);
 });
 
+check('引き継ぎ入力のやめるは初期設定案内から開いた場合だけ7日間抑制する', () => {
+  // 起動時の初期設定案内だけが抑制対象として引き継ぎ入力へ渡る。
+  assert.match(cloud, /cloudShowSetupDialog\(!hasLocal, true\)/);
+  assert.match(cloud, /function cloudShowSetupDialog\(isNewPlayer: boolean, dismissSetupOnRedeemCancel = false\)/);
+  assert.match(cloud, /cloudOpenRedeemDialog\(dismissSetupOnRedeemCancel\)/);
+  // 設定の「自動保存を始める」経由と設定の引き継ぎボタンは既定値（抑制なし）。
+  assert.match(cloud, /cloudShowSetupDialog\(!cloudLocalSaveData\(\)\)/);
+  assert.match(cloud, /redeemBtn\.addEventListener\('click', \(\) => cloudOpenRedeemDialog\(\)\)/);
+  assert.match(cloud, /function cloudOpenRedeemDialog\(dismissSetupOnCancel = false\)/);
+  assert.match(cloud, /if \(dismissSetupOnCancel\) \{\s*cloudState\.setupDismissedAt = Date\.now\(\);/);
+  // Escapeも「やめる」と同じ経路を通る。
+  assert.match(cloud, /modal\.setEscapeHandler\(\(\) => cancelBtn\.click\(\)\);/);
+});
+
+check('実習・コード表示・表示名を閉じても初期設定案内を抑制しない', () => {
+  const codeDialog = cloud.slice(
+    cloud.indexOf('function cloudShowCodeDialog'),
+    cloud.indexOf('function cloudOpenPracticeDialog'),
+  );
+  const practiceDialog = cloud.slice(
+    cloud.indexOf('function cloudOpenPracticeDialog'),
+    cloud.indexOf('function cloudOpenRedeemDialog'),
+  );
+  const displayNameDialog = cloud.slice(
+    cloud.indexOf('function cloudOpenDisplayNameDialog'),
+    cloud.indexOf('async function cloudSaveDisplayName'),
+  );
+  for (const block of [codeDialog, practiceDialog, displayNameDialog]) {
+    assert.ok(block.length > 0);
+    assert.ok(!block.includes('setupDismissedAt'));
+  }
+});
+
 console.log(`設定・引き継ぎ点検のテスト: ${passed}件 合格 / 0件 不合格`);

@@ -78,7 +78,7 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
 
 // 旧設定の見かけ輝度(ダミー体 0xcf8a2a へ旧深海/旧真夜中を当てた値)を下回らない
 {
-  const deepIdx = [17, 23]; // 91/92はGLB素材そのまま(2026/12/21)
+  const deepIdx = [17, 23, 91, 92];
   deepIdx.forEach((idx) => {
     const n = bodyMatOf(ctx.ENEMY_TYPES[idx].build());
     const e = bodyMatOf(ctx.ENEMY_TYPES[idx].evolvedBuild());
@@ -87,12 +87,10 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
     check(`深海系 idx${idx}: 発光込みで旧設定より明るい`, apparent(e) > 0.40,
       `apparent=${apparent(e).toFixed(3)}`);
   });
-  // 2026/12/21: クラーケン等のGLB素材は素材そのまま(深海色を足さない)
   const kraken = bodyMatOf(ctx.ENEMY_TYPES[92].evolvedBuild());
-  const krakenNormal = bodyMatOf(ctx.ENEMY_TYPES[92].build());
-  check('深海のクラーケン: 素材そのまま(色を足さない)',
-    kraken.color.getHex() === krakenNormal.color.getHex(),
-    `normal=${krakenNormal.color.getHexString()} evolved=${kraken.color.getHexString()}`);
+  const spirit = bodyMatOf(ctx.ENEMY_TYPES[17].evolvedBuild());
+  check('深海のクラーケン: 他の深海系より明るさを持ち上げている',
+    apparent(kraken) > apparent(spirit), `kraken=${apparent(kraken).toFixed(3)} spirit=${apparent(spirit).toFixed(3)}`);
 
   const mid = bodyMatOf(ctx.ENEMY_TYPES[42].evolvedBuild());
   const normal = bodyMatOf(ctx.ENEMY_TYPES[42].build());
@@ -117,7 +115,7 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
   check('買う個数は個数・確認画面でだけ出る',
     shop.includes("itemShopScreen === 'confirm'") && shop.includes('買う個数'));
   const nameFix = read('js/models-name-fix.ts');
-  check('わたあめは素材そのまま(綿の後付けなし、2026/12/21)', !nameFix.includes('fluffSpots'));
+  check('わたあめに浮く綿球を付けない(2026/12/21 全点検)', !nameFix.includes('fluffSpots'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

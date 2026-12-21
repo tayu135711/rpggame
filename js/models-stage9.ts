@@ -58,8 +58,8 @@ function buildCrabGuardOne(opts: any = {}) {
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xffc94d });
   eyeMat.userData = { preserveBossEyeColor: !opts.ally };
   [-0.12, 0.12].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+    eye.position.set(ex, 0.76, 0.48); // 2026/12/21 全キャラ点検支援: 甲羅に埋もれず顔が読める位置へ
     g.add(eye);
   });
   return g;
@@ -109,8 +109,8 @@ function buildCrabGuardTwo() {
   // 目(水属性らしく、静かな青)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x50c8ff });
   [-0.12, 0.12].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+    eye.position.set(ex, 0.76, 0.48); // 2026/12/21 全キャラ点検支援: 甲羅に埋もれず顔が読める位置へ
     g.add(eye);
   });
   return g;
@@ -168,8 +168,8 @@ function buildCrabGuardThree() {
   // 目(自然属性らしく、穏やかな黄緑)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xa0e050 });
   [-0.12, 0.12].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
-    eye.position.set(ex, 0.72, 0.45); // 2026/12/03 修正(du): 甲羅の前面(z=0.484)の前に出す
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 8), eyeMat);
+    eye.position.set(ex, 0.76, 0.48); // 2026/12/21 全キャラ点検支援: 甲羅に埋もれず顔が読める位置へ
     g.add(eye);
   });
   return g;

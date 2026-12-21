@@ -183,14 +183,13 @@ function nameFixTint(g: any, mul: [number, number, number],
 function nameFixGold(g: any, b: NameFixBox, crown = true): void {
   // 2026/12/20: 全身が金色一色になって気持ち悪いという指摘を受け、
   // 金は装飾(王冠)中心にし、体の色寄せは弱める。浮く星の三角は外す。
-  // 2026/12/21 全キャラ点検: 黄金でも全身が黄色一色にならないよう色寄せをさらに弱める
-  nameFixTint(g, [1.12, 1.05, 0.85], { lerpTo: 0xf2c14e, lerpAmt: 0.08, metalness: 0.2, emissive: 0x664d08, emissiveIntensity: 0.1 });
+  nameFixTint(g, [1.14, 1.05, 0.82], { lerpTo: 0xf2c14e, lerpAmt: 0.08, emissive: 0x664d08, emissiveIntensity: 0.1 }); // 2026/12/21 全点検: 全身金色化をさらに弱める
   if (crown) nameFixCrown(g, b, 'goldCrown', 0xf7c948);
 }
 
 function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale = 1, yOff = 0, xOff = 0): void {
-  const r = Math.min(b.w, b.h) * 0.12 * scale;
-  const y = b.top - r * 1.15 + yOff; // 2026/12/21: 王冠が浮いて見えないよう小さく深く沈める
+  const r = Math.min(b.w, b.h) * 0.15 * scale;
+  const y = b.top - r * 0.55 + yOff; // 2026/12/20: 浮かせず頭に密着させる(骨非追従のため深めに沈める)
   // 頭の中心が外接箱の中心とずれる素材(クラーケン)は xOff で頭頂中央へ寄せる
   const cx = b.cx + xOff;
   nfCyl(g, kind, r, r * 1.08, r * 0.62, color, cx, y, b.cz, undefined, undefined, { metalness: 0.55, roughness: 0.3 });
@@ -208,9 +207,9 @@ function nameFixCrown(g: any, b: NameFixBox, kind: string, color: number, scale 
  *  (深海の青寄りは維持。平均輝度は実測で確認)。 */
 function nameFixDeepSea(g: any, b: NameFixBox): void {
   // 2026/12/20: 暗すぎて顔が消えるため明るくし、泡・発光粒は最小限に
-  // 2026/12/21 全キャラ点検: 浮く泡・発光粒は外し、色寄せも弱めて顔を残す
+  nameFixTint(g, [0.8, 0.92, 1.12], { lerpTo: 0x1a4a7e, lerpAmt: 0.18, emissive: 0x1a4a7e, emissiveIntensity: 0.25 });
+  // 2026/12/21 全点検: 浮く泡・発光粒は外し、色だけで深海を読ませる
   void b;
-  nameFixTint(g, [0.82, 0.92, 1.1], { lerpTo: 0x1a4a7e, lerpAmt: 0.16, emissive: 0x1a4a7e, emissiveIntensity: 0.3 });
 }
 
 /** 炎: 周囲に炎の舌 */
@@ -220,29 +219,28 @@ function nameFixFlames(g: any, b: NameFixBox, count = 7): void {
     const x = b.left + b.w * (0.06 + t * 0.88);
     const y = b.bottom + b.h * (0.48 + Math.sin(t * Math.PI) * 0.38);
     // 2026/12/20: 浮遊する三角に見えないよう小さく体に寄せる
-    nfCone(g, 'flame', 0.055, 0.2, 0xff7a26, x, y, b.cz - b.d * 0.3, [0, 0, (t - 0.5) * -0.5], undefined,
+    nfCone(g, 'flame', 0.04, 0.14, 0xff7a26, x, y, b.cz - b.d * 0.3, [0, 0, (t - 0.5) * -0.5], undefined,
       { emissive: 0xff5a00, emissiveIntensity: 0.7, roughness: 0.4 });
-    nfCone(g, 'flameCore', 0.03, 0.13, 0xffd23c, x, y - 0.02, b.cz - b.d * 0.22, [0, 0, (t - 0.5) * -0.5], undefined,
+    nfCone(g, 'flameCore', 0.022, 0.09, 0xffd23c, x, y - 0.02, b.cz - b.d * 0.22, [0, 0, (t - 0.5) * -0.5], undefined,
       { emissive: 0xffb020, emissiveIntensity: 0.8, roughness: 0.4 });
   }
 }
 
-/** 将軍の記号。2026/12/21 全キャラ点検: 肩章の棒・勲章の札が浮いて顔にかかるため付けない。
- *  将軍らしさは big 側の軍帽(頭に密着)だけで出す。互換のため関数は残す。 */
+/** 将軍の記号: 2026/12/21 全点検で肩章・勲章の後付けは外した。
+ *  本体に肩あて・兜があるキャラでは浮いて二重に見えたため。
+ *  将軍は本体の帽子・肩あて・名前で読ませる。 */
 function nameFixGeneral(g: any, b: NameFixBox, big: boolean, shoulderFy = 0.72): void {
   void g; void b; void big; void shoulderFy;
 }
 
-/** 目覚め。2026/12/21 全キャラ点検: 白目+黒目を重ねると目が二重になって気持ち悪いため付けない。
- *  目覚めは本体の目と名前で読ませる。互換のため関数は残す。 */
-function nameFixAwake(g: any, b: NameFixBox): void {
-  void g; void b;
-}
+/** 目覚め: 2026/12/21 全点検で目覚め目の後付けは外した。
+ *  本体・素材の目の上に別位置で目が増えて二重顔に見えたため。 */
+function nameFixAwake(g: any, b: NameFixBox): void { void g; void b; }
 
 /** 湯気: 白いもくもく */
 function nameFixSteam(g: any, b: NameFixBox): void {
-  [[-0.28, 0], [0, 0.16], [0.28, 0.02]].forEach(([fx, fy]) => {
-    for (let i = 0; i < 3; i++) {
+  [[0, 0.1]].forEach(([fx, fy]) => {
+    for (let i = 0; i < 2; i++) {
       nfSphere(g, 'steam', 0.065 + i * 0.018, 0xffffff,
         b.cx + fx * b.w + Math.sin(i * 1.6) * 0.05,
         b.top + 0.08 + fy + i * 0.12, b.cz,
@@ -274,23 +272,24 @@ type NameFixFn = (g: any, b: NameFixBox, evolved: boolean) => void;
 const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   // チョコドロップ: しずくの尖り。ビターは濃く
   0: (g, b, ev) => {
-    if (ev) nameFixTint(g, [0.55, 0.46, 0.42], { lerpTo: 0x2a1408, lerpAmt: 0.3 });
-    // 2026/12/21: 頭の横に浮く三角の尖りは外す(本体のさくらんぼで読める)
+    if (ev) nameFixTint(g, [0.68, 0.6, 0.56], { lerpTo: 0x2a1408, lerpAmt: 0.18 });
+    nfCone(g, 'chocoDropTip', 0.09, 0.22, ev ? 0x2a1408 : 0x4a2c17,
+      b.cx + b.w * 0.18, b.top + 0.08, b.cz, [0, 0, -0.25], undefined, { roughness: 0.35 });
   },
-  // ドーナツリング: 2026/12/21 全キャラ点検で立ちドーナツの二重付けを外した。
-  // アツアツの湯気だけ残す。
+  // ドーナツリング: 正面から輪(穴)が読める立ちドーナツ+アツアツは湯気
   2: (g, b, ev) => {
+    // 2026/12/21 全点検: 本体がドーナツなのに頭上にもう1個輪が乗る
+    // 二重付けを外す。アツアツは湯気だけ。
     if (ev) nameFixSteam(g, b);
   },
   // いちごタルト姫: 大きな苺と姫のティアラ。ダブルは苺2つ
   3: (g, b, ev) => {
-    // 2026/12/21: 取っ手に見えるティアラの弧は外し、苺は小さく体に沈める
-    if (ev) {
-      nameFixStrawberry(g, 'tartBerry', b.cx - b.w * 0.22, b.top - 0.18, b.cz, 0.58);
-      nameFixStrawberry(g, 'tartBerry', b.cx + b.w * 0.22, b.top - 0.18, b.cz, 0.58);
-    } else {
-      nameFixStrawberry(g, 'tartBerry', b.cx, b.top - 0.16, b.cz, 0.66);
-    }
+    // 2026/12/21 全点検: 本体に苺があるため大苺の追加は外し、ティアラだけ小さく
+    void ev;
+    nfTorus(g, 'tartTiara', Math.min(b.w, b.h) * 0.13, 0.02, 0xf7c948,
+      b.cx, b.top - b.h * 0.2, b.front - b.d * 0.08, [0.25, 0, 0], undefined,
+      { metalness: 0.6, roughness: 0.25 }, Math.PI);
+    nfSphere(g, 'tartTiara', 0.04, 0xff5c8a, b.cx, b.top - b.h * 0.04, b.front - b.d * 0.06, [1, 1.3, 0.6]);
   },
   // 抹茶ロール: 渦を強く。特濃は濃い緑
   // 2026/12/21: 実機確認で前の見た目がよいとのことで、PR #698 で細く淡くした
@@ -311,14 +310,23 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   10: (g, b, ev) => {
     if (!ev) return;
     nameFixTint(g, [1.08, 0.68, 0.72], { lerpTo: 0xc03048, lerpAmt: 0.18, emissive: 0x550010, emissiveIntensity: 0.15 });
-    // 2026/12/21: 顔の上の種の斑点は外す
+    nameFixSpots(g, b, 'ripeSeed', 0xffe8b0, 4, 0.018, 13, 0.25, 0.8);
   },
   // パイナップル鎧武者: 黄金武者は金色
-  11: (g, b, ev) => { if (ev) nameFixGold(g, b); },
-  // 12 ぶどう妖精トリオ: 浮く羽の弧は2026/12/21に除去(本体の帽子で読める)
+  11: (g, b, ev) => { if (ev) nameFixGold(g, b, false); },
+  // ぶどう妖精トリオ / マスカット: 羽と杖
+  12: (g, b, ev) => {
+    // 2026/12/21 全点検: 本体3体それぞれに羽があるため、箱の両端の
+    // 浮く白い楕円の羽は外す
+    void g; void b; void ev;
+  },
   // マスクメロン将軍 / 大将軍
   // 13 マスクメロン将軍: 将軍の記号は big 側だけ(2026/12/20 二重付け解消)
-  // 14 カニマン: 本体の爪と二重になる赤い玉の爪は2026/12/21に除去
+  // カニマン: ビッグクローは大きな爪
+  14: (g, b, ev) => {
+    // 2026/12/21 全点検: 本体に爪一式があるため大爪の追加は外す
+    void g; void b; void ev;
+  },
   // ケガ二マン: 包帯を正面へ。大将軍は将軍の記号
   15: (g, b, ev) => {
     const y = b.bottom + b.h * 0.55;
@@ -328,36 +336,60 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   },
   // 海の精霊: 深海の精霊は深海色
   17: (g, b, ev) => { if (ev) nameFixDeepSea(g, b); },
-  // 19 たこやき一舟ボンバー: GLB素材そのまま。特製の金の帯は2026/12/21に除去
+  // たこやきボンバー: 特製は金の帯と星の串
+  19: (g, b, ev) => {
+    if (!ev) return;
+    // 2026/12/20: 円錐・棒(串+星)は外し、細い金の帯だけ残す
+    nfBox(g, 'takoyakiTokusei', b.w * 0.8, 0.07, 0.04, 0xf2c14e, b.cx, b.bottom + b.h * 0.3, b.front + 0.01,
+      undefined, { metalness: 0.55, roughness: 0.3 });
+  },
   // まぐろ一太刀: 本まぐろは霜降り
   20: (g, b, ev) => {
     if (!ev) return;
     // 2026/12/20: 顔を横切る斜線(霜降り)と浮玉は外し、色だけ少し深く
     nameFixTint(g, [1.04, 0.82, 0.86], { lerpTo: 0x9a1830, lerpAmt: 0.14 });
   },
-  // 21 えびフライ兵士: 本体の尾と二重になる尾の三角は2026/12/21に除去
+  // えびフライ兵士: 尾を大きく
+  21: (g, b, ev) => {
+    // 2026/12/21 全点検: 本体に尾びれがあるため追加の尾は外す
+    void g; void b; void ev;
+  },
   // うに大王: 深海は深海色+王冠
-  23: (g, b, ev) => { if (ev) { nameFixDeepSea(g, b); nameFixCrown(g, b, 'uniCrown', 0xf7c948, 0.65); } },
-  // 24 ハンバーグ小僧: チーズの帯が顔を覆うため2026/12/21に除去(チーズインは中身で読ませる)
+  23: (g, b, ev) => { if (ev) { nameFixDeepSea(g, b); /* 王冠は本体の棘と二重になるため付けない */ } },
+  // ハンバーグ小僧: チーズインはチーズのとろけ
+  24: (g, b, ev) => {
+    if (!ev) return;
+    // 2026/12/21 全点検: 浮く黄色い板と上面の山は外し、垂れだけ残す
+    const rand = nameFixRand(24);
+    for (let i = 0; i < 4; i++) {
+      const x = b.cx + (rand() * 2 - 1) * b.w * 0.34;
+      const len = 0.08 + rand() * 0.09; // 2026/12/20: 垂れを短く
+      nfCone(g, 'cheeseIn', 0.055, len, 0xffd23c, x, b.bottom + b.h * 0.56 - len / 2, b.front + 0.01,
+        [Math.PI, 0, 0], undefined, { roughness: 0.4 });
+    }
+  },
   // ぎょうざ忍者: ひだを強く
   25: (g, b, ev) => {
-    const n = 7;
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1);
-      const x = b.left + b.w * (0.1 + t * 0.8);
-      const y = b.bottom + b.h * (ev ? 0.8 : 0.92) - Math.abs(t - 0.5) * b.h * 0.22; // 2026/12/21: 進化形のひだが顔にかからない高さへ
-      nfSphere(g, 'gyozaPleat', 0.06, i % 2 ? 0xf7e3bc : 0xe8c890, x, y, b.cz + b.d * 0.12, [0.75, 1.15, 0.9],
-        { roughness: 0.55 });
-    }
+    // 2026/12/21 全点検: 本体にひだの環があるため正面のひだ追加は外す
+    void g; void b; void ev;
   },
   // 26 ニワトリ番長: 浮く骨は2026/12/20に除去
   // 溶岩ステーキ王: 灼熱は炎と溶岩のひび
   29: (g, b, ev) => {
     if (!ev) return;
     nameFixTint(g, [1.18, 0.82, 0.72], { lerpTo: 0x8a2408, lerpAmt: 0.18, emissive: 0x661a00, emissiveIntensity: 0.3 });
-    // 2026/12/21: 頭の炎の三角と顔を横切る溶岩の線は外し、色だけ残す
+    nameFixFlames(g, b, 3);
+    for (let i = 0; i < 2; i++) {
+      nfBox(g, 'lavaCrack', b.w * (0.24 + i * 0.08), 0.028, 0.03, 0xff8a26,
+        b.cx + (i - 1.5) * b.w * 0.14, b.bottom + b.h * (0.3 + i * 0.14), b.front + 0.01, [0, 0, i % 2 ? 0.5 : -0.4],
+        { emissive: 0xff5a00, emissiveIntensity: 1.2 });
+    }
   },
-  // 31 メロンパンぼうや: 顔を横切る格子の線は2026/12/21に除去(本体の模様で読める)
+  // メロンパンぼうや: 格子模様
+  31: (g, b) => {
+    // 2026/12/21 全点検: 本体に網目模様があるため格子線の重ね描きは外す
+    void g; void b;
+  },
   // あんぱん地蔵: 胡麻と光背
   32: (g, b, ev) => {
     // 2026/12/20: 光輪と白玉は外し、胡麻だけ少し
@@ -368,22 +400,22 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   34: (g, b, ev) => {
     // 盾(左前)
     const sx = b.left - 0.05, sy = b.bottom + b.h * 0.48;
-    nfCyl(g, 'pretzelShield', 0.13, 0.13, 0.05, ev ? 0xf2c14e : 0x8a9ab0, sx, sy, b.front - 0.08,
+    nfCyl(g, 'pretzelShield', 0.15, 0.15, 0.06, ev ? 0xf2c14e : 0x8a9ab0, sx, sy, b.front - 0.08,
       [Math.PI / 2, 0, 0], [0.85, 1, 1.15], { metalness: 0.6, roughness: 0.3 });
-    nfSphere(g, 'pretzelShield', 0.05, ev ? 0xffffff : 0xc22a3a, sx, sy, b.front - 0.02, [1, 1, 0.45],
+    nfSphere(g, 'pretzelShield', 0.07, ev ? 0xffffff : 0xc22a3a, sx, sy, b.front - 0.02, [1, 1, 0.45],
       { metalness: 0.4, roughness: 0.3 });
-    nfBox(g, 'pretzelShield', 0.04, 0.19, 0.03, 0xf7f2e8, sx, sy, b.front - 0.01);
-    nfBox(g, 'pretzelShield', 0.16, 0.04, 0.03, 0xf7f2e8, sx, sy + 0.06, b.front - 0.01);
+    nfBox(g, 'pretzelShield', 0.05, 0.28, 0.03, 0xf7f2e8, sx, sy, b.front - 0.01);
+    nfBox(g, 'pretzelShield', 0.24, 0.05, 0.03, 0xf7f2e8, sx, sy + 0.06, b.front - 0.01);
     // 剣(右前)
     const kx = b.right + 0.12;
-    nfBox(g, 'pretzelSword', 0.06, 0.3, 0.03, 0xd8e2ee, kx, b.bottom + b.h * 0.72, b.front - 0.1,
+    nfBox(g, 'pretzelSword', 0.06, 0.34, 0.03, 0xd8e2ee, kx, b.bottom + b.h * 0.72, b.front - 0.1,
       [0, 0, -0.28], { metalness: 0.75, roughness: 0.22 });
     nfCone(g, 'pretzelSword', 0.05, 0.14, 0xd8e2ee, kx + 0.07, b.bottom + b.h * 0.72 + 0.28, b.front - 0.1,
       [0, 0, -0.28], [1, 1, 0.4], { metalness: 0.75, roughness: 0.22 });
     nfBox(g, 'pretzelSword', 0.2, 0.05, 0.05, 0xf2c14e, kx - 0.06, b.bottom + b.h * 0.72 - 0.22, b.front - 0.1,
       [0, 0, -0.28], { metalness: 0.6, roughness: 0.3 });
     nfCyl(g, 'pretzelSword', 0.035, 0.035, 0.16, 0x6b3a1f, kx - 0.1, b.bottom + b.h * 0.72 - 0.32, b.front - 0.1, [0, 0, -0.28]);
-    // 2026/12/21: 浮く岩塩の結晶は外す(盾の金色で岩塩の聖騎士と読める)
+    // 2026/12/21 全点検: 本体に岩塩粒があるため結晶の追加は外す
     void ev;
   },
   // 大あくびフランスパン将軍: 目覚めは目覚めた表情
@@ -400,7 +432,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   // おにぎりロード: 黄金は金色
   40: (g, b, ev) => { if (ev) nameFixGold(g, b, false); }, // 本体の金兜と王冠二重にしない(夜点検)
   // マロンライダー: 黄金は金色
-  41: (g, b, ev) => { if (ev) nameFixGold(g, b); },
+  41: (g, b, ev) => { if (ev) nameFixGold(g, b, false); },
   // ダークモンブラン: 真夜中はより暗く+星と月(目はピンクのまま)
   42: (g, b, ev) => {
     if (!ev) return;
@@ -417,20 +449,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nfTorus(g, 'kakigoriBowl', b.w * 0.52, 0.04, 0xe8f6ff, b.cx, b.bottom + b.h * 0.34, b.cz,
       [Math.PI / 2, 0, 0], undefined, { roughness: 0.25 });
     nfCyl(g, 'kakigoriBowl', b.w * 0.3, b.w * 0.34, 0.07, 0x6ab8dd, b.cx, b.bottom + 0.035, b.cz);
-    // 氷の山(白い削り氷の盛り)
-    nfSphere(g, 'kakigoriIce', b.w * 0.42, 0xffffff, b.cx, b.top - b.h * 0.1, b.cz, [1, 0.72, 1], { roughness: 0.9 });
-    nfSphere(g, 'kakigoriIce', b.w * 0.3, 0xfff6fa, b.cx, b.top + b.h * 0.08, b.cz, [1, 0.8, 1], { roughness: 0.9 });
-    // いちごシロップの垂れ
-    nfSphere(g, 'kakigoriSyrup', b.w * 0.32, 0xf03060, b.cx, b.top + b.h * 0.1, b.cz, [1, 0.5, 1], { roughness: 0.35 });
-    const rand = nameFixRand(43);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 6) * Math.PI * 2 + rand() * 0.4;
-      const len = 0.1 + rand() * 0.1;
-      nfCone(g, 'kakigoriSyrup', 0.06, len, 0xf03060,
-        b.cx + Math.cos(a) * b.w * 0.36, b.top - len / 2, b.cz + Math.sin(a) * b.w * 0.36,
-        [Math.PI, 0, 0], undefined, { roughness: 0.35 });
-    }
-    nameFixStrawberry(g, 'kakigoriBerry', b.cx + b.w * 0.2, b.top + b.h * 0.16, b.cz, 0.55);
+    // 2026/12/21 全点検: 本体に氷・シロップ・苺があるため追加は外し器だけ残す
     // 2026/12/20: 浮くスプーンは除去
   },
   // ソフトクリーム(改名担当が「精」にする): 溶けかけ表現だけ任意で追加
@@ -465,24 +484,11 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       b.cx, b.bottom + b.h * 0.13, b.cz, undefined, undefined, { roughness: 0.35 });
     nfTorus(g, 'anninBowl', b.w * 0.52, 0.035, 0xe8f6ff, b.cx, b.bottom + b.h * 0.26, b.cz, [Math.PI / 2, 0, 0]);
     nfCyl(g, 'anninBowl', b.w * 0.32, b.w * 0.36, 0.07, 0x5a98bc, b.cx, b.bottom + 0.035, b.cz);
-    // 杏仁の粒(上の面に)
-    const rand = nameFixRand(49);
-    for (let i = 0; i < 3; i++) {
-      nfSphere(g, 'anninGrain', 0.06, 0xf2e0c0,
-        b.cx + (rand() * 2 - 1) * b.w * 0.3, b.top + 0.02, b.cz + (rand() * 2 - 1) * b.d * 0.25,
-        [1.5, 0.55, 0.9], { roughness: 0.5 });
-    }
-    // クコの実
-    nfSphere(g, 'anninGrain', 0.06, 0xe83a3a, b.cx, b.top + 0.06, b.cz, [1, 1.35, 1], { roughness: 0.35 });
+    // 2026/12/21 全点検: 本体上面に杏仁・クコがあるため粒の追加は外し器だけ残す
   },
   // 小籠包ボム: 導火線と火花
   50: (g, b) => {
-    // ひだの寄せ目
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      nfSphere(g, 'xiaolongbaoPleat', 0.07, 0xf7e8cc,
-        b.cx + Math.cos(a) * b.w * 0.16, b.top - 0.03, b.cz + Math.sin(a) * b.w * 0.16, [1, 0.8, 1]);
-    }
+    // 2026/12/21 全点検: 本体にひだがあるため追加は外す
     // 導火線(曲がった紐)
     const pts: Array<[number, number, number]> = [
       [b.cx, b.top + 0.02, b.cz],
@@ -510,11 +516,11 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   // 麹の精: 米粒の集まり
   55: (g, b) => {
     const rand = nameFixRand(55);
-    for (let i = 0; i < 12; i++) { // 2026/12/21: 米粒で体を覆わない数へ
+    for (let i = 0; i < 12; i++) {
       const a = rand() * Math.PI * 2;
       const yy = 0.2 + rand() * 0.72;
       const rr = b.w * 0.42 * Math.sin(Math.PI * Math.min(1, yy + 0.15));
-      nfSphere(g, 'kojiGrain', 0.045, i % 3 ? 0xfffaf0 : 0xf2e8cc,
+      nfSphere(g, 'kojiGrain', 0.055, i % 3 ? 0xfffaf0 : 0xf2e8cc,
         b.cx + Math.cos(a) * rr, b.bottom + b.h * yy, b.cz + Math.sin(a) * rr * 0.85,
         [1.7, 0.75, 0.9], { roughness: 0.85 });
     }
@@ -530,13 +536,13 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     // 2026/12/20: ハム断面の輪の二重付けは除去
     nameFixSpots(g, b, 'hamMold', 0x6a9a52, 3, 0.035, 58, 0.65, 0.92);
     // 見張りの帽子
-    nfCyl(g, 'hamLookoutCap', b.w * 0.24, b.w * 0.28, 0.12, 0x2a4a7a, b.cx, b.top - 0.09, b.cz);
-    nfBox(g, 'hamLookoutCap', b.w * 0.5, 0.04, 0.22, 0x1e3a62, b.cx, b.top - 0.12, b.cz + b.d * 0.32);
+    nfCyl(g, 'hamLookoutCap', b.w * 0.26, b.w * 0.3, 0.13, 0x2a4a7a, b.cx, b.top - 0.03, b.cz);
+    nfBox(g, 'hamLookoutCap', b.w * 0.55, 0.04, 0.24, 0x1e3a62, b.cx, b.top - 0.05, b.cz + b.d * 0.32);
   },
   // 期限切れ缶づめ兵: 期限表示
   61: (g, b) => {
     const cy = b.bottom + b.h * 0.34;
-    nfBox(g, 'expiryLabel', b.w * 0.46, b.h * 0.2, 0.04, 0xfff6e0, b.cx - b.w * 0.08, cy, b.front + 0.01);
+    nfBox(g, 'expiryLabel', b.w * 0.42, b.h * 0.18, 0.04, 0xfff6e0, b.cx - b.w * 0.08, cy, b.front + 0.01);
     // 日付の行(数字の代わりのバー)
     for (let r = 0; r < 2; r++) {
       for (let i = 0; i < 4; i++) {
@@ -544,28 +550,17 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
           b.cx - b.w * 0.28 + i * b.w * 0.13, cy + b.h * (0.05 - r * 0.09), b.front + 0.045);
       }
     }
-    // 禁止マーク
-    // 2026/12/20: 禁止マークは小さく隅へ(顔を戻す)
-    nfTorus(g, 'expiryMark', Math.min(b.w, b.h) * 0.11, 0.028, 0xe83a3a,
-      b.cx + b.w * 0.32, cy + b.h * 0.02, b.front + 0.05);
-    nfBox(g, 'expiryMark', Math.min(b.w, b.h) * 0.2, 0.04, 0.03, 0xe83a3a,
-      b.cx + b.w * 0.32, cy + b.h * 0.02, b.front + 0.05, [0, 0, -0.78]);
+    // 2026/12/21 全点検: 禁止マークは顔の横で目立つため外す
   },
   // 梅干しの精: しわと塩の白さ
   65: (g, b) => {
     nameFixTint(g, [1.02, 0.8, 0.8], { lerpTo: 0x9a1a2a, lerpAmt: 0.16 });
-    // 2026/12/20: 輪は1本のしわ程度にし、白玉(塩)は減らす
-    // 2026/12/21: 顔を横切るしわの輪は外し、塩は少しだけ
-    nameFixSpots(g, b, 'umeboshiSalt', 0xffffff, 3, 0.02, 65, 0.25, 0.9, { roughness: 0.9 });
+    // 2026/12/21 全点検: 本体にしわ・塩があるため追加は外し色だけ残す
   },
   // 板チョコ: 割れ目(ブロックの溝)
   67: (g, b) => {
-    // 2026/12/20: ブロックの盛り上がりは顔を消すため外し、細い溝だけ残す
-    const z = b.front - 0.06;
-    nfBox(g, 'chocoGroove', 0.03, b.h * 0.9, 0.04, 0x2e180a, b.cx, b.cy, z);
-    [-0.17, 0.17].forEach((fy) => {
-      nfBox(g, 'chocoGroove', b.w * 0.9, 0.03, 0.04, 0x2e180a, b.cx, b.cy + fy * b.h, z);
-    });
+    // 2026/12/21 全点検: 本体に区切りブロックがあるため溝線の追加は外す
+    void g; void b;
   },
   // 69 くされおにぎり: 三角の被せ物・海苔・カビ玉の二重付けは2026/12/20に除去
   // キャンディツイスト: 両端のねじれ
@@ -581,29 +576,110 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
   },
   // カビきのこ航海士: 航海士帽とカビ色斑点
   78: (g, b) => {
-    nfCyl(g, 'navigatorCap', b.w * 0.26, b.w * 0.31, 0.14, 0xf7f2e8, b.cx, b.top - 0.06, b.cz);
-    nfCyl(g, 'navigatorCap', b.w * 0.35, b.w * 0.37, 0.08, 0x1e3a62, b.cx, b.top - 0.1, b.cz);
-    nfBox(g, 'navigatorCap', b.w * 0.54, 0.04, 0.24, 0x1e3a62, b.cx, b.top - 0.13, b.cz + b.d * 0.34);
-    nfSphere(g, 'navigatorCap', 0.055, 0xf2c14e, b.cx, b.top + 0.05, b.front - b.d * 0.12, [1, 1, 0.5],
-      { metalness: 0.55, roughness: 0.3 });
+    // 2026/12/21 全点検: 傘が帽子に見える本体へ航海士帽を重ねない
     nameFixSpots(g, b, 'navigatorMold', 0x4a8a6a, 3, 0.035, 78, 0.3, 0.75);
     nameFixSpots(g, b, 'navigatorMold', 0x2e6a5a, 2, 0.032, 79, 0.25, 0.7);
   },
   // カビケーキ調理長: カビ斑点とコック帽
   79: (g, b) => {
-    nameFixSpots(g, b, 'cakeChefMold', 0x5f9a4a, 3, 0.035, 80, 0.25, 0.7);
-    nameFixSpots(g, b, 'cakeChefMold', 0x3a6e3a, 2, 0.03, 81, 0.2, 0.65);
-    nfCyl(g, 'chefHat', b.w * 0.26, b.w * 0.3, 0.2, 0xffffff, b.cx, b.top + 0.06, b.cz, undefined, undefined, { roughness: 0.85 });
-    [[0, 0.34, 0], [-0.16, 0.26, 0], [0.16, 0.26, 0], [0, 0.27, 0.14], [0, 0.27, -0.14]].forEach(([dx, dy, dz]) => {
-      nfSphere(g, 'chefHat', 0.13, 0xffffff, b.cx + dx * 0.8, b.top + dy * 0.8, b.cz + dz * 0.8, [1, 0.85, 1], { roughness: 0.9 });
-    });
-    nfTorus(g, 'chefHat', b.w * 0.33, 0.04, 0xe83a3a, b.cx, b.top + 0.0, b.cz, [Math.PI / 2, 0, 0]);
+    nameFixSpots(g, b, 'cakeChefMold', 0x5f9a4a, 3, 0.04, 80, 0.25, 0.7);
+    nameFixSpots(g, b, 'cakeChefMold', 0x3a6e3a, 2, 0.032, 81, 0.2, 0.65);
+    // 2026/12/21 全点検: 本体にコック帽があるため帽子の追加は外す
   },
-  // 90〜97 ライブラリ素材ボス(ジンジャーブレッド・ぷかぷかいか・クラーケン・
-  // ブリトー・まるパン・バーガー・パンプキン・わたあめ): 2026/12/21 ユーザー指示で
-  // 素材そのままに戻した。アイシング・帽子・頬・口・深海色・炎・目覚め目・
-  // 黄金色と王冠・虹・綿・棒など、後付けの記号・色寄せ・装飾はすべて付けない。
-  // 進化形の区別は共通の足元オーラ輪だけ。
+  // ジンジャーブレッド将軍: アイシングと将軍の記号。大将軍は前立て
+  90: (g, b, ev) => {
+    // 暗いシルエットを明るくして顔・模様を読めるように。材質色が白基準の
+    // テクスチャ素材のため上限1だと倍率が効かず暗いままだった(2026/12/20)。
+    // maxColor で上限を緩め、複製時の明るさ補正(models-food-monsters.ts)と
+    // 合わせて実効約1.95/1.65/1.38倍にする。
+    nameFixTint(g, [1.45, 1.32, 1.18], { emissive: 0x6e3d16, emissiveIntensity: 0.4, maxColor: 2.4 }); // 2026/12/21 全点検: 白飛び・単色化を抑える
+    // アイシングの縁取り(頭と胴の輪郭)
+    // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
+    // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)
+    // 2026/12/21 全点検: アイシング輪・帯・斑点は外し、ボタンと口だけ残す
+    // ボタン
+    [0.62, 0.5, 0.38].forEach((fy, i) => {
+      nfSphere(g, 'gingerIcing', 0.09, [0xe83a3a, 0x3a9a5a, 0xf2c14e][i], b.cx, b.bottom + b.h * fy, b.front + 0.02,
+        [1, 1, 0.55], { roughness: 0.35 });
+    });
+    // にっこり口のアイシング
+    nfTorus(g, 'gingerIcing', 0.09, 0.028, 0xfff6e8, b.cx, b.bottom + b.h * 0.76, b.front + 0.01,
+      [0, 0, Math.PI], undefined, { roughness: 0.5 }, Math.PI);
+    // 軍帽は実測寸法基準のこちらだけ(big側と二重にしない。2026/12/20)
+    if (!ev) {
+      nfCyl(g, 'generalCap', b.w * 0.18, b.w * 0.21, b.h * 0.08, 0x7a3a1e,
+        b.cx, b.top - b.h * 0.03, b.cz - b.d * 0.05, [0.1, 0, 0.06]);
+      nfBox(g, 'generalCapBrim', b.w * 0.38, 0.03, b.d * 0.2, 0x2a2a33,
+        b.cx, b.top - b.h * 0.08, b.cz + b.d * 0.18, [0.12, 0, 0]);
+    }
+    nameFixGeneral(g, b, false, 0.55); // 大将軍でも前立てなし(2026/12/20) // 肩は頭の下(胴の上端)
+  },
+  // いか大将: 大将の帽子。深海は深海色
+  91: (g, b, ev) => {
+    if (ev) {
+      nameFixDeepSea(g, b);
+      // 2026/12/20: 本体側(models-food-monsters.ts)の明るさ補正が
+      // 進化形にも乗るため、深海形が明るくなりすぎないよう少し戻す
+      nameFixTint(g, [0.88, 0.92, 1.0]);
+    }
+    // 2026/12/19: 深海形の帽子が暗く沈んでいたため明るくした
+    // 2026/12/20: 通常形の帽子も戦闘で暗く沈むためもう一段明るくした
+    nfCyl(g, 'squidCap', b.w * 0.34, b.w * 0.42, 0.2, ev ? 0x2a5a96 : 0x35609c, b.cx, b.top - b.h * 0.06, b.cz,
+      [0.12, 0, 0.08]);
+    nfBox(g, 'squidCap', b.w * 0.62, 0.045, 0.26, ev ? 0x35609c : 0x2a4f82, b.cx, b.top - b.h * 0.15, b.cz + b.d * 0.34, [0.15, 0, 0]);
+    nfSphere(g, 'squidCap', 0.06, 0xf2c14e, b.cx, b.top - b.h * 0.05, b.front - b.d * 0.1, [1, 1, 0.5],
+      { metalness: 0.55, roughness: 0.3 });
+    // 2026/12/21 全点検: 下端の頬・口は上下逆に見えるため外し、帽子だけ残す
+  },
+  // クラーケン大王: 深海形は深海色。王冠記号は付けない(下記)
+  92: (g, b, ev) => {
+    if (ev) {
+      nameFixDeepSea(g, b);
+      // 2026/12/19: 赤い体に深海色を重ねると黒く沈むため、深海形だけ
+      // 明るさを持ち上げる(青寄りは維持。実測で暗い画素率を確認)
+      // 2026/12/20: 本体側の明るさ補正を上げた分、深海形は少し戻す
+      nameFixTint(g, [1.35, 1.28, 1.55], { emissive: 0x1a3a6e, emissiveIntensity: 0.55 }); // 2026/12/20: 深海でも顔が見える明るさへ
+    }
+    // 2026/12/20 監視係判断: 王冠は骨非追従の静的配置では頭頂中央に
+    // 密着して読めず(触手で外接箱中心が頭からずれ、左寄り・浮き・
+    // 頭に埋没して帯に見える)、記号最小限・読めない記号は残さない
+    // 方針で外した。「大王」は名前・水盤・触手の圧で読ませる。
+    // 装備「ウニの王冠」(固定ドロップ)は別物で変更なし。
+  },
+  // タコス/ブリトーファイター: 炎は炎
+  93: (g, b, ev) => {
+    if (!ev) return;
+    nameFixTint(g, [1.15, 0.9, 0.75], { emissive: 0x662200, emissiveIntensity: 0.28 });
+    nameFixFlames(g, b, 3);
+  },
+  // アレパ/まるパンファイター: 目覚めは目覚めた表情
+  94: (g, b, ev) => { if (ev) nameFixAwake(g, b); },
+  // バーガーファイター: 黄金は金色
+  95: (g, b, ev) => { if (ev) nameFixGold(g, b, false); },
+  // パンプキンナイト: 黄金は金色
+  96: (g, b, ev) => { if (ev) nameFixGold(g, b, false); },
+  // わたあめおばけ: 淡いピンクと棒。虹色は虹
+  97: (g, b, ev) => {
+    if (!ev) {
+      nameFixTint(g, [1.0, 0.78, 0.88], { lerpTo: 0xf8b8d0, lerpAmt: 0.18 });
+    } else {
+      const cols = [0xe83a3a, 0xf28a26, 0xf7d23c, 0x4ac85a, 0x3a9ad8, 0x8a5ad8];
+      cols.filter((_, i) => i % 2 === 0).forEach((col, i) => {
+        // 2026/12/20: 虹が頭上へ大きく突出していたため、体の幅内に収まる
+        // 小さめ・細め・発光弱めにする(記号最小限・色は抑える)
+        nfTorus(g, 'rainbowArc', Math.max(b.w, b.h) * (0.34 - i * 0.036), 0.022, col,
+          b.cx, b.bottom + b.h * 0.58, b.cz - b.d * 0.35, undefined, undefined,
+          { emissive: col, emissiveIntensity: 0.18, roughness: 0.6 }, Math.PI);
+      });
+      // 2026/12/21 全点検: 色綿の追加は外す
+    }
+    // わたあめの棒(斜めに添える)
+    // 2026/12/20: 棒は体を貫通させず、中心下に短く添える
+    // 2026/12/20: 棒の下端が地面(bottom)より下へ刺さっていたため短くする
+    nfCyl(g, 'cottonStick', 0.03, 0.04, b.h * 0.38, 0xf2e0c0,
+      b.cx + b.w * 0.12, b.bottom + b.h * 0.24, b.cz - b.d * 0.2, [0, 0, 0.12]);
+    // 2026/12/21 全点検: 浮く綿球は外す(体自体が綿)
+  },
 };
 
 /** 精鋭カニ衛兵: 金の山形・星の勲章・羽飾り */

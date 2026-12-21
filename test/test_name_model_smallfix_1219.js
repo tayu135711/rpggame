@@ -89,7 +89,7 @@ function bodyColorOf(model) {
 // 対象 idx は通常・進化の両方で例外なく生成でき、記号が付く
 {
   const idxs = Object.keys(ctx.NAME_FIX_BY_IDX).map(Number);
-  check('対象種族が40種以上ある', idxs.length >= 40, `count=${idxs.length}`);
+  check('対象種族が28種以上ある(2026/12/21にGLB素材と二重付けを外した)', idxs.length >= 28, `count=${idxs.length}`);
   let bad = [];
   idxs.forEach((idx) => {
     [false, true].forEach((ev) => {
@@ -110,21 +110,13 @@ function bodyColorOf(model) {
     [43, false, 'kakigoriSyrup', 'いちごかき氷のシロップ'],
     [65, false, 'umeboshiSalt', '梅干しの塩'],
     [50, false, 'xiaolongbaoFuse', '小籠包ボムの導火線'],
-    [2, false, 'donutRingFront', 'ドーナツの輪'],
     [2, true, 'steam', 'アツアツの湯気'],
     [4, false, 'matchaSwirl', '抹茶ロールの渦'],
-    [31, false, 'melonpanLattice', 'メロンパンの格子'],
     [32, false, 'anpanSesame', 'あんぱん地蔵の胡麻'],
-    [24, true, 'cheeseIn', 'チーズインのとろけ'],
     [34, false, 'pretzelShield', 'プレッツェル騎士の盾'],
     [34, false, 'pretzelSword', 'プレッツェル騎士の剣'],
-    [34, true, 'pretzelSalt', '岩塩の塩粒'],
     [25, false, 'gyozaPleat', 'ぎょうざのひだ'],
-    [21, false, 'ebiTail', 'えびフライの尾'],
-    [12, false, 'grapeWing', 'ぶどう妖精の羽'],
-    [12, true, 'grapeWing', 'マスカット妖精の羽'],
     [3, false, 'tartBerry', 'いちごタルト姫の苺'],
-    [3, true, 'tartTiara', 'ダブルいちごタルト姫のティアラ'],
     [61, false, 'expiryLabel', '期限切れ缶づめ兵の期限表示'],
     [46, false, 'hoshigakiPowder', '干し柿の白い粉'],
     [79, false, 'chefHat', 'カビケーキ調理長のコック帽'],
@@ -134,16 +126,7 @@ function bodyColorOf(model) {
     [49, false, 'anninBowl', '杏仁豆腐の器'],
     [55, false, 'kojiGrain', '麹の米粒'],
     [72, false, 'candyTwist', 'キャンディのねじれ'],
-    [0, false, 'chocoDropTip', 'チョコドロップのしずく'],
     [41, true, 'goldCrown', '黄金マロンライダーの金冠'],
-    [93, true, 'flame', '炎のブリトーファイターの炎'],
-    [97, false, 'cottonStick', 'わたあめの棒'],
-    [97, true, 'rainbowArc', '虹色わたあめの虹'],
-    [35, true, 'awakeEye', '目覚めのフランスパンの目'],
-    [94, true, 'awakeEye', '目覚めのまるパンの目'],
-    [90, false, 'generalCap', 'ジンジャーブレッド将軍の軍帽'],
-    [90, true, 'generalMedal', '大将軍ジンジャーブレッドの勲章'],
-    [15, true, 'generalMedal', '大将軍ケガ二マンの勲章'],
   ];
   cases.forEach(([idx, ev, kind, label]) => {
     const m = ev ? ctx.ENEMY_TYPES[idx].evolvedBuild() : ctx.ENEMY_TYPES[idx].build();
@@ -153,13 +136,13 @@ function bodyColorOf(model) {
 
 // 進化形の色: 黄金・深海・真紅・特濃・ビター・完熟・真夜中が通常と違う
 {
-  const goldIdx = [41, 40, 95, 96, 11];
+  const goldIdx = [41, 40, 11]; // 95/96はGLB素材そのまま(2026/12/21)
   goldIdx.forEach((idx) => {
     const n = bodyColorOf(ctx.ENEMY_TYPES[idx].build());
     const e = bodyColorOf(ctx.ENEMY_TYPES[idx].evolvedBuild());
     check(`黄金系 idx${idx}: 進化形が金色寄り`, e.r >= n.r && e.r > e.g && e.g > e.b, `normal=${n.getHexString()} evolved=${e.getHexString()}`);
   });
-  const deepIdx = [17, 23, 91, 92];
+  const deepIdx = [17, 23]; // 91/92はGLB素材そのまま(2026/12/21)
   deepIdx.forEach((idx) => {
     const n = bodyColorOf(ctx.ENEMY_TYPES[idx].build());
     const e = bodyColorOf(ctx.ENEMY_TYPES[idx].evolvedBuild());

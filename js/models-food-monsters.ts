@@ -196,15 +196,24 @@ function cloneFoodMonsterScene(scene: any, key?: string): any {
       // 上げ幅は控えめ(いかは×1.34で会話が白飛びしたため×1.22に調整)。
       // 進化形は models-name-fix.ts 側で相殺する)。
       if (key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss') {
+        // 2026/12/21 全キャラ点検: ジンジャーの後付け記号・色寄せは外したが、
+        // 露出補正まで外すと暗い影になって顔が読めないため、明るさだけ
+        // ここへ移した(素材の形・色はそのまま)。
         const mul: [number, number, number] = key === 'kraken'
           ? [1.72, 1.60, 1.52]
-          : key === 'squidBoss' ? [1.16, 1.13, 1.11] : [1.18, 1.14, 1.10];
+          : key === 'squidBoss' ? [1.16, 1.13, 1.11] : [2.1, 1.85, 1.55];
         (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
           if (m.color && typeof m.color.setRGB === 'function') {
             m.color.setRGB(m.color.r * mul[0], m.color.g * mul[1], m.color.b * mul[2]);
           }
           // ジンジャーは戦闘の茶色い霧で背景に埋もれるため、霧の影響を外して分離する
           if (key === 'gingerbreadMan') m.fog = false;
+          if (key === 'gingerbreadMan' && m.emissive
+            && typeof m.emissive.setRGB === 'function'
+            && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {
+            m.emissive.setRGB(0.3, 0.16, 0.05);
+            if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1;
+          }
           if ((key === 'kraken' || key === 'squidBoss') && m.emissive
             && typeof m.emissive.setRGB === 'function'
             && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {

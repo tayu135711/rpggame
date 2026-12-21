@@ -34,8 +34,8 @@ check('ジンジャーブレッドの二重飾り(big)がない', !big.includes(
 check('浮く骨(addChickenBone)がない', !read('js/models-food-monsters.ts').includes('addChickenBone'));
 
 // 2. 色の強さが抑えられている
-check('黄金の色寄せが弱い(lerp 0.16)', small.includes('lerpAmt: 0.16'));
-check('深海が明るい側へ寄せ直されている', small.includes('[0.72, 0.88, 1.18]'));
+check('黄金の色寄せが弱い(lerp 0.08、2026/12/21にさらに弱めた)', small.includes('lerpTo: 0xf2c14e, lerpAmt: 0.08'));
+check('深海が明るい側へ寄せ直されている', small.includes('[0.82, 0.92, 1.1]'));
 check('真紅の色寄せが弱い', small.includes('lerpTo: 0xc21030, lerpAmt: 0.2'));
 check('真夜中が顔の見える明るさ', small.includes('[0.8, 0.82, 1.02]'));
 // ダークモンブランのピンクの目を守るガードが残っている
@@ -64,6 +64,20 @@ check('クラーケンに王冠記号を付けない', !small.includes("'krakenC
 check('抹茶ロールの渦が以前の太さ(0.038)', small.includes("'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038"));
 check('抹茶ロールの渦が以前の大きさ・濃さ', small.includes('[0.36, ev ? 0x1e4a22 : 0x2f5a28]'));
 check('特濃抹茶ロールが以前の濃い緑', small.includes('[0.5, 0.78, 0.5], { lerpTo: 0x1e4a22, lerpAmt: 0.35 }'));
+
+// 7. 2026/12/21 全キャラ見た目点検: GLB素材は素材そのまま、二重付け・浮く記号を外した
+['gingerIcing', 'squidCap', 'squidCheek', 'rainbowArc', 'cottonFluff', 'cottonStick',
+ 'donutRingFront', 'tartTiara', 'grapeWing', 'bigClaw', 'ebiTail', 'melonpanLattice',
+ 'pretzelSalt', 'lavaCrack', 'deepBubble', 'deepGlow', 'awakeEye', 'generalEpaulette',
+ 'generalMedal', 'chocoDropTip', 'ripeSeed', 'takoyakiTokusei', 'umeboshiWrinkle'].forEach((kind) => {
+  check(`全キャラ点検で ${kind} がない`, !small.includes(`'${kind}'`));
+});
+['sausageLink', 'croissantSwirl', 'sleepyEye', 'yawnMouth', 'zzz', 'tofuFace',
+ 'dragonHorn', 'vibrioComma', 'frostCrystal', 'mintLeaf', 'mochiBase', 'epaulette', 'medal'].forEach((kind) => {
+  check(`全キャラ点検(big)で ${kind} がない`, !big.includes(`'${kind}'`));
+});
+check('character-checkはGLBを読み込んでから撮る',
+  read('character-check.html').includes('preloadGlbAssets'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

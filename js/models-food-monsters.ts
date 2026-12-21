@@ -179,53 +179,12 @@ function cloneFoodMonsterScene(scene: any, key?: string): any {
     // 色の変更(鮮度の色づけなど)が他の個体へ移らないよう、材質は1体ごとに複製する
     if (o && o.isMesh && o.material) {
       o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
-      // 2026/12/19: にんじんナイトは鎧が黒く沈んで見えないため明るく戻す
-      if (key === 'carrotKnight') {
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
-          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(3.2, 2.9, 2.5);
-          if (m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0.38, 0.2, 0.07);
-        });
-      }
-      // 2026/12/20 厳し目再評価: クラーケン大王は会話で暗く、ジンジャー
-      // ブレッド将軍は戦闘で暗く背景に埋もれていた。どちらもテクスチャ
-      // 素材で材質色は白(1,1,1)基準のため、複製済みの個体材質の色を
-      // 1より大きくしてテクスチャごと明るくする(共有材質は汚さない)。
-      // ジンジャーはこの後に models-name-fix.ts の色調整(倍率+上限)が
-      // 重なるため、そちらの上限も合わせて緩めてある(maxColor)。
-      // 元から光る発光材質は上書きしない。
-      // 同日再採点: 戦闘idleでクラーケンはまだ暗い赤茶、ぷかぷかいかは
-      // 紫背景に沈む淡いピンクだったため、クラーケンをもう一段上げ、
-      // ぷかぷかいかにも補正を足した(会話は光ブーストで明るいため
-      // 上げ幅は控えめ(いかは×1.34で会話が白飛びしたため×1.22に調整)。
-      // 進化形は models-name-fix.ts 側で相殺する)。
-      if (key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss') {
-        // 2026/12/21 全キャラ点検: ジンジャーの後付け記号・色寄せは外したが、
-        // 露出補正まで外すと暗い影になって顔が読めないため、明るさだけ
-        // ここへ移した(素材の形・色はそのまま)。
-        const mul: [number, number, number] = key === 'kraken'
-          ? [1.72, 1.60, 1.52]
-          : key === 'squidBoss' ? [1.16, 1.13, 1.11] : [2.1, 1.85, 1.55];
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
-          if (m.color && typeof m.color.setRGB === 'function') {
-            m.color.setRGB(m.color.r * mul[0], m.color.g * mul[1], m.color.b * mul[2]);
-          }
-          // ジンジャーは戦闘の茶色い霧で背景に埋もれるため、霧の影響を外して分離する
-          if (key === 'gingerbreadMan') m.fog = false;
-          if (key === 'gingerbreadMan' && m.emissive
-            && typeof m.emissive.setRGB === 'function'
-            && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {
-            m.emissive.setRGB(0.3, 0.16, 0.05);
-            if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1;
-          }
-          if ((key === 'kraken' || key === 'squidBoss') && m.emissive
-            && typeof m.emissive.setRGB === 'function'
-            && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {
-            // 暗い戦闘背景でも体が沈まないよう、弱い発光を足す
-            if (key === 'kraken') m.emissive.setRGB(0.17, 0.05, 0.045);
-            else m.emissive.setRGB(0.035, 0.02, 0.025);
-            if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1;
-          }
-        });
+      // 2026/12/21 ユーザー決定「ライブラリはそのまま」: 複製時の明るさ倍率・
+      // 発光上書き(にんじんナイト/クラーケン/ジンジャーブレッド/ぷかぷかいか)は
+      // テクスチャが飛んで単色化するため外し、素材の色のまま使う。
+      // ジンジャーの霧の影響だけは色を変えない背景分離として残す。
+      if (key === 'gingerbreadMan') {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { m.fog = false; });
       }
       o.castShadow = true;
       o.receiveShadow = true;

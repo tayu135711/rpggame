@@ -60,18 +60,10 @@ for (const name of ['クラーケン大王', 'まるパンファイター', 'パ
 ok(battle.includes("'ジンジャーブレッド将軍': 2.95"), '戦闘目標高さ表にジンジャー2.95');
 ok(battle.includes("'ジンジャーブレッド将軍': 2.3"), '戦闘幅上限表にジンジャー2.3');
 ok(maze.includes("'クラーケン大王': 5.6"), 'フィールド幅上限表にクラーケン5.6');
-// 明るさ補正: 複製済みの個体材質だけを明るくし、共有材質を汚さないこと。
-// ジンジャーは名前修正側の上限(maxColor)で打ち消されないこと。
-ok(food.includes("key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss'"), 'クラーケン/ジンジャー/ぷかぷかいかの明るさ補正がある');
-ok(food.includes('[1.72, 1.60, 1.52]'), 'クラーケンの明るさ倍率1.72/1.60/1.52');
-ok(food.includes('[1.16, 1.13, 1.11]'), 'ぷかぷかいかの明るさ倍率1.16/1.13/1.11(会話の白飛び回避)');
-ok(nameFix.includes('0x35609c'), 'ぷかぷかいかの帽子が明るくなっている(手組み姿用)');
-ok(food.indexOf('o.material = Array.isArray(o.material)')
-  < food.indexOf("key === 'kraken' || key === 'gingerbreadMan'"),
-  '明るさ補正は材質複製の後に当てる(共有材質を汚さない)');
-const nameFixSrc = nameFix;
-ok(nameFixSrc.includes('maxColor: 2.4'), 'ジンジャーの色調整上限が緩められている(maxColor)');
-ok(food.includes('[2.1, 1.85, 1.55]'), 'ジンジャーの露出補正が本体側にある(素材姿は記号スキップのため)');
+// 2026/12/21 ユーザー決定「ライブラリはそのまま」: 複製時の明るさ倍率は外した。
+ok(!food.includes('[1.72, 1.60, 1.52]'), 'クラーケンの明るさ倍率が無い(素材そのまま)');
+ok(!food.includes('[1.16, 1.13, 1.11]'), 'ぷかぷかいかの明るさ倍率が無い(素材そのまま)');
+ok(food.includes("key === 'gingerbreadMan'") && food.includes('m.fog = false'), 'ジンジャーの霧外しだけ残る');
 
 // バーガーは会話・フィールド配置・戦闘で巨大化の決まりがそろうこと
 ok((maze.match(/バーガーファイター' \? 5\.6/g) || []).length >= 2, 'バーガー幅上限5.6が会話と配置の両方');

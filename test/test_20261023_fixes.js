@@ -121,8 +121,8 @@ test('EXボスの色の混ぜ具合は通常の色違い(0.28)よりずっと強
 });
 test('フィールドのEXボスにも戦闘用モデルにも、同じ強さ(intensity)が渡る', () => {
   const s10 = read('js/maze-stage10.ts'), bs = read('js/battle-scene.ts');
-  assert.ok(s10.includes('intensity: exIntensity') && s10.includes('applyColorVariantToMesh(e.mesh, theme[0], theme[1], exIntensity)'));
-  assert.ok(bs.includes('e.colorVariant.emissiveHex, e.colorVariant.intensity)'));
+  assert.ok(s10.includes('intensity: exIntensity') && s10.includes('applyColorVariantToMesh(e.mesh, theme[0], theme[1], exIntensity, true)'));
+  assert.ok(bs.includes('e.colorVariant.emissiveHex, e.colorVariant.intensity, true)'));
 });
 test('強い色づけでも輪郭線(characterOutline)は染めない', () => {
   assert.ok(read('js/maze-generate.ts').includes('intensity > 0.4 && child.userData?.characterOutline'));

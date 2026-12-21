@@ -331,6 +331,27 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.legR = bone('Foot.R') || dummy();
   g.userData.head = bone('Head') || bone('Head3') || dummy();
   g.userData.headGroup = g.userData.head;
+  // 2026/12/21 実機指摘「ブリトーファイターは全然拳で殴ってこない」
+  // 「まるパンファイターもパンチがいい」: ファイター系3体は内蔵クリップが
+  // 1本だけで殴るクリップが無く、腕骨名も UpperArm.L/R ではないため
+  // armL/armR がダミーになり、外側の腕振りが画面に出ていなかった。
+  // 拳の骨を保持し、ミキサー更新後に構え→引き→突きを重ねる
+  // (applyFighterPunchOverlay)。進化形・EX・味方化も同じ素材キーで効く。
+  if (key === 'tacoFighter' || key === 'arepaFighter' || key === 'hamburguerFighter') {
+    const findBone = (re: RegExp) => {
+      let found: any = null;
+      root.traverse((o: any) => { if (!found && o && typeof o.name === 'string' && re.test(o.name)) found = o; });
+      return found;
+    };
+    g.userData.fighterPunchBones = {
+      spine: findBone(/(^|_)Spine(_|$)/),
+      leftArm: findBone(/LeftArm(_\d+)?$/), leftForeArm: findBone(/LeftForeArm(_\d+)?$/), leftHand: findBone(/LeftHand(_\d+)?$/),
+      rightArm: findBone(/RightArm(_\d+)?$/), rightForeArm: findBone(/RightForeArm(_\d+)?$/), rightHand: findBone(/RightHand(_\d+)?$/),
+    };
+    // 実骨を armL/armR にも指す(外側の腕振り・かばう等が効くように)
+    if (g.userData.fighterPunchBones.leftArm) g.userData.armL = g.userData.fighterPunchBones.leftArm;
+    if (g.userData.fighterPunchBones.rightArm) g.userData.armR = g.userData.fighterPunchBones.rightArm;
+  }
 
   const mixer = new THREE.AnimationMixer(root);
   const actions: Record<string, any> = {};
@@ -341,6 +362,154 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.foodPlayedFor = {};
   playFoodMonsterClip(g, 'idle');
   return g;
+}
+
+
+/**
+ * ファイター系3体の拳モーション(2026/12/21 実機指摘)。
+ * 内蔵クリップは各1本だけで殴る動きが無いため、ミキサーの後で腕骨を
+ * 「ガード→引く→当たる瞬間に前へ突き出す→戻る」へ向け直す。向きは
+ * モデル正面(+z)基準の希望方向へ骨を寄せる方式で骨のローカル軸に
+ * 依存しない。キャラごとに拳を変える:
+ *   ブリトー=右ストレート(とくぎ・必殺は両拳)
+ *   まるパン=左リードの重い一発(とくぎ・必殺は両拳)
+ *   バーガー=右アッパー気味(とくぎ・必殺は両拳)
+ * 当たる瞬間は各モーション既定の比率に合わせ、攻撃時間・数値は変えない。
+ */
+function fighterPunchPose(key: string, t: number, type: string, bossUltimate: boolean, isEnemy: boolean): { guard: number; windup: number; thrust: number; doublePunch: boolean; lead: 'left' | 'right'; uppercut: boolean } {
+  const x = Math.max(0, Math.min(1, t));
+  const strike = type === 'slap' ? 0.68 : type === 'smash' ? 0.56 : type === 'slash' ? 0.5
+    : type === 'roll' ? 0.6 : type === 'doubleSlap' ? 0.645
+    : type === 'normal' ? (isEnemy ? 0.72 : 0.55) : 0.6;
+  const seg = (a: number, b: number) => {
+    const q = Math.max(0, Math.min(1, (x - a) / Math.max(0.01, b - a)));
+    return q * q * (3 - 2 * q);
+  };
+  const thrustStart = Math.max(0.1, strike - 0.17);
+  const thrustIn = seg(thrustStart, strike);
+  const thrustOut = seg(strike + 0.07, 1);
+  const thrust = thrustIn * (1 - thrustOut);
+  const windup = seg(0.05, thrustStart) * (1 - thrustIn) * (1 - thrustOut);
+  const guard = seg(0, 0.16) * (1 - seg(0.84, 1));
+  return {
+    guard, windup, thrust,
+    doublePunch: bossUltimate || type === 'smash' || type === 'slash',
+    lead: key === 'arepaFighter' ? 'left' : 'right',
+    uppercut: key === 'hamburguerFighter',
+  };
+}
+
+function aimFighterBone(model: any, bone: any, child: any, dir: [number, number, number], amount: number): void {
+  if (!bone || !child || amount <= 0.001) return;
+  model.updateMatrixWorld(true);
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  bone.getWorldPosition(from);
+  child.getWorldPosition(to);
+  const current = to.sub(from);
+  if (current.lengthSq() < 1e-8) return;
+  current.normalize();
+  const modelQuat = new THREE.Quaternion();
+  model.getWorldQuaternion(modelQuat);
+  const desired = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().applyQuaternion(modelQuat);
+  const turn = new THREE.Quaternion().setFromUnitVectors(current, desired);
+  const partial = new THREE.Quaternion().slerp(turn, Math.min(1, amount));
+  const boneWorldQuat = new THREE.Quaternion();
+  bone.getWorldQuaternion(boneWorldQuat);
+  const parentWorldQuat = new THREE.Quaternion();
+  if (bone.parent) bone.parent.getWorldQuaternion(parentWorldQuat);
+  bone.quaternion.copy(parentWorldQuat.invert().multiply(partial.multiply(boneWorldQuat))).normalize();
+  bone.updateMatrixWorld(true);
+}
+
+function applyFighterPunchOverlay(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  const bones = ud && ud.fighterPunchBones;
+  if (!bones) return;
+  // 通常・とくぎ・必殺は atkAnim、かばう反撃は counterAnim(当たる瞬間0.62)
+  let atk = ud.atkAnim;
+  let type = atk ? String(atk.type || 'normal') : 'normal';
+  let strikeOverride: number | null = null;
+  const atkActive = atk && typeof atk.start === 'number' && typeof atk.duration === 'number'
+    && elapsedMs >= atk.start && elapsedMs <= atk.start + atk.duration;
+  if (!atkActive && ud.counterAnim && typeof ud.counterAnim.start === 'number') {
+    atk = ud.counterAnim;
+    type = 'normal';
+    strikeOverride = 0.62;
+  }
+  if (!atk || typeof atk.start !== 'number' || typeof atk.duration !== 'number' || atk.duration <= 0) return;
+  const t = (elapsedMs - atk.start) / atk.duration;
+  if (t < 0 || t > 1) {
+    // 攻撃終了後に背骨のひねりが残らないよう戻す
+    if (bones.spine && typeof ud.fighterSpineTwist === 'number' && Math.abs(ud.fighterSpineTwist) > 0.001) {
+      const modelQuat = new THREE.Quaternion();
+      model.getWorldQuaternion(modelQuat);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(modelQuat);
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, -ud.fighterSpineTwist);
+      const spineWorldQuat = new THREE.Quaternion();
+      bones.spine.getWorldQuaternion(spineWorldQuat);
+      const parentWorldQuat = new THREE.Quaternion();
+      if (bones.spine.parent) bones.spine.parent.getWorldQuaternion(parentWorldQuat);
+      bones.spine.quaternion.copy(parentWorldQuat.invert().multiply(turn.multiply(spineWorldQuat))).normalize();
+      bones.spine.updateMatrixWorld(true);
+    }
+    ud.fighterSpineTwist = 0;
+    return;
+  }
+  const pose = fighterPunchPose(String(ud.foodMonsterKey || ''), t, type, !!atk.bossUltimate, atk.isEnemy !== false);
+  if (strikeOverride !== null) {
+    const seg = (a: number, b: number) => {
+      const q = Math.max(0, Math.min(1, (t - a) / Math.max(0.01, b - a)));
+      return q * q * (3 - 2 * q);
+    };
+    const thrustIn = seg(strikeOverride - 0.17, strikeOverride);
+    pose.thrust = thrustIn * (1 - seg(strikeOverride + 0.07, 1));
+    pose.windup = seg(0.05, strikeOverride - 0.17) * (1 - thrustIn);
+  }
+  const punchSide = (side: 'left' | 'right', active: boolean) => {
+    const arm = side === 'left' ? bones.leftArm : bones.rightArm;
+    const fore = side === 'left' ? bones.leftForeArm : bones.rightForeArm;
+    const hand = side === 'left' ? bones.leftHand : bones.rightHand;
+    const sx = side === 'left' ? 1 : -1;
+    if (!active) {
+      // 反対の拳は顔の前でガードしたまま(格闘家の構え)
+      aimFighterBone(model, arm, fore, [sx * 0.52, -0.6, 0.45], Math.max(pose.guard, pose.thrust) * 0.9);
+      aimFighterBone(model, fore, hand, [-sx * 0.3, 0.85, 0.48], Math.max(pose.guard, pose.thrust) * 0.95);
+      return;
+    }
+    aimFighterBone(model, arm, fore, [sx * 0.5, -0.62, 0.42], pose.guard * 0.85);
+    aimFighterBone(model, fore, hand, [-sx * 0.28, 0.82, 0.5], pose.guard * 0.9);
+    // 引く: 肘を後ろへ、拳は顔の横に残す(アッパーは低く構える)
+    aimFighterBone(model, arm, fore, [sx * 0.72, pose.uppercut ? -0.72 : -0.38, -0.5], pose.windup);
+    aimFighterBone(model, fore, hand, [-sx * 0.35, pose.uppercut ? 0.45 : 0.85, -0.25], pose.windup);
+    // 突く: 拳がまっすぐ相手を向く(アッパーは下から上へ)
+    aimFighterBone(model, arm, fore, [-sx * 0.16, pose.uppercut ? 0.18 : -0.05, 1], pose.thrust);
+    aimFighterBone(model, fore, hand, [-sx * 0.04, pose.uppercut ? 0.3 : 0.03, 1], pose.thrust);
+  };
+  punchSide(pose.lead, true);
+  punchSide(pose.lead === 'left' ? 'right' : 'left', pose.doublePunch);
+  // 体のひねり: 引くとき肩を落として溜め、突くとき肩を入れる。
+  // 背骨が内蔵クリップで動かない素材ではミキサーが姿勢を戻さないため、
+  // 前フレームのひねりを先に戻してから掛ける(積み重なって回り続ける防止)。
+  if (bones.spine) {
+    const dirSign = pose.lead === 'left' ? 1 : -1;
+    const twist = dirSign * (0.34 * pose.windup - 0.42 * pose.thrust);
+    const prevTwist = typeof ud.fighterSpineTwist === 'number' ? ud.fighterSpineTwist : 0;
+    const delta = twist - prevTwist;
+    ud.fighterSpineTwist = twist;
+    if (Math.abs(delta) > 0.001) {
+      const modelQuat = new THREE.Quaternion();
+      model.getWorldQuaternion(modelQuat);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(modelQuat);
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, delta);
+      const spineWorldQuat = new THREE.Quaternion();
+      bones.spine.getWorldQuaternion(spineWorldQuat);
+      const parentWorldQuat = new THREE.Quaternion();
+      if (bones.spine.parent) bones.spine.parent.getWorldQuaternion(parentWorldQuat);
+      bones.spine.quaternion.copy(parentWorldQuat.invert().multiply(turn.multiply(spineWorldQuat))).normalize();
+      bones.spine.updateMatrixWorld(true);
+    }
+  }
 }
 
 /**
@@ -452,6 +621,8 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
   ud.foodLastMs = elapsedMs;
   const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
   ud.foodMixer.update(dt);
+  // ファイター系の拳はミキサーの後で重ねる(先だと内蔵クリップに上書きされる)
+  if (ud.fighterPunchBones) applyFighterPunchOverlay(model, elapsedMs);
 }
 
 /**
@@ -505,5 +676,6 @@ function installFoodMonsterModels(): void {
 (window as any).buildFoodMonsterModel = buildFoodMonsterModel;
 (window as any).playFoodMonsterClip = playFoodMonsterClip;
 (window as any).updateFoodMonsterMixer = updateFoodMonsterMixer;
+(window as any).fighterPunchPose = fighterPunchPose;
 (window as any).installFoodMonsterModels = installFoodMonsterModels;
 installFoodMonsterModels();

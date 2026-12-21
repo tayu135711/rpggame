@@ -49,14 +49,14 @@
     tube(g, 0x365a40, [[-0.25,0.22,0.02],[-0.36,0.12,0.04],[-0.39,0.2,0.06]], 0.025);
     tube(g, 0x365a40, [[0.25,0.22,0.02],[0.36,0.12,0.04],[0.39,0.2,0.06]], 0.025);
   });
-  wrap('buildSakeNigiriKidEvolved', g => { torus(g, 0xffd46a, 0, 0.93, 0, 0.22, 0.025); cone(g, 0xffd46a, 0, 0.91, 0, 0.11, 0.2); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildSakeNigiriKidEvolved)は外す(記号最小限)
   wrap('buildTakoyakiBomber', g => {
     const leg = mat(0x8f4522, 0.68);
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; tube(g, 0x9c4c2b, [[Math.cos(a)*0.25,0.25,Math.sin(a)*0.25],[Math.cos(a)*0.42,0.17,Math.sin(a)*0.42],[Math.cos(a)*0.5,0.08,Math.sin(a)*0.5]], 0.035); }
     for (let i = 0; i < 3; i++) add(g, new T.TorusGeometry(0.09,0.018,5,14,Math.PI*0.72), mat(0xf5dfb3,0.4), -0.13+i*0.13, 0.69, 0.17, 0, 0, 0.2);
     sphere(g, 0x3d2114, 0, 0.32, 0.35, 0.075, 0.025, 0.018);
   });
-  wrap('buildTakoyakiBomberEvolved', g => { torus(g, 0xff9b36, 0, 0.48, 0, 0.47, 0.018); for (let i=0;i<3;i++) cone(g,0xffc34b,-0.2+i*0.2,1.02,0.02,0.035,0.12); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildTakoyakiBomberEvolved)は外す(記号最小限)
   wrap('buildMaguroIttachi', g => {
     const fin = mat(0x741c32,0.55);
     add(g,new T.ConeGeometry(0.16,0.36,4),fin,-0.29,0.48,0,0,0,Math.PI/2);
@@ -65,7 +65,7 @@
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの白目と二重になる)。
     tube(g,0x2c1d26,[[0.18,0.2,0.02],[0.34,0.12,0.08],[0.48,0.18,0.1]],0.025);
   });
-  wrap('buildMaguroIttachiEvolved', g => { torus(g,0xd9e6ff,0,0.52,0,0.48,0.018); sphere(g,0xffd36a,0,1.08,0,0.08,0.08,0.08,0.35); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildMaguroIttachiEvolved)は外す(記号最小限)
   wrap('buildEbiFrySoldier', g => {
     for(let i=0;i<5;i++) sphere(g,0xd88c39,-0.2+i*0.1,0.48+Math.sin(i*0.7)*0.08,0.15,0.075,0.09,0.12,0.8);
     tube(g,0x9f4528,[[-0.34,0.72,0],[-0.47,0.88,0.03],[-0.52,0.98,0.04]],0.018);
@@ -73,7 +73,7 @@
     cone(g,0xe65b45,0.44,0.2,0,0.09,0.22,-Math.PI/2);
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの目と二重になる)。
   });
-  wrap('buildEbiFrySoldierEvolved', g => { torus(g,0xffd16a,-0.3,0.78,0,0.18,0.025,0); cone(g,0xffe2a0,-0.3,1.04,0,0.08,0.2); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildEbiFrySoldierEvolved)は外す(記号最小限)
   wrap('buildIkuraSwarm', g => {
     const membrane=mat(0xffbd79,0.28);
     tube(g,0xffa04a,[[-0.25,0.4,0.02],[-0.12,0.54,0.03],[0.02,0.52,0.04],[0.18,0.63,0.02]],0.012);
@@ -81,7 +81,7 @@
     sphere(g,0xffe2bd,0,0.8,0,0.045,0.045,0.045,0.22);
     sphere(g,0xffe2bd,-0.27,0.42,0.1,0.025,0.025,0.025,0.22);
   });
-  wrap('buildIkuraSwarmEvolved', g => { torus(g,0xffd66b,0,0.52,0,0.48,0.018); sphere(g,0xfff2cf,0,0.95,0,0.09,0.07,0.09,0.2); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildIkuraSwarmEvolved)は外す(記号最小限)
   wrap('buildUniKing', (g, opts) => {
     const shell=mat(0x51405d,0.52);
     for(let i=0;i<8;i++){ const a=i*Math.PI/4; sphere(g,0x4b3a58,Math.cos(a)*0.46,0.72+Math.sin(a)*0.18,Math.sin(a)*0.46,0.11,0.11,0.11,0.55); }
@@ -89,7 +89,7 @@
     for(let i=0;i<3;i++) sphere(g,0xffd86b,-0.18+i*0.18,1.35,0.02,0.035,0.05,0.035,0.3);
     if(!opts?.ally){ sphere(g,0xff5b70,0,0.53,0.58,0.09,0.025,0.025,0.3); }
   });
-  wrap('buildUniKingEvolved', g => { torus(g,0xffd36a,0,0.72,0,0.72,0.025); sphere(g,0x8be7ff,0,1.48,0,0.11,0.11,0.11,0.22); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildUniKingEvolved)は外す(記号最小限)
 
   // STAGE 7 — grilled meat: char lines, folded wrappers, spice crust and butcher regalia.
   wrap('buildHambaguKid', g => {
@@ -101,7 +101,7 @@
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの目と二重になる)。
     tube(g,0x5b291b,[[-0.08,0.31,0.4],[0,0.27,0.44],[0.08,0.31,0.4]],0.014); // 2026/12/03 修正(du): 笑顔の管をパティの前面に出す
   });
-  wrap('buildHambaguKidEvolved', g => { torus(g,0xffb44d,0,0.48,0,0.46,0.022); sphere(g,0xffd477,0,0.94,0,0.1,0.1,0.1,0.3); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildHambaguKidEvolved)は外す(記号最小限)
   wrap('buildGyozaNinja', g => {
     const pleat=mat(0xe5c58a,0.82);
     for(let i=0;i<7;i++){ const x=-0.24+i*0.08; sphere(g,0xe5c58a,x,0.62,0.03,0.035,0.045,0.035); } // 2026/12/10: ひだのトゲを丸い盛り上がりに変えた
@@ -110,20 +110,20 @@
     // 2026/12/03 修正(du): スカルプトのハチマキは外す(体の上面y=0.60より上で浮く。直したベースのハチマキがある)。
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの目と二重になる)。
   });
-  wrap('buildGyozaNinjaEvolved', g => { torus(g,0x9cdbff,0,0.48,0,0.52,0.02); cone(g,0x272b36,0,1.02,0,0.12,0.24); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildGyozaNinjaEvolved)は外す(記号最小限)
   wrap('buildKaraageBoss', g => {
     const crust=mat(0xd49a45,0.88);
     for(let i=0;i<11;i++){ const a=i*2.399; sphere(g,0xe5b85e,Math.cos(a)*0.32,0.42+(i%3)*0.11,Math.sin(a)*0.26,0.055,0.07,0.05,0.9); }
     for(let i=0;i<3;i++) sphere(g,0xe0a850,-0.18+i*0.18,0.78,0,0.07,0.055,0.07); // 2026/12/10: トゲ状のコーンを衣の丸い盛り上がりに変えた
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの円錐の目と二重になる)。
   });
-  wrap('buildKaraageBossEvolved', g => { torus(g,0xffcf6a,0,0.55,0,0.58,0.025); sphere(g,0x7b3320,0,1.08,0,0.14,0.08,0.11); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildKaraageBossEvolved)は外す(記号最小限)
   wrap('buildSausageCoil', g => {
     tube(g,0x8e3e2a,[[-0.34,0.26,0.05],[-0.25,0.48,0.08],[-0.08,0.56,0.08],[0.1,0.46,0.08],[0.26,0.54,0.05],[0.36,0.32,0.02]],0.055,0.55);
     for(let i=0;i<5;i++) sphere(g,0xe7a15a,-0.24+i*0.12,0.47+Math.sin(i*1.4)*0.07,0.14,0.025,0.018,0.012,0.4);
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの目と二重になる)。
   });
-  wrap('buildSausageCoilEvolved', g => { torus(g,0xe5bd78,0,0.48,0,0.48,0.02); sphere(g,0xf8d48a,0,0.86,0,0.09,0.12,0.09,0.3); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildSausageCoilEvolved)は外す(記号最小限)
   wrap('buildShabuShabuYurari', g => {
     tube(g,0x8edce4,[[-0.35,0.8,0],[-0.25,1.02,0.02],[-0.05,0.9,0.02],[0.12,1.08,0],[0.3,0.84,0]],0.018,0.35);
     // 2026/12/03 修正(du): 横の管をシートの面に沿わせる(前の管はz=0.08〜0.12で浮いていた)。
@@ -131,7 +131,7 @@
     tube(g,0xf0c1c1,[[0.32,0.32,0.02],[0.4,0.2,0.02],[0.42,0.3,0.02]],0.025);
     sphere(g,0xffe8cf,0,0.68,0.25,0.07,0.04,0.025,0.25);
   });
-  wrap('buildShabuShabuYurariEvolved', g => { torus(g,0xa4f0ef,0,0.5,0,0.55,0.02); sphere(g,0x9ce7ee,0,1.15,0,0.1,0.14,0.08,0.25); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildShabuShabuYurariEvolved)は外す(記号最小限)
   wrap('buildLavaSteakKing', g => {
     const gold=mat(0xd8a64d,0.35,0.55);
     // 2026/12/03 修正(du): ハットの飾りをハットの前面(膨らみ)に載せる。
@@ -141,7 +141,7 @@
     tube(g,0x7c321f,[[0.42,0.3,0.02],[0.58,0.18,0.08],[0.6,0.08,0.1]],0.06);
     sphere(g,0xff8b36,0,1.27,0,0.09,0.12,0.09,0.3);
   });
-  wrap('buildLavaSteakKingEvolved', g => { torus(g,0xff7438,0,0.55,0,0.75,0.028); cone(g,0xffd16b,0,1.4,0,0.14,0.3); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildLavaSteakKingEvolved)は外す(記号最小限)
 
   // STAGE 8 — bakery: laminated dough, scored crust, sugar, flour and baker's insignia.
   wrap('buildCroissantSwirl', g => {
@@ -149,7 +149,7 @@
     cone(g,0xc9863b,-0.34,0.35,0,0.11,0.24,Math.PI/2); cone(g,0xc9863b,0.34,0.35,0,0.11,0.24,-Math.PI/2);
     sphere(g,0xffe6a8,0,0.69,0.02,0.1,0.035,0.06,0.25);
   });
-  wrap('buildCroissantSwirlEvolved', g => { torus(g,0xffd77b,0,0.48,0,0.48,0.02); sphere(g,0xfff0c0,0,0.88,0,0.09,0.07,0.09,0.2); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildCroissantSwirlEvolved)は外す(記号最小限)
   wrap('buildMelonPanBoy', g => {
     const score=mat(0xb17b3c,0.8);
     for(let i=-2;i<=2;i++){ add(g,new T.TorusGeometry(0.365,0.009,4,18,Math.PI*0.65),score,0,0.39,0.03,Math.PI/2,0,i*0.25); } // 2026/12/03 修正(du): メッシュの輪を体の半径(0.36)より大きく
@@ -158,7 +158,7 @@
     sphere(g,0x4f8b42,0,0.73,-0.12,0.12,0.035,0.1,0.8);
     // 2026/12/03 修正(du): スカルプトの目は外す(ベースの目と二重になる)。
   });
-  wrap('buildMelonPanBoyEvolved', g => { torus(g,0xffe29a,0,0.42,0,0.46,0.02); cone(g,0x4b9a54,0,0.88,-0.08,0.12,0.22); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildMelonPanBoyEvolved)は外す(記号最小限)
   wrap('buildAnpanJizo', g => {
     const robe=mat(0x6b3f28,0.88);
     // 2026/12/03 修正(du): 法衣を水平の前半分の帯にする(縦のリングは体の中に入る)。
@@ -168,7 +168,7 @@
     sphere(g,0x5a2117,0,0.65,0.2,0.045,0.035,0.025,0.4);
     tube(g,0x6b3f28,[[-0.24,0.24,0.3],[-0.12,0.16,0.33],[0,0.18,0.33],[0.12,0.16,0.33],[0.24,0.24,0.3]],0.045); // 2026/12/03 修正(du): 紐を体の表面に載せる
   });
-  wrap('buildAnpanJizoEvolved', g => { torus(g,0xe7c77b,0,0.34,0,0.52,0.02); sphere(g,0xffe3a0,0,0.88,0,0.1,0.1,0.1,0.3); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildAnpanJizoEvolved)は外す(記号最小限)
   wrap('buildGluttonBaguette', g => {
     const crust=mat(0x8c5429,0.82);
     // 2026/12/03 修正(du): クラストをバゲットの前面に載せる(前は体の上0.58で浮いていた)。
@@ -177,7 +177,7 @@
     tube(g,0x5b3018,[[0.35,0.28,0.1],[0.48,0.17,0.18],[0.55,0.22,0.16]],0.035);
     sphere(g,0x3c1a12,0.35,0.32,0.19,0.075,0.045,0.025,0.3);
   });
-  wrap('buildGluttonBaguetteEvolved', g => { torus(g,0xf1d18a,0,0.42,0,0.52,0.02); sphere(g,0xffe4aa,0,0.84,0,0.1,0.08,0.08,0.3); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildGluttonBaguetteEvolved)は外す(記号最小限)
   wrap('buildPretzelKnight', g => {
     const steel=mat(0x9da8b4,0.38,0.58);
     add(g,new T.BoxGeometry(0.16,0.32,0.06),steel,-0.36,0.43,0.03,0,0,-0.18);
@@ -185,7 +185,7 @@
     torus(g,0xe9c987,0,0.44,0.1,0.14,0.025,0);
     for(let i=0;i<3;i++) sphere(g,0xf6e7c4,-0.12+i*0.12,0.7,0.13,0.025,0.025,0.02,0.25);
   });
-  wrap('buildPretzelKnightEvolved', g => { torus(g,0xc9eaff,0,0.48,0,0.58,0.022); cone(g,0xc4d6e8,0,1.02,0,0.13,0.28); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildPretzelKnightEvolved)は外す(記号最小限)
   wrap('buildYawningBaguetteGeneral', g => {
     const gold=mat(0xd5ad58,0.32,0.62);
     add(g,new T.BoxGeometry(0.55,0.12,0.1),gold,0,1.03,0.18);
@@ -196,5 +196,5 @@
     add(g,new T.BoxGeometry(0.12,0.2,0.09),gold,-0.42,0.75,0.28,-0.32,0,-0.15);
     add(g,new T.BoxGeometry(0.12,0.2,0.09),gold,0.42,0.75,0.28,-0.32,0,0.15);
   });
-  wrap('buildYawningBaguetteGeneralEvolved', g => { torus(g,0xffe0a0,0,0.68,0,0.92,0.025); sphere(g,0xfff0c2,0,1.35,0,0.12,0.12,0.12,0.2); });
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く輪・球・棘(buildYawningBaguetteGeneralEvolved)は外す(記号最小限)
 })();

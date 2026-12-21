@@ -827,8 +827,8 @@ function buildUmeboshiSprite(opts: { ally?: boolean } = {}) {
   // 頭の上のしその葉
   const shisoMat = new THREE.MeshStandardMaterial({ color: 0x7a2a5a, flatShading: true, roughness: 0.8 });
   const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), shisoMat);
-  leaf.scale.set(1.3, 0.3, 1);
-  leaf.position.set(0.04, 0.95, 0);
+  leaf.scale.set(0.85, 0.28, 0.8); // 2026/12/21 点検: 葉を縮める
+  leaf.position.set(0.04, 0.92, 0);
   leaf.rotation.z = -0.25;
   g.add(leaf);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.1, 5), new THREE.MeshStandardMaterial({ color: 0x4f8a3a, flatShading: true }));

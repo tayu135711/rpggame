@@ -51,7 +51,7 @@ expected.forEach(([name, build, evolved]) => {
 
 // --- 2. 素材ファイルとアニメーション名 ---
 const defs = [...models.matchAll(/(\w+):\s*\{\s*url: '([^']+)',\s*height: [\d.]+, idle: '([^']+)',\s*attack: '([^']+)',\s*hit: '([^']+)',\s*death: '([^']+)',\s*joy: '([^']+)'/g)];
-check('素材定義が18体ある', defs.length === 18, String(defs.length));
+check('素材定義が19体ある', defs.length === 19, String(defs.length));
 let totalBytes = 0;
 defs.forEach(([, key, url, idle, attack, hit, death, joy]) => {
   const file = path.join(root, url);

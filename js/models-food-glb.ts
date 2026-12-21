@@ -162,9 +162,11 @@ function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): a
     put(makeFoodGlbMouth(eyeR * 0.85, mouthColor), 0, my, mz);
   };
   if (key === 'kagamiMochi') {
-    // 台(三方)の前面に顔。餅と橙・扇はそのまま見せる
-    // 2026/12/17 微調整(夜間点検): 目間隔を少し狭める
-    face(0.062, w * 0.10, h * 0.3, d * 0.42, h * 0.21, d * 0.44, 0x7a3b2e);
+    // 2026/12/21 ユーザー決定: 元のライブラリ素材に目だけ付ける。
+    // 頬・口・他の後付け記号・色寄せ・決意顔は付けない。
+    [-1, 1].forEach((side) => {
+      eyes.push(put(makeFoodGlbEye(0.062), side * w * 0.10, h * 0.3, d * 0.42));
+    });
   } else if (key === 'takoyaki') {
     // 箱の前面に顔。たこ焼きの山は蓋の手前に見える
     face(0.068, w * 0.16, h * 0.2, d * 0.52, h * 0.11, d * 0.54, 0x7a3b2e);

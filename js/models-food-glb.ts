@@ -251,6 +251,11 @@ function buildFoodGlbModel(key: string): any | null {
         if (key === 'ebiNigiri' && m.color && typeof m.color.setRGB === 'function') {
           m.color.setRGB(1.32, 1.27, 1.16);
         }
+        // 2026/12/21 全キャラ点検: かがみもちの黄色い背景板(mat12)は素材の
+        // 撮影用背景で、キャラの姿ではないため透明にする(素材正規化)。
+        if (key === 'kagamiMochi' && m.name === 'mat12') {
+          m.transparent = true; m.opacity = 0; m.depthWrite = false;
+        }
       });
       o.castShadow = true;
       o.receiveShadow = true;

@@ -42,8 +42,8 @@ ok(!big.includes('p.crabParts('), 'カニ系に爪・脚・目を重ねない');
 ok(!/case 40:[\s\S]{0,300}p\.crown/.test(big), 'おにぎりロードにbig王冠を重ねない');
 ok(small.includes('40: (g, b, ev) => { if (ev) nameFixGold(g, b, false); }'), 'おにぎり黄金は王冠なし');
 ok(small.includes('preserveBossEyeColor) return'), '保護印の目を染めない');
-ok(common.includes('p.lum <= 190'), '明るい口も既存の口と認める');
-ok(common.includes('!determinedEyePairs.length) { // 夜点検'), '円板の目を球の目と二重にしない');
+ok(!common.includes('addDeterminedFaceParts'), '決意顔の後付けがない');
+ok(common.includes('!sphereEyePairs.length) { // 夜点検'), '円板の目を球の目と二重にしない');
 ok(small.includes('ダークモンブランのピンクの目'), 'ピンクの目保護が残る');
 
 console.log(`test_motion_night_audit_1220: ${pass} passed / ${fail} failed`);

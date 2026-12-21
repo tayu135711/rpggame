@@ -620,6 +620,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     allyUltimateDesc: 'いかすみで、こうげきりょくを3ターン大きく下げる',
     evolvedName: 'よるのぷかぷかいか', evolvedBuild: buildSquidBoss },
   { name: 'クラーケン大王', color: 0xc22a2a, build: buildKrakenKing, baseHp: 210, captureBaseHp: 268, atk: 27, catchMod: 0.5, element: 'water',
+    // 2026/12/21(ユーザー決定): 通常攻撃・とくぎ・必殺のすべてが全体攻撃。
+    // 進化形・EX・ボスラッシュも同じ種族定義を使うため同じ扱い。
+    allAttacksAoe: true,
     thornCounter: true,
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: '触手クラッシュ', ultimateMotion: 'spikes',
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく', spikeAttack: true,

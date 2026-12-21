@@ -2702,6 +2702,146 @@ async function executeSingleAttack(fighter: Fighter, element: string | null, loc
   }
 }
 
+/**
+ * 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族(クラーケン大王)の
+ * 仲間側 通常攻撃。おこり強制攻撃・食中毒ランダムコマンド・アリーナ味方も
+ * executeSingleAttackCore を通るため自動で全体になる。
+ * 通常攻撃の意味は保つ: 鮮度不調・おこり・バフ/デバフ・鮮度・編成・会心・
+ * 装備デバフ・とげ・反撃の構え・星5王冠の追撃(追撃も全体)。
+ * アリーナ敵のかばう集約・追加効果の扱いは既存の全体技・味方必殺にそろえる:
+ * 他の敵の分は coverMult でかばう役へ集まり、かばう役が倒れたら以降は
+ * 各自が受ける。装備デバフ・とげ・反撃は直接当たった生存者だけ。
+ * 1体あたりの威力は全体化の代償で落とす(config.ts の定数)。
+ */
+async function executeAllAttacksAoeNormalAttack(fighter: Fighter, counterActionId: number | undefined): Promise<void> {
+  const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
+  if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
+    if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preImpairment.reasonText}</span>`);
+    await wait(500);
+    return;
+  }
+  if (preImpairment && preImpairment.flavorText) {
+    log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)} は ${preImpairment.flavorText}</span>`);
+  }
+  updateAllyHpList();
+  const model = findModelFor(fighter);
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
+  if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
+  logAction(fighter.name, '全体こうげき', 'てき みんな');
+  await wait(180);
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  const runWave = async (): Promise<void> => {
+    if (!battleState) return;
+    const targets = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
+    if (targets.length === 0) return;
+    const motionType = (typeof (window as any).resolveCharacterNormalMotion === 'function')
+      ? (window as any).resolveCharacterNormalMotion(fighter) : 'bodyslam';
+    const motionTiming = getAllyAttackMotionTiming(motionType);
+    const motionStartAt = battleNow();
+    if (typeof window.triggerAttackMotion === 'function') {
+      // 全体攻撃なので1体の前へは近づかない(targetMesh なし)。
+      window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element || 'water' });
+    }
+    if (typeof window.spawnUltimateWeaponFX === 'function') {
+      window.spawnUltimateWeaponFX(model, 'spikes', { x: 0, z: -1 });
+    }
+    await wait(motionTiming.strikeDelayMs);
+    if (!battleState) return;
+    if (typeof window.cineCut === 'function') {
+      const hitMeshes = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
+      window.cineCut('impact', { name: fighter.name, motion: motionType, element: fighter.element || 'water', caster: model, targets: hitMeshes, power: 0.9, dur: 650, basic: true });
+    }
+    const crit = Math.random() < fighterCritChance(fighter);
+    const coverer: BattleEnemy | null = targets.length > 1
+      ? (targets.find((t: BattleEnemy) => ((t as any).coverTurns || 0) > 0 && t.hp > 0) || null) : null;
+    let coverPending = 0;
+    const directTargets: BattleEnemy[] = [];
+    if (coverer) log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.type.name)} が みんなを かばった！</span>`);
+    let hitIndex = 0;
+    for (const target of targets) {
+      if (!battleState) return;
+      if (target.hp <= 0) continue;
+      let dmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
+      if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
+      if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
+      if ((fighter.angerTurns || 0) > 0) dmg = Math.round(dmg * (fighter.angerAtkMult ?? 1.3));
+      if (typeof window.getFreshnessAtkMult === 'function') dmg = Math.round(dmg * window.getFreshnessAtkMult(fighter));
+      if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
+      dmg = Math.max(1, Math.round(dmg * ALL_ATTACKS_AOE_NORMAL_MULT));
+      if (crit) dmg = Math.round(dmg * 1.7);
+      if ((target.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
+
+      if (coverer && target !== coverer && coverer.hp > 0) {
+        const coveredDmg = Math.max(1, Math.round(dmg * (((coverer as any).coverMult as number) ?? 0.7)));
+        coverer.hp -= coveredDmg;
+        coverPending += coveredDmg;
+        await wait(70);
+        continue;
+      }
+      directTargets.push(target);
+      target.hp -= dmg;
+      logDamage(target.type.name, dmg, crit);
+      const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
+      if (typeof window.triggerHitReaction === 'function') {
+        window.triggerHitReaction(tMesh, { big: crit, critical: crit, muteSe: hitIndex > 0, sourceMesh: model });
+      }
+      if (typeof (window as any).spawnSlashArcFX === 'function') {
+        (window as any).spawnSlashArcFX(tMesh, fighter.element || 'water', { scale: crit ? 1.15 : 0.9, sourceMesh: model });
+      }
+      if (typeof window.showDamagePopup === 'function') {
+        window.showDamagePopup(dmg, crit, false, 'enemy', crit, tMesh, true, '', target.type.name, target.hp <= 0);
+      }
+      hitIndex++;
+      await wait(70);
+    }
+    if (coverer && coverPending > 0) {
+      const coverMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(coverer) : coverer.mesh;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(coverMesh, { big: true, sourceMesh: model });
+      if (typeof window.showDamagePopup === 'function') {
+        window.showDamagePopup(coverPending, true, false, 'enemy', false, coverMesh, true, '', coverer.type.name, coverer.hp <= 0);
+      }
+      logDamage(coverer.type.name, coverPending, false);
+      if (!directTargets.includes(coverer)) directTargets.push(coverer);
+    }
+    updateHpBar();
+    // 装備デバフ・とげ・反撃は直接当たった生存者だけ(かばわれた敵には付かない)。
+    const directSurvivors = directTargets.filter((t: BattleEnemy) => t.hp > 0);
+    if (typeof window.maybeApplyEquipDebuffOnHit === 'function') {
+      directSurvivors.forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
+    }
+    if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
+      directSurvivors.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+    }
+    if (typeof window.maybeEnemyCounterStanceAttack === 'function') {
+      directSurvivors.forEach((t: BattleEnemy) => window.maybeEnemyCounterStanceAttack(t, fighter, counterActionId));
+    }
+    const defeated = targets.filter((t: BattleEnemy) => t.hp <= 0);
+    defeated.forEach((t: BattleEnemy) => handleEnemyDefeated(t));
+    await wait(Math.max(240, motionStartAt + motionTiming.durationMs - battleNow()));
+  };
+
+  await runWave();
+  if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+
+  // 星5王冠の追撃も全体攻撃(通常攻撃の意味を保つ)。とげ・反撃で
+  // 倒れた場合や敵が残っていない場合は追撃しない。
+  if (fighter.hp > 0 && battleState.enemies.some((en: BattleEnemy) => en.hp > 0)
+      && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
+      && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
+    await wait(180);
+    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+    log(`<span style="color:var(--gold);">✦ ${escapeHtml(fighter.name)}の 王冠が輝いた！ もう1回 全体こうげき！</span>`);
+    await runWave();
+  }
+  battleActionVariant = 'default';
+  battleCameraActionLocked = false;
+}
+
 async function executeSingleAttackCore(fighter: Fighter, element: string | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   // かばう反撃は通常攻撃1行動につき1回(王冠追撃込みで重ねない)
   const singleCounterActionId = (typeof (window as any).beginCoverCounterAction === 'function')
@@ -2709,6 +2849,11 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
   const resolvedSingle = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!resolvedSingle) return;
+  // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族の通常攻撃は全体。
+  if (!element && isAllAttacksAoeType(fighter.typeRef, fighter.name)) {
+    await executeAllAttacksAoeNormalAttack(fighter, singleCounterActionId);
+    return;
+  }
   // 2026/12/11 追加(キャラ強さ調整): アリーナ敵のかばうで対象が寄ることがある
   const singleCover = (typeof window.resolveEnemyCoverTarget === 'function') ? window.resolveEnemyCoverTarget(resolvedSingle) : { target: resolvedSingle, covered: false };
   const e = singleCover.target!;

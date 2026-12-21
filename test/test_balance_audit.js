@@ -209,7 +209,7 @@ console.log('  挑発技の厳密な下位互換:', tauntDom.length ? tauntDom.j
 // 比較は「支配されている側の技名」の集合で行う (支配する側は複数ありうる)。
 // 2026/12/11 再監査 (キャラ強さ調整): 付随効果つきの差別化で旧リストの大半は解消。
 // 残りは種ごとの入手・特性 (うに大王のとげ反撃等) が異なる全体回復3種で、差は1〜4%のため既知として記録する。
-const KNOWN_DOMINATED = ['いやしのしずく', 'うに大王の恵み', 'クラーケンの恵み', 'シャーベットシャワー']; // クラーケンの恵みはうに大王の恵みと同じ数値の置き換えペア
+const KNOWN_DOMINATED = ['いやしのしずく', 'うに大王の恵み', 'シャーベットシャワー']; // 2026/12/21 クラーケンは全攻撃全体化で回復技でなくなった
 const foundDominated = [...new Set([...atkDom, ...healDom, ...tauntDom].map((d) => d.split(' ← ')[0]))].sort();
 check(JSON.stringify(foundDominated) === JSON.stringify([...KNOWN_DOMINATED].sort()),
   `厳密な下位互換の集合が既知リストと一致 (現在: ${foundDominated.join(' / ') || 'なし'})`);

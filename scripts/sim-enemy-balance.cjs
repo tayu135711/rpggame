@@ -10,6 +10,9 @@
 //    (旧: 3ターンごとに確定)。ため予告を見てぼうぎょする対処AIも測る
 //  - ボス複数回攻撃 (S1-6:2回×0.75 / S7-12:3回×0.55 / S13-17:3回×0.6 / 菌王最終4回×0.5)
 //  - のしかかり45%×1.4(単体・複数回攻撃の代わり)、召喚20%最大5(第2形態不可)、
+//    全攻撃全体化した種族(クラーケン大王)は通常・のしかかり・追撃も全体
+//    (1体あたり ALL_ATTACKS_AOE_NORMAL_MULT、とくぎは自己回復でなく全体攻撃
+//    ALL_ATTACKS_AOE_SKILL_MULT。のしかかり1.4倍は spikeAttack 経路では乗らない)
 //    分身12%最大2、自己強化・属性とくぎ20%(HP半分以下25%)
 //  - マロンライダー第2形態(復活100%・攻撃×1.1・必殺×1.25・ねむけ50%)と
 //    ステージ12初回だけのタケオ支援参戦(平均ステータス・おべんとう回復45%・とくぎ35%)
@@ -75,7 +78,8 @@ function evalDecls(source, names) {
 }
 const CFG = evalDecls(stripTypes('js/config.ts'),
   ['STAGE_BOSS_TYPE_IDX', 'STAGE_MOB_TYPE_IDX', 'ENEMY_STAGE_SCALE', 'ELEMENT_AFFINITY',
-   'NIGHTMARE_CLOWN_BOSS_HP_MULT', 'NIGHTMARE_CLOWN_BOSS_ATK_MULT']);
+   'NIGHTMARE_CLOWN_BOSS_HP_MULT', 'NIGHTMARE_CLOWN_BOSS_ATK_MULT',
+   'ALL_ATTACKS_AOE_NORMAL_MULT', 'ALL_ATTACKS_AOE_SKILL_MULT']);
 const TYPES = evalDecls(stripTypes('js/models-enemy-types.ts'), ['ENEMY_TYPES']).ENEMY_TYPES;
 // 必殺倍率は config.ts の関数をそのまま評価する(表示・判定と同じ定義)
 const ULT_FN = (() => {
@@ -219,6 +223,7 @@ function bossForms(stage) {
     atk: Math.round(t.atk * 1.6 * (stage === 1 ? 1.0 / 1.6 : 1)), element: t.element,
     slam: !!t.bodySlam, summon: t.summonAllyIndices, clone: t.canClone,
     ultEffect: t.ultimateEffect, ultMult: t.ultimateMult, selfBuff: t.selfBuff,
+    allAttacksAoe: !!t.allAttacksAoe,
   }];
 }
 const multiPlan = (stage, formName) => {
@@ -368,6 +373,19 @@ function runBossBattle(stage, makeParty, rand, opts = {}) {
     } else if (boss.clone && !phase2 && cloneCount < 2 && rand() < 0.12) {
       cloneCount++;
       summons.push({ name: '分身', hp: Math.round(boss.maxHp * 0.3), atk: boss.atk, element: boss.element, isClone: true });
+    } else if (boss.allAttacksAoe) {
+      // 2026/12/21 追加(ユーザー決定): 全攻撃全体化。1回目はとくぎ抽選
+      // (自己回復でなく全体攻撃)・のしかかり・通常の順で全体、追撃も全体。
+      // かばう・反撃・状態異常無効はこのモデルでは近似しない(全体必殺と同じ)。
+      const plan = multiPlan(stage, boss.name);
+      const skillChance = boss.hp <= boss.maxHp * 0.5 ? 0.25 : 0.2;
+      const firstMult = rand() < skillChance
+        ? plan.mult * CFG.ALL_ATTACKS_AOE_SKILL_MULT
+        : plan.mult * CFG.ALL_ATTACKS_AOE_NORMAL_MULT;
+      for (const f of alive()) f.hp -= enemyNormalDamage(boss.atk, firstMult, f);
+      for (let i = 1; i < plan.count; i++) {
+        for (const f of alive()) f.hp -= enemyNormalDamage(boss.atk, plan.mult * CFG.ALL_ATTACKS_AOE_NORMAL_MULT, f);
+      }
     } else if (boss.slam && rand() < 0.45) {
       const t = pick();
       if (t) t.hp -= enemyNormalDamage(boss.atk, 1.4, t);

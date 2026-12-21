@@ -970,7 +970,13 @@ function setActionButtons(enabled: boolean): void {
   // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は捕獲できない(にげるは isBoss で battleFleeBlocked 側)
   const infiniteBossBattle = !!(battleState && Array.isArray(battleState.enemies)
     && battleState.enemies.some((en: any) => en && en.isInfiniteBoss));
-  if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
+  if (btnNormalAtk) {
+    btnNormalAtk.disabled  = !enabled;
+    // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族は通常攻撃も
+    // 全体なので、ボタン表示も実判定に合わせて「全体こうげき」にする。
+    const normalAoe = !!(activeFighter && isAllAttacksAoeType(activeFighter.typeRef, activeFighter.name));
+    setCmdLabel(btnNormalAtk, normalAoe ? '全体こうげき' : 'こうげき');
+  }
   if (btnAllOut) btnAllOut.disabled = !enabled || coopBattle;
   if (btnSkill) btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
@@ -5121,8 +5127,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // 全体技は後段の集約表示に任せ、単体かばう表示と二重に出さない。
   const arenaAttacking = !useSkill || !effectiveSkill
     || effectiveSkill.role === 'attack' || effectiveSkill.role === 'debuff';
-  const arenaIsAoe = !!(useSkill && effectiveSkill
-    && (effectiveSkill.aoe || (effectiveSkill.role === 'debuff' && effectiveSkill.target === 'all')));
+  // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族はアリーナ敵でも
+  // 通常攻撃が全体。技はスナップショットの必殺(全体)を使う。
+  const arenaAllAttacksAoe = isAllAttacksAoeType(e.type);
+  const arenaIsAoe = !!((useSkill && effectiveSkill
+    && (effectiveSkill.aoe || (effectiveSkill.role === 'debuff' && effectiveSkill.target === 'all')))
+    || (!useSkill && arenaAllAttacksAoe));
   if (taunting.length === 0 && arenaAttacking && !arenaIsAoe) {
     const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== primaryTarget);
     if (coverer) {
@@ -5149,14 +5159,14 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   }
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
-  if (useSkill) {
+  if (useSkill || arenaIsAoe) {
     if (typeof window.focusCameraOnSkill === 'function') {
       window.focusCameraOnSkill(e);
-      if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('medium');
+      if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle(arenaIsAoe ? 'wide' : 'medium');
     }
-    if (typeof window.showSkillBanner === 'function') window.showSkillBanner(String(skill.name || 'とくぎ'), skillElement);
-    if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, skillElement);
-    if (typeof window.cineCut === 'function') {
+    if (useSkill && typeof window.showSkillBanner === 'function') window.showSkillBanner(String(skill.name || 'とくぎ'), skillElement);
+    if (useSkill && typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, skillElement);
+    if (useSkill && typeof window.cineCut === 'function') {
       window.cineCut('face', { name: e.type.name, motion: 'bodyslam', element: skillElement, caster: mesh, facing: 1, dur: 900 });
     }
   } else {
@@ -5194,7 +5204,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     return { dmg: Math.max(1, dmg), defended, clothesGuard };
   };
-  const applyDamageToFighter = (target: Fighter, dmg: number, crit: boolean, element: string): void => {
+  const applyDamageToFighter = (target: Fighter, dmg: number, crit: boolean, element: string, opts?: { multi?: boolean; skipCounter?: boolean }): void => {
     const targetModel = findModelFor(target);
     target.hp = Math.max(0, target.hp - dmg);
     logDamage(target.name, dmg, crit);
@@ -5206,13 +5216,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     // 2026/12/09 修正(実機動画の指摘対応): 味方のダメージ数字は受けた本人の位置に出す
     // (以前は位置がランダムで、誰が受けたか分かりにくかった)
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, !!opts?.multi, '', opts?.multi ? target.name : '', target.hp <= 0);
     updateAllyHpList();
     if (target.hp <= 0) {
       target.chargingSkill = null; target.chargeTargetRef = null; // ためは倒れたら消滅
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else {
+    } else if (!opts?.skipCounter) {
       if (typeof window.maybeEquipCounterAttack === 'function') {
         window.maybeEquipCounterAttack(target, e);
       }
@@ -5240,7 +5250,69 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   };
 
   if (!useSkill) {
-    // 通常攻撃
+    // 通常攻撃。全攻撃全体化した種族はアリーナ敵でも全体攻撃になる。
+    if (arenaAllAttacksAoe) {
+      const targets = alive.filter((f: Fighter) => f.hp > 0 && !(f as any).rotting);
+      if (targets.length === 0) return;
+      logAction(e.type.name, '全体こうげき', targets.length === 1 && targets[0] ? targets[0].name : 'みんな');
+      const coverer: Fighter | null = targets.find((t: Fighter) => (t.coverTurns || 0) > 0) || null;
+      let coverPending = 0;
+      let covererFaintLogged = false;
+      if (coverer && targets.length > 1) {
+        log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.name)} が みんなを かばった！</span>`);
+        const coverModel = findModelFor(coverer);
+        if (coverModel && typeof (window as any).playCoverStepMotion === 'function') (window as any).playCoverStepMotion(coverModel, null);
+        if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
+      }
+      await strikeMotion('thrust', findModelFor(targets[0] as Fighter), enemyElement);
+      if (typeof window.spawnUltimateWeaponFX === 'function') window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
+      if (!battleState) return;
+      if (typeof window.cineCut === 'function') {
+        const allyRow = targets.map((t: Fighter) => findModelFor(t)).filter(Boolean);
+        window.cineCut('row', { name: e.type.name, motion: 'bodyslam', element: enemyElement, targets: allyRow, power: 0.9, dur: 800, basic: true });
+      }
+      for (const target of targets) {
+        if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) break;
+        if (target.hp <= 0) continue;
+        const raw = Math.max(1, Math.round(rollBaseDmg() * ALL_ATTACKS_AOE_NORMAL_MULT));
+        const mitigated = mitigateDamage(target, raw, false);
+        if (coverer && target !== coverer && coverer.hp > 0) {
+          const coveredDmg = Math.max(1, Math.round(mitigated.dmg * (coverer.coverMult ?? 0.7)));
+          coverer.hp = Math.max(0, coverer.hp - coveredDmg);
+          coverPending += coveredDmg;
+          await wait(70);
+          continue;
+        }
+        if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
+        if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
+        const wasAlive = target.hp > 0;
+        applyDamageToFighter(target, mitigated.dmg, false, enemyElement, { multi: true, skipCounter: target === coverer });
+        if (wasAlive && target === coverer && target.hp <= 0) covererFaintLogged = true;
+        await wait(70);
+      }
+      if (coverer && coverPending > 0) {
+        const coverModel = findModelFor(coverer);
+        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(coverModel, { element: enemyElement, big: true, sourceMesh: mesh });
+        if (typeof window.showDamagePopup === 'function') {
+          window.showDamagePopup(coverPending, true, false, 'ally', false, coverModel, true, '', coverer.name, coverer.hp <= 0);
+        }
+        log(`${escapeHtml(coverer.name)} は かばって ${coverPending} ダメージを 受けた！`);
+        if (coverer.hp <= 0 && !covererFaintLogged) {
+          coverer.chargingSkill = null; coverer.chargeTargetRef = null;
+          log(`${escapeHtml(coverer.name)} は たおれた！`);
+          if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(coverModel);
+        }
+        updateAllyHpList();
+        await wait(420);
+      }
+      if (coverer && coverer.hp > 0 && e.hp > 0) {
+        if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(coverer, e);
+        if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(coverer, e, arenaCounterActionId);
+        if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(coverer, e);
+      }
+      await finishMotion();
+      return;
+    }
     const target = primaryTarget;
     const targetModel = findModelFor(target);
     const motionUsed = (typeof window.pickEnemyNormalMotion === 'function')
@@ -6135,6 +6207,205 @@ async function performDragonTurn(e: BattleEnemy, alive: Fighter[]): Promise<bool
 }
 (window as any).performDragonTurn = performDragonTurn;
 
+/**
+ * 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族(クラーケン大王)の
+ * 敵側 通常攻撃・のしかかり・追撃・とくぎ。必殺は既存の全体経路を使う。
+ * かばう集約・反撃・とげ・状態異常無効の扱いはボス必殺(全体攻撃)にそろえる:
+ * 他の味方の分は coverMult でかばう役へ集まり、かばう役が倒れたら以降は
+ * 各自が受ける。反撃・とげは直接当たった生存者ごと、かばう役は1行動1回。
+ * 反撃で攻撃側が倒れたら残りの味方へは当たらない。挑発は全体攻撃の
+ * 対象を1人に絞らない(既存の全体攻撃と同じ)。通常攻撃・とくぎに
+ * 状態異常の追加効果はないため、状態異常無効装備の出番はない
+ * (必殺のどくは既存経路で無効装備が効く)。
+ */
+async function performAllAttacksAoeEnemyAction(
+  e: BattleEnemy,
+  alive: Fighter[],
+  skill: any,
+  useBodySlam: boolean,
+  followUpMult: number | null,
+  enemyElement: ElementKey,
+  mesh: any,
+): Promise<void> {
+  const counterActionId = (typeof (window as any).beginCoverCounterAction === 'function')
+    ? (window as any).beginCoverCounterAction() : undefined;
+  const targets = alive.filter((f: Fighter) => f.hp > 0 && !(f as any).rotting);
+  if (targets.length === 0) return;
+  const actionName = skill ? (skill.name || 'とくぎ') : (useBodySlam ? 'のしかかり' : '全体こうげき');
+  logAction(e.type.name, actionName, targets.length === 1 && targets[0] ? targets[0].name : 'みんな');
+
+  const coverer: Fighter | null = targets.find((t: Fighter) => (t.coverTurns || 0) > 0) || null;
+  let coverPending = 0;
+  let covererFaintLogged = false;
+  if (coverer && targets.length > 1) {
+    log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.name)} が みんなを かばった！</span>`);
+    const coverModel = findModelFor(coverer);
+    if (coverModel && typeof (window as any).playCoverStepMotion === 'function') {
+      (window as any).playCoverStepMotion(coverModel, null);
+    }
+    if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
+  }
+
+  // 触手の薙ぎ払いモーション(必殺と同じ thrust + 棘の武器FX)。
+  const firstModel = findModelFor(targets[0] as Fighter);
+  if (typeof window.triggerAttackMotion === 'function') {
+    window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: firstModel, skillCharge: !!skill || useBodySlam });
+  }
+  if (typeof window.spawnUltimateWeaponFX === 'function') {
+    window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
+  }
+  const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
+    ? window.getAttackMotionDuration('thrust', true) : 1150;
+  const strikeDelayMs = (typeof window.getAttackMotionStrikeDelay === 'function')
+    ? window.getAttackMotionStrikeDelay('thrust', true) : Math.round(totalMotionMs * 0.5);
+  await wait(strikeDelayMs);
+  if (!battleState) return;
+
+  // 着弾の瞬間は味方の列を映し、全員の数字が同時に見えるようにする。
+  if (typeof window.cineCut === 'function') {
+    const allyRow = targets.map((t: Fighter) => findModelFor(t)).filter(Boolean);
+    window.cineCut('row', { name: e.type.name, motion: 'bodyslam', element: enemyElement, targets: allyRow, power: skill || useBodySlam ? 1.2 : 0.9, dur: 800, basic: !skill && !useBodySlam });
+  }
+
+  const enemyAtkMult = ((typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75)
+    * ((typeof enemyStageAtkMultFor === 'function') ? enemyStageAtkMultFor(e) : 1);
+  const bossPlanMult = followUpMult !== null ? followUpMult : (bossMultiAttackPlan(e)?.mult ?? null);
+  const defReduction = typeof window.DEFEND_DAMAGE_REDUCTION === 'number' ? window.DEFEND_DAMAGE_REDUCTION : 0.5;
+
+  let hitIndex = 0;
+  for (const target of targets) {
+    if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) break;
+    if (target.hp <= 0) continue;
+    const targetModel = findModelFor(target);
+    // 1人あたりの威力: 通常・のしかかりは全体化の代償で落とし、
+    // とくぎはMPを使うぶん高めにする(倍率は config.ts の定数)。
+    // のしかかりの1.4倍は spikeAttack 経路では従来から乗っていないため、
+    // 全体化と一緒に隠れて強くはしない。
+    let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.8 + Math.random() * 0.4)));
+    if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
+    if ((e.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkBuffMult ?? 1));
+    if ((e.angerTurns || 0) > 0) dmg = Math.round(dmg * (e.angerAtkMult ?? 1.3));
+    if ((e as any).dragonAwakened) dmg = Math.round(dmg * DRAGON_AWAKEN_ATK_MULT);
+    if (skill && typeof skill.dmgMult === 'number') dmg = Math.round(dmg * skill.dmgMult);
+    else dmg = Math.max(1, Math.round(dmg * ALL_ATTACKS_AOE_NORMAL_MULT));
+    if (bossPlanMult !== null) dmg = Math.max(1, Math.round(dmg * bossPlanMult));
+
+    let defended = false;
+    let mitigatedByDefend = 0;
+    let mitigatedByDefBuff = 0;
+    let mitigatedByClothes = 0;
+    let mitigatedByMedal = 0;
+    if (target.defending) {
+      const before = dmg;
+      dmg = Math.max(1, Math.round(dmg * defReduction));
+      defended = true;
+      mitigatedByDefend = before - dmg;
+    }
+    if ((target.defBuffTurns ?? 0) > 0) {
+      const before = dmg;
+      dmg = Math.round(dmg * (target.defBuffMult ?? 1));
+      mitigatedByDefBuff = Math.max(0, before - dmg);
+    }
+    if (typeof getSignatureTauntDamageMult === 'function') {
+      const medalMult = getSignatureTauntDamageMult(target);
+      if (medalMult < 1) {
+        const before = dmg;
+        dmg = Math.max(1, Math.round(dmg * medalMult));
+        mitigatedByMedal = Math.max(0, before - dmg);
+      }
+    }
+    let clothesGuard = false;
+    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
+        && Math.random() < ((typeof window.STAR5_PART_PROC_CHANCE === 'number') ? window.STAR5_PART_PROC_CHANCE : 0.35)) {
+      const before = dmg;
+      dmg = Math.max(1, Math.round(dmg * 0.5));
+      clothesGuard = true;
+      mitigatedByClothes = before - dmg;
+    }
+    if (typeof window !== 'undefined' && typeof window.skillLogMitigation === 'function') {
+      if (mitigatedByDefend > 0) window.skillLogMitigation(target.name, mitigatedByDefend, 'ぼうぎょ');
+      if (mitigatedByDefBuff > 0) window.skillLogMitigation(target.name, mitigatedByDefBuff, '防御バフ');
+      if (mitigatedByClothes > 0) window.skillLogMitigation(target.name, mitigatedByClothes, '★5服');
+      if (mitigatedByMedal > 0) window.skillLogMitigation(target.name, mitigatedByMedal, 'ハサミの勲章');
+    }
+
+    // かばう: 他の味方の分はかばう役へ集める(この味方自身は無傷)。
+    if (coverer && target !== coverer && coverer.hp > 0) {
+      const coveredDmg = Math.max(1, Math.round(dmg * (coverer.coverMult ?? 0.7)));
+      coverer.hp = Math.max(0, coverer.hp - coveredDmg);
+      coverPending += coveredDmg;
+      if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+        window.skillLogRecordHit(e.type.name, coverer.name, coveredDmg, { crit: false, skill: actionName });
+      }
+      await wait(70);
+      continue;
+    }
+
+    target.hp = Math.max(0, target.hp - dmg);
+    logDamage(target.name, dmg);
+    if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+      window.skillLogRecordHit(e.type.name, target.name, dmg, { crit: false, skill: actionName });
+    }
+    if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
+    if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
+    if (typeof window.triggerHitReaction === 'function') {
+      window.triggerHitReaction(targetModel, { big: useBodySlam || !!skill, element: enemyElement, damage: dmg, sourceMesh: mesh, muteSe: hitIndex > 0 });
+    }
+    if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
+      (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85, sourceMesh: mesh });
+    }
+    if (skill && typeof window.spawnElementEffect === 'function') {
+      window.spawnElementEffect(targetModel, enemyElement, { skill: true, sourceMesh: mesh });
+    }
+    if (typeof window.showDamagePopup === 'function') {
+      window.showDamagePopup(dmg, useBodySlam || !!skill, false, 'ally', false, targetModel, true, '', target.name, target.hp <= 0);
+    }
+    updateAllyHpList();
+    hitIndex++;
+    if (target.hp <= 0) {
+      if (target === coverer) covererFaintLogged = true;
+      log(`${escapeHtml(target.name)} は たおれた！`);
+      if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+    } else if (target !== coverer) {
+      // かばう役は集約分を当てたあとに1回だけ反撃判定する。
+      if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+      if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(target, e, counterActionId);
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
+    }
+    await wait(70);
+  }
+
+  // かばうで集めた分は、反撃で攻撃側が倒れていても表示を消さない。
+  if (coverer && coverPending > 0) {
+    const coverModel = findModelFor(coverer);
+    if (typeof window.triggerHitReaction === 'function') {
+      window.triggerHitReaction(coverModel, { element: enemyElement, big: true, sourceMesh: mesh });
+    }
+    if (typeof window.showDamagePopup === 'function') {
+      window.showDamagePopup(coverPending, true, false, 'ally', false, coverModel, true, '', coverer.name, coverer.hp <= 0);
+    }
+    log(`${escapeHtml(coverer.name)} は かばって ${coverPending} ダメージを 受けた！`);
+    if (coverer.hp <= 0 && !covererFaintLogged) {
+      covererFaintLogged = true;
+      log(`${escapeHtml(coverer.name)} は たおれた！`);
+      if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(coverModel);
+    }
+    updateAllyHpList();
+    await wait(420);
+  }
+  if (coverer && coverer.hp > 0 && e.hp > 0) {
+    if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(coverer, e);
+    if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(coverer, e, counterActionId);
+    if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(coverer, e);
+  }
+  updateAllyHpList();
+  updateHpBar();
+  await wait(Math.max(0, totalMotionMs - strikeDelayMs) + 320);
+  if (followUpMult === null && battleState && e.hp > 0 && typeof maybeChargeBossUltimate === 'function') {
+    maybeChargeBossUltimate(e);
+  }
+}
+
 async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
 
@@ -6358,6 +6629,10 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // ターゲット選択はランダムのままでよいとのことだったため、元の完全ランダムに戻す
   // 2026/09/13 追加: 「挑発(ヘイト獲得)の盾役がほしい」との要望を受け、tauntTurnsが
   // 残っている味方がいる場合だけは例外として、敵の通常攻撃を最優先でそちらへ向ける。
+  // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族は、通常攻撃・
+  // のしかかり・追撃・とくぎも全体攻撃。対象は1人に絞らず、挑発でも
+  // 引きつけられない(既存の全体攻撃と同じ)。かばう集約は全体経路側で行う。
+  const allAttacksAoe = isAllAttacksAoeType(e.type);
   const taunting    = alive.filter((f: Fighter) => (f.tauntTurns || 0) > 0);
   let target        = taunting.length > 0
     ? taunting[Math.floor(Math.random() * taunting.length)]
@@ -6370,7 +6645,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   let coveredFrom: Fighter | null = null;
   // 2026/12/13 訂正: かばうはドラゴン・ロックゴーレムどちらにも通用する
   // (かばう貫通はなし。全体2000も通常攻撃もかばうで集まる)。
-  if (taunting.length === 0) {
+  if (!allAttacksAoe && taunting.length === 0) {
     const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== target);
     if (coverer) {
       coveredFrom = target;
@@ -6399,8 +6674,18 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 2026/12/16 修正(判断待ち対応): 敵の全体攻撃技(だいばくはつ等)は実判定が
   // 単体なので、敵用に単体技として分離し名前・説明・aoeを実判定へ合わせる
   // (全体化は威力再調整が要るためしない。味方側の全体技は不変)。
-  if (skill && skill.role === 'attack' && skill.aoe) {
+  if (skill && skill.role === 'attack' && skill.aoe && !allAttacksAoe) {
     skill = { ...skill, aoe: false, desc: (skill.desc || '').replace('てき全員', 'てき1体').replace('みかた全員', 'みかた1人') };
+  }
+  // 2026/12/21 変更(ユーザー決定): 全攻撃全体化した種族の属性とくぎは
+  // 自己回復ではなく、仲間時の第2とくぎと同じ全体攻撃にする。
+  // まねる記録にもこの技が残る(下の lastEnemySkill)。
+  if (allAttacksAoe && skill) {
+    const profile = (typeof ALLY_SKILL_PROFILES !== 'undefined' && ALLY_SKILL_PROFILES[e.type.name])
+      ? ALLY_SKILL_PROFILES[e.type.name] : null;
+    skill = profile && profile.role === 'attack'
+      ? { ...profile }
+      : { role: 'attack', name: '触手の大波', dmgMult: ALL_ATTACKS_AOE_SKILL_MULT, aoe: true, mpCost: 9, effectElement: enemyElement, motion: 'smash', desc: 'てき全員に 触手の大波で こうげきする' };
   }
   // 2026/12/13 追加(まねる仕様変更): 敵が使ったとくぎを記録する。
   // まねるは一番遅く行動し、この記録(敵のターン)をまねる。
@@ -6425,7 +6710,11 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (coverApplied && coveredFrom && targetModel && typeof (window as any).playCoverStepMotion === 'function') {
       (window as any).playCoverStepMotion(targetModel, findModelFor(coveredFrom));
     }
-    if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+    if (typeof window.showAllyModel === 'function') {
+      // 全体攻撃は全員が受けるので、全員のモデルを見せる。
+      if (allAttacksAoe) alive.forEach((f: Fighter) => window.showAllyModel(f, true));
+      else window.showAllyModel(target, true);
+    }
   }
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   battleCameraActionLocked = true;
@@ -6433,7 +6722,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 従来は敵だけを寄って映していたため、攻撃を受ける味方がカメラの後ろ(画面外)にいて、
   // 何をされたか分からなかった。味方の通常攻撃と同じく variant='default' の広い画のままにし、
   // 攻撃する敵と受ける味方が両方入るようにする。とくぎ・のしかかりのときは今まで通り寄る。
-  if (skill || useBodySlam) {
+  if (skill || useBodySlam || allAttacksAoe) {
     if (typeof window.focusCameraOnSkill === 'function') {
       window.focusCameraOnSkill(e);
       // 大きいボスは寄りすぎないよう広めに、ふつうの敵は少し寄る
@@ -6617,6 +6906,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
   if (!battleState) return;
+
+  // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族の通常攻撃・
+  // のしかかり・追撃・とくぎは全体経路で解決する(必殺は既存の全体経路)。
+  if (allAttacksAoe) {
+    await performAllAttacksAoeEnemyAction(e, alive, skill, !!useBodySlam, followUpMult, enemyElement, mesh);
+    return;
+  }
 
   // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
   const enemyAtkMult = ((typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75) * ((typeof enemyStageAtkMultFor === 'function') ? enemyStageAtkMultFor(e) : 1);

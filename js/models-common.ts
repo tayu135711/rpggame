@@ -1407,6 +1407,23 @@ function applyEquipTierTint(model: any, fighter: Fighter) {
   if (allStar5) addEquipmentAura(model, palette.trim);
 }
 
+/**
+ * 2026/12/21 ユーザー指示「ライブラリはそのまま」:
+ * GLB素材モデルには、名前記号・進化記号・色寄せ・足元輪・決意顔の
+ * 後付けをしない。手組みフォールバック姿には従来の記号を残すため、
+ * 実際に素材モデルが返ったかどうかをここで一元判定する。
+ * 大きさ・向き・足元合わせ、影、素材採用時に決めた顔と視認性補正は
+ * 素材を使うための正規化・既存仕様として対象外。
+ */
+function isLibraryModel(model: any): boolean {
+  const ud = model && model.userData;
+  if (!ud) return false;
+  return !!(ud.isFoodMonster || ud.isFoodGlb || ud.isMintMonster
+    || ud.isStoneGolem || ud.isBehemoth
+    || (ud.isDragonKing && ud.dragonFallback === false));
+}
+if (typeof window !== 'undefined') (window as any).isLibraryModel = isLibraryModel;
+
 function addAuraRing(g: any, color: number, y: number, radius: number) {
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(radius, 0.04, 8, 24),
@@ -1638,7 +1655,8 @@ const DETERMINED_FACE = {
 function addDeterminedFaceParts(model: any, pairs: any[], modelInverse: any): number {
   if (!pairs.length) return 0;
   if (model.userData?.isSakuramochi || model.userData?.openEyes
-    || model.userData?.villagerKind || model.userData?.noDeterminedFace) return 0;
+    || model.userData?.villagerKind || model.userData?.noDeterminedFace
+    || isLibraryModel(model)) return 0; // 2026/12/21: 素材姿へ決意顔を後付けしない
   // 既存の眉・口らしいパーツを集める(二重付け防止)
   const modelScale = new THREE.Vector3();
   model.getWorldScale(modelScale);
@@ -1839,7 +1857,8 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
   }
 
   // 強敵/主人公だけに小さな光輪を添える。ステータスUIと競合しないよう、通常敵には付けない。
-  if (options?.accentColor !== undefined) {
+  // 2026/12/21: ライブラリ素材姿には足元輪を後付けしない。
+  if (options?.accentColor !== undefined && !isLibraryModel(model)) {
     const radius = Math.max(width, depth) * 0.46;
     const intensity = options.accentIntensity ?? 0.65;
     const aura = new THREE.Mesh(

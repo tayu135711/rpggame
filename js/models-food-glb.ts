@@ -44,7 +44,7 @@ const FOOD_GLB_DEFS: Record<string, FoodGlbDef> = {
   chickenEgg:  { url: 'images/models/food-glb/chicken-egg.glb', height: 1.15, maxWidth: 1.5 },
 };
 
-/** 置き換え表: キャラ名 → 素材キー。進化形は同じ素材にオーラを足して差別化する */
+/** 置き換え表: キャラ名 → 素材キー。進化形も同じ素材の姿のまま使う(2026/12/21) */
 const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }> = {
   'かがみもちさま':   { build: 'kagamiMochi' },
   'たこやき一舟ボンバー': { build: 'takoyaki', evolvedBuild: 'takoyaki' },
@@ -52,14 +52,14 @@ const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }
   'さけにぎり坊や':   { build: 'sushiNigiri' },
   'カビパン海賊':     { build: 'bread' },
   'たまごにぎり坊や': { build: 'sushiEgg' },
-  // 2026/12/19 追加: 新規4種+既存2種の見た目置き換え(進化形は同じ素材+オーラ)
+  // 2026/12/19 追加: 新規4種+既存2種の見た目置き換え(進化形も素材のまま)
   'しゃりしゃりスイカバー':     { build: 'watermelin' },
   '抹茶アイス侍':     { build: 'matchaIce' },
   'どら焼き職人':     { build: 'dorayaki' },
   'ふわふわカステラ':     { build: 'castella' },
   'たい焼き忍者':       { build: 'taiyaki', evolvedBuild: 'taiyaki' },
   'はなみ団子三兄弟': { build: 'dango', evolvedBuild: 'dango' },
-  // 2026/12/19 追加: とうもろこし新規+ニワトリ番長の見た目置き換え(進化形は同じ素材+オーラ)
+  // 2026/12/19 追加: とうもろこし新規+ニワトリ番長の見た目置き換え(進化形も素材のまま)
   'ぷちぷちとうもろこし': { build: 'corn' },
   'ニワトリ番長':       { build: 'chickenEgg', evolvedBuild: 'chickenEgg' },
 };
@@ -329,7 +329,7 @@ function installFoodGlbModels(): void {
           if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'foodGlb:' + key;
           return fallback;
         }
-        if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
+        // 2026/12/21: ライブラリ素材の進化形にもオーラ輪を足さず、素材の姿のまま使う。
         return model;
       };
       (wrapped as any).__foodGlb = key;

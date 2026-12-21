@@ -228,15 +228,11 @@ console.log('--- 2) おにぎりロードのスカルプト ---');
   // 進化形: 三角の帯と宝珠、トゲは無い
   const evo = ctx.buildOnigiriLordEvolved();
   const ems = meshes(evo);
-  const eRing = ems.filter((o) => o.geometry.type === 'TorusGeometry' && approx(o.position.y, 0.6));
-  check('進化形の帯がある', eRing.length === 1);
-  if (eRing.length === 1) {
-    check('進化形の帯のRが海苔の帯の半径(1.167)より大きい', geoParam(eRing[0], 'radius') > 1.167);
-    check('進化形の帯が三角(3面)', geoParam(eRing[0], 'tubularSegments') === 3);
-  }
-  const eOrb = ems.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.09) && approx(o.position.y, 0.62));
-  check('進化形の宝珠がある', eOrb.length === 1);
-  if (eOrb.length === 1) check('進化形の宝珠が正面の面の外にある', approx(eOrb[0].position.x, 0.58) && eOrb[0].position.z + 0.09 > 0.54);
+  // 2026/12/21 全キャラ見た目点検: 進化形の浮く帯・宝珠は外した
+  const eRing = ems.filter((o) => o.geometry.type === 'TorusGeometry' && approx(o.position.y, 0.6) && geoParam(o, 'tubularSegments') === 3);
+  check('進化形の浮く三角帯がない', eRing.length === 0);
+  const eOrb = ems.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.09) && approx(o.position.y, 0.62) && approx(o.position.x, 0.58));
+  check('進化形の浮く宝珠がない', eOrb.length === 0);
   const eSpikes = ems.filter((o) => o.geometry.type === 'ConeGeometry' && approx(o.position.y, 1.08, 0.03) && Math.abs(o.position.z) < 0.05);
   check('進化形のトゲは無い(顔に重なるため外した)', eSpikes.length === 0);
 }

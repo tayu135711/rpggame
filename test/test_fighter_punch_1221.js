@@ -57,9 +57,9 @@ ok(types.includes("moveName: 'サルサパンチ', ultimateMotion: 'salsafist'")
 ok(types.includes("moveName: 'まるパンパンチ', ultimateMotion: 'panfist'"), 'まるパン必殺=拳');
 ok(types.includes("ultimateMotion: 'burgerfist'"), 'バーガー必殺=拳');
 // 通常モーション種別は変えていない(攻撃時間・当たる瞬間不変)
-ok(battle.includes("'ブリトーファイター': { signatureMotion: 'slap'"), 'ブリトー通常 slap 維持');
-ok(battle.includes("'まるパンファイター': { signatureMotion: 'smash'"), 'まるパン通常 smash 維持');
-ok(battle.includes("'バーガーファイター': { signatureMotion: 'roll'"), 'バーガー通常 roll 維持');
+ok(battle.includes("'ブリトーファイター': { skillMotion: 'doubleSlap', signatureMotion: 'slap'"), 'ブリトー通常 slap 維持');
+ok(battle.includes("'まるパンファイター': { skillMotion: 'doubleSlap', signatureMotion: 'smash'"), 'まるパン通常 smash 維持');
+ok(battle.includes("'バーガーファイター': { skillMotion: 'doubleSlap', signatureMotion: 'roll'"), 'バーガー通常 roll 維持');
 
 console.log(`test_fighter_punch_1221: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

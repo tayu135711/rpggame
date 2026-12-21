@@ -4,7 +4,7 @@
   ・共通仕上げで怒り眉・ω口を足す処理自体を残さない
   ・ライブラリ素材は素材そのまま、手組みキャラも決意顔なし
   ・アボカドのω口も元の笑い口へ戻す
-  ・抹茶ロールの太い渦、ダークモンブランのピンク目0xff5c8aは維持
+  ・抹茶ロールの渦後付けなし、ダークモンブランのピンク目0xff5c8aは維持
   ・数値・判定・報酬・解放条件・セーブ形式は不変
   実行方法: node test/test_determined_face_1219.js
 */
@@ -50,8 +50,7 @@ console.log('\n境界の維持:');
     dark.includes('const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a })')
     && common.includes('if (hex === 0xff5c8a) return;'));
   const matcha = read('js/models-name-fix.ts');
-  check('抹茶ロールの太い渦を維持',
-    matcha.includes('matchaSwirl') && matcha.includes('.038'));
+  check('抹茶ロールに渦リングの後付けがない', !matcha.includes("'matchaSwirl'"));
   check('ライブラリ素材は素材そのまま判定を維持',
     common.includes('function isLibraryModel(model: any): boolean'));
 }

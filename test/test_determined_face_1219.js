@@ -1,12 +1,11 @@
 /*
-  決意顔(2026/12/19 ユーザー依頼)
-  参考のアボカドのように「丸い目 + 内側へ下がる怒り眉 + 小さいω口」の
-  顔を増やす。共通仕上げ(enhanceCharacterModel)で目の左右ペアが
-  検出できたキャラへ眉を足し、口が無いキャラにだけω口を足す。
-  ・桜餅(表情差分)・主人公/タケオ(openEyes)・村人は対象外
-  ・既に眉/口があるキャラは二重にしない
-  ・丸い球状キャラへの手足追加なし。ダークモンブランの目はピンク
-    0xff5c8a のまま。数値・判定・セーブ形式は不変
+  決意顔の全廃(2026/12/21 ユーザー決定)
+  緩和ではなく、全キャラから決意顔の後付けを外す。
+  ・共通仕上げで怒り眉・ω口を足す処理自体を残さない
+  ・ライブラリ素材は素材そのまま、手組みキャラも決意顔なし
+  ・アボカドのω口も元の笑い口へ戻す
+  ・抹茶ロールの太い渦、ダークモンブランのピンク目0xff5c8aは維持
+  ・数値・判定・報酬・解放条件・セーブ形式は不変
   実行方法: node test/test_determined_face_1219.js
 */
 const fs = require('fs');
@@ -17,57 +16,44 @@ function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
   else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
 }
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const common = read('js/models-common.ts');
+const mint = read('js/models-mint-monsters.ts');
 
-const common = fs.readFileSync(path.join(root, 'js/models-common.ts'), 'utf8');
-
-console.log('\n決意顔の共通追加:');
+console.log('\n決意顔の後付け全廃:');
 {
-  check('addDeterminedFaceParts がある', common.includes('function addDeterminedFaceParts('));
-  check('眉は内側へ下がる角度', common.includes('browAngle: 0.42')
-    && common.includes('brow.rotation.z = side * DETERMINED_FACE.browAngle'));
-  check('ω口は∪の弧2つ', common.includes("arc.rotation.z = Math.PI; // 下半分の弧(∪)を2つ並べてω口にする"));
-  check('既存の口があるキャラには口を足さない', common.includes('const hasMouth = existing.some')
-    && common.includes('if (!hasMouth) {'));
-  check('既存の眉があるキャラには眉を足さない', common.includes('const hasBrow = existing.some')
-    && common.includes('if (!hasBrow) {'));
-  check('桜餅・openEyes・村人は対象外',
-    common.includes('model.userData?.isSakuramochi || model.userData?.openEyes')
-    && common.includes('model.userData?.villagerKind'));
-  check('球の目・円板の目・素材の目すべてが対象',
-    common.includes('determinedEyePairs.push({')
-    && common.includes('model.userData?.mintEyes || model.userData?.foodGlbEyes')
-    && common.includes('addDeterminedFaceParts(model, determinedEyePairs, modelInverse)'));
-  check('追加パーツは輪郭仕上げの対象外(浮き・二重輪郭防止)',
-    (common.match(/userData\.skipCharacterPolish = true;/g) || []).length >= 2
-    && common.includes("brow.userData.determinedFacePart = 'brow'")
-    && common.includes("arc.userData.determinedFacePart = 'mouth'"));
-  // 幾何: 眉の内端は外端より下がる(角度0.42rad、長さ=直径*0.95)
-  const drop = Math.sin(0.42) * 0.95;
-  check('眉の内端が外端より下がる(幾何)', drop > 0.3, `drop=${drop}`);
-  // ω口の全幅は目の直径より小さい(小さい口)
-  const mouthWidth = 0.17 * 0.95 * 2 + 0.17 * 2;
-  check('ω口は目の直径より小さい(幾何)', mouthWidth < 1, `width=${mouthWidth}`);
+  check('共通の決意顔追加関数がない', !common.includes('addDeterminedFaceParts'));
+  check('決意顔の設定値がない', !common.includes('DETERMINED_FACE'));
+  check('determined-brow / determined-mouth を作らない',
+    !common.includes('determined-brow') && !common.includes('determined-mouth')
+    && !common.includes('determinedFacePart'));
+  check('素材の目から眉・口を置く経路がない',
+    !common.includes('mintEyes || model.userData?.foodGlbEyes'));
+  check('円板の目・球の目のまばたき対象化は残る',
+    common.includes('findDiscEyeSets(model, modelInverse)')
+    && common.includes('character-eye-highlight'));
 }
 
-console.log('\nアボカドの精の顔:');
+console.log('\nアボカドの顔:');
 {
-  const mint = fs.readFileSync(path.join(root, 'js/models-mint-monsters.ts'), 'utf8');
   const seg = mint.slice(mint.indexOf("key === 'avocado'"));
-  check('小さいω口が目の下にある', seg.includes('makeMintOmegaMouth(0.032, 0x3a2a1a), 0, h * 0.575'));
-  check('種の下の笑い口は残っていない', !seg.slice(0, 600).includes('makeMintMouth(0.095'));
-  check('ω口は二重付け防止の印付き', mint.includes('arc.userData.mintMouth = true'));
+  check('ω口生成関数がない', !mint.includes('makeMintOmegaMouth'));
+  check('元の笑い口へ戻っている',
+    seg.includes('makeMintMouth(0.095, 0xffe9c9), 0, h * 0.34, d * 0.48'));
+  check('目の下のω口は残っていない', !seg.includes('h * 0.575'));
 }
 
 console.log('\n境界の維持:');
 {
-  const dark = fs.readFileSync(path.join(root, 'js/models-stage14-16.ts'), 'utf8');
+  const dark = read('js/models-stage14-16.ts');
   check('ダークモンブランの目はピンク0xff5c8aのまま',
-    dark.includes('const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a })'));
-  check('ピンクの目ペアも決意顔の対象(色は変えない)',
-    common.includes('hex === 0xff5c8a') && common.includes('pinkEyeCandidates'));
-  check('決意顔は手足を付けない(arm/leg生成なし)',
-    !common.slice(common.indexOf('function addDeterminedFaceParts'),
-      common.indexOf('function enhanceCharacterModel')).match(/arm|leg/i));
+    dark.includes('const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a })')
+    && common.includes('if (hex === 0xff5c8a) return;'));
+  const matcha = read('js/models-name-fix.ts');
+  check('抹茶ロールの太い渦を維持',
+    matcha.includes('matchaSwirl') && matcha.includes('.038'));
+  check('ライブラリ素材は素材そのまま判定を維持',
+    common.includes('function isLibraryModel(model: any): boolean'));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

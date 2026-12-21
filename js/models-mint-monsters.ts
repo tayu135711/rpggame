@@ -132,22 +132,6 @@ function makeMintMouth(r: number, color: number): any {
   return mouth;
 }
 
-/** 小さいω口(∪の弧2つ)。2026/12/19 ユーザー依頼の決意顔 */
-function makeMintOmegaMouth(r: number, color: number): any {
-  const mouth = new THREE.Group();
-  [-1, 1].forEach((side) => {
-    const arc = new THREE.Mesh(
-      new THREE.TorusGeometry(r, r * 0.34, 8, 16, Math.PI), MINT_MOUTH_MAT(color));
-    arc.rotation.z = Math.PI;
-    arc.position.x = side * r * 0.95;
-    arc.userData.skipCharacterPolish = true;
-    arc.userData.mintMouth = true;
-    mouth.add(arc);
-  });
-  mouth.userData.mintMouth = true;
-  return mouth;
-}
-
 function makeMintCheek(r: number): any {
   const cheek = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), MINT_CHEEK_MAT());
   cheek.scale.set(1.25, 0.7, 0.3);
@@ -241,17 +225,16 @@ function addMintMonsterFace(g: any, key: string, w: number, h: number, d: number
     });
     put(makeMintMouth(0.085, 0x7a4322), 0, h * 0.46, d * 0.47);
   } else if (key === 'avocado') {
-    // 種の上に目、目の下・種の上に小さいω口
+    // 種の上に目、種の下側に口(濃い種の上でも読める明るい色)
     // 2026/12/17 修正(全キャラ顔点検): 目が±0.22wと離れて種の端に乗り、
     // 頬が±0.32wで体の輪郭の外へはみ出して浮いて見えた(ケーキ王と同系統)。
     // 目を±0.17w、頬を±0.25wへ寄せる。
-    // 2026/12/19 ユーザー依頼: 参考のアボカドのように、種の下側の
-    // 笑い口をやめ、目の下に小さいω口を置く(怒り眉は共通仕上げが足す)。
+    // 2026/12/21 ユーザー決定で決意顔は全廃。ω口ではなく元の笑い口へ戻す。
     [-1, 1].forEach((side) => {
       eyes.push(put(makeMintEye(0.09), side * w * 0.17, h * 0.7, d * 0.36));
       put(makeMintCheek(0.06), side * w * 0.25, h * 0.56, d * 0.36);
     });
-    put(makeMintOmegaMouth(0.032, 0x3a2a1a), 0, h * 0.575, d * 0.42);
+    put(makeMintMouth(0.095, 0xffe9c9), 0, h * 0.34, d * 0.48);
   }
   if (variant === 'new' && key !== 'cheesecake') {
     // 新種の目印: 頭の飾り(ゆでたまご=星、クロワッサン=バター、アボカド=葉っぱ)

@@ -1,6 +1,6 @@
 /**
  * ライブラリ素材はそのまま(2026/12/21 ユーザー指示)。
- * GLB素材姿には名前記号・進化記号・色寄せ・オーラ輪・決意顔を後付けしない。
+ * GLB素材姿には名前記号・進化記号・色寄せ・オーラ輪・顔パーツを後付けしない。
  * 手組みフォールバック姿の記号定義は残す。数値・判定・報酬・解放・
  * セーブ形式は不変。抹茶ロールの太い渦とダークモンブランのピンク目は維持。
  */
@@ -28,8 +28,8 @@ check('小修正レイヤーは素材姿を飛ばす',
   && small.includes('if (model && model.isObject3D && !library) fix('));
 check('大きな作り直しは素材姿を飛ばす',
   big.includes('if (typeof isLibraryModel === \'function\' && isLibraryModel(model)) return model;'));
-check('決意顔は素材姿へ後付けしない',
-  common.includes('|| isLibraryModel(model)) return 0;'));
+check('決意顔の後付け処理自体がない',
+  !common.includes('addDeterminedFaceParts') && !common.includes('determinedFacePart'));
 check('足元アクセント輪は素材姿へ後付けしない',
   common.includes('options?.accentColor !== undefined && !isLibraryModel(model)'));
 for (const file of ['js/models-food-monsters.ts', 'js/models-food-glb.ts', 'js/models-mint-monsters.ts']) {

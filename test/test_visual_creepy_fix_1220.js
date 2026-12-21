@@ -79,7 +79,7 @@ check('特濃抹茶ロールが以前の濃い緑', small.includes('[0.5, 0.78, 
   check(`大きな作り直しに二重記号 ${kind} がない`, !big.includes(`'${kind}'`));
 });
 check('マスクメロン将軍に後付け将軍記号なし', big.includes('マスクメロン将軍') && !/case 13:[^]*?generalGear/.test(big.split('case 15')[0].split('case 13')[1] || ''));
-check('決意眉が緩んでいる', read('js/models-common.ts').includes('browAngle: 0.42'));
+check('決意顔は全廃されている', !read('js/models-common.ts').includes('DETERMINED_FACE') && !read('js/models-common.ts').includes('addDeterminedFaceParts'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

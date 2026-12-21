@@ -30,10 +30,10 @@ console.log('\nアボカド素材姿の顔:');
   const cheek = seg.match(/makeMintCheek\(0\.06\), side \* w \* ([\d.]+)/);
   check('目の横位置が寄っている(±0.17w)', !!eye && Math.abs(parseFloat(eye[1]) - 0.17) < 1e-9);
   check('頬が輪郭の内側にある(±0.25w)', !!cheek && Math.abs(parseFloat(cheek[1]) - 0.25) < 1e-9);
-  // 2026/12/19: 口は種の下の笑い口から、目の下の小さいω口へ変更(ユーザー依頼)
-  check('目の大きさ・高さは不変、口は小さいω口',
+  // 2026/12/21: 決意顔全廃でω口をやめ、種の下の元の笑い口へ戻した
+  check('目の大きさ・高さは不変、口は元の笑い口',
     seg.includes('makeMintEye(0.09)') && seg.includes('h * 0.7') &&
-    seg.includes('makeMintOmegaMouth(0.032, 0x3a2a1a)'));
+    seg.includes('makeMintMouth(0.095, 0xffe9c9)') && !seg.includes('makeMintOmegaMouth'));
   // ケーキ王の寄せも維持されている(同系統の再発防止)
   const cake = src.slice(src.indexOf("key === 'cheesecake'"), src.indexOf("key === 'croissant'"));
   check('ケーキ王の目±0.14w・頬±0.26wも維持',

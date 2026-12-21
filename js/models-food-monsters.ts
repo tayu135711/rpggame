@@ -70,8 +70,11 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
     skinOffset: [0, -0.94, -1.10], visualSize: [2.01, 1.67, 1.62, 0], },
   // 2026/12/21 ユーザー決定: カニロードを Animated Crab(dercruz926、CC BY 4.0)へ置き換え。
   // 素材そのまま(記号・色寄せなし)。歩行クリップを待機/歩行、攻撃クリップを通常攻撃等へ割り当てる。
-  // クリップ名が素材表記とずれた場合は playFoodMonsterClip の名前パターンで拾う。
-  animatedCrab:   { url: 'images/models/boss-library/animated-crab.glb',   height: 1.4, idle: 'Walk', attack: 'Attack', hit: 'Walk', death: 'Walk', joy: 'Walk', walk: 'Walk' },
+  // 実クリップ名は Derecha(右歩行)/Izquierda(左歩行)/Ataque(攻撃)。
+  // 実測(2026/12/21): スキニング後の実体は bind 箱より下へ0.51沈み、手前へ0.24ずれていた。
+  // skinOffset で足元・中心へ戻し、visualSize は修正後の実測(幅3.09・高さ1.14・奥行き1.72)。
+  animatedCrab:   { url: 'images/models/boss-library/animated-crab.glb',   height: 1.4, idle: 'Derecha', attack: 'Ataque', hit: 'Izquierda', death: 'Izquierda', joy: 'Derecha', walk: 'Derecha',
+    skinOffset: [0, 0.51, 0.24], visualSize: [3.09, 1.14, 1.72, 0], },
   // --- 2026/12/19 Sketchfab素材の新種3体(CC BY 4.0、クレジットは LICENSES.md) ---
   // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
@@ -524,7 +527,7 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
     if (name && ud.foodActions[name]) return name;
     const names = Object.keys(ud.foodActions);
     const patterns: Record<string, RegExp> = {
-      idle: /idle|walk/i, walk: /walk|run|idle/i, attack: /attack|strike|claw|snap/i,
+      idle: /idle|walk|derecha|izquierda/i, walk: /walk|run|idle|derecha|izquierda/i, attack: /attack|strike|claw|snap|ataque/i,
       hit: /hit|hurt|damage/i, death: /death|die|ko|fall/i, joy: /victory|joy|dance|wave|walk/i,
     };
     const hitName = names.find((n) => (patterns[forKind] || /idle|walk/i).test(n));

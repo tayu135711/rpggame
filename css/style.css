@@ -21830,3 +21830,67 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   .nt-fullscreen .nt-bubbles { bottom: 150px; }
   .nt-fullscreen .nt-court-name { display: none; }
 }
+
+/* 2026/12/21 捕獲実習: 既存キャラ(ドーナツリング)の前後を「→」で見せる。
+   左=いまの姿、右=弱った姿/弁当につめた姿。今の側だけ明るくする。 */
+.capture-practice-flow {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin: 6px auto 2px; max-width: 100%;
+}
+.capture-practice-figure {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  width: 132px; min-width: 0; transition: opacity .25s ease, transform .25s ease;
+}
+.capture-practice-figure.dim { opacity: .45; transform: scale(.94); }
+.capture-practice-figure.active { opacity: 1; }
+.capture-practice-portrait {
+  display: flex; align-items: center; justify-content: center;
+  width: 96px; height: 96px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, rgb(255,248,238) 0 58%, rgb(246,223,194) 100%);
+  box-shadow: inset 0 0 0 3px rgba(190,140,80,.35), 0 3px 8px rgba(0,0,0,.15);
+}
+.capture-practice-portrait.weak .capture-practice-icon { transform: rotate(-9deg) scale(.92); filter: saturate(.65); }
+.capture-practice-icon { width: 84px; height: 84px; object-fit: contain; display: block; }
+.capture-practice-caption { font-size: 12px; font-weight: 900; color: var(--fridge-c5); line-height: 1.25; text-align: center; white-space: nowrap; }
+.capture-practice-arrow { font-size: 30px; font-weight: 900; color: var(--fridge-c7); flex: none; }
+/* 弁当箱の絵: ふたを開けた箱の中に既存キャラが入っている */
+.capture-practice-bento {
+  position: relative; display: flex; align-items: flex-end; justify-content: center;
+  width: 112px; height: 96px;
+}
+.capture-practice-bento::before {
+  content: ''; position: absolute; left: 2px; right: 2px; bottom: 4px; height: 52px;
+  background: linear-gradient(180deg, rgb(217,138,75) 0 18%, rgb(184,100,44) 18% 100%);
+  border: 3px solid rgb(138,74,31); border-radius: 8px 8px 14px 14px;
+  box-shadow: 0 4px 8px rgba(0,0,0,.2);
+}
+.capture-practice-bento-lid {
+  position: absolute; left: 8px; top: 2px; width: 62px; height: 16px;
+  background: rgb(232,163,95); border: 3px solid rgb(138,74,31); border-radius: 8px;
+  transform: rotate(-18deg); transform-origin: left bottom;
+}
+.capture-practice-bento-rice {
+  position: absolute; left: 14px; right: 14px; bottom: 12px; height: 18px;
+  background: rgb(255,253,246); border-radius: 50% 50% 8px 8px;
+  box-shadow: inset 0 -4px 0 rgba(210,190,150,.55);
+}
+.capture-practice-bento-icon {
+  position: relative; z-index: 1; width: 62px; height: 62px; object-fit: contain;
+  margin-bottom: 20px; display: block;
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  .capture-practice-flow { gap: 4px; margin: 2px auto 0; }
+  .capture-practice-figure { width: 104px; gap: 1px; }
+  .capture-practice-portrait { width: 64px; height: 64px; }
+  .capture-practice-icon { width: 56px; height: 56px; }
+  .capture-practice-caption { font-size: 12px; }
+  .capture-practice-arrow { font-size: 22px; }
+  .capture-practice-bento { width: 88px; height: 64px; }
+  .capture-practice-bento::before { height: 36px; bottom: 2px; }
+  .capture-practice-bento-lid { width: 46px; height: 12px; top: 0; }
+  .capture-practice-bento-rice { height: 12px; bottom: 8px; }
+  .capture-practice-bento-icon { width: 42px; height: 42px; margin-bottom: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture-practice-figure { transition: none; }
+}

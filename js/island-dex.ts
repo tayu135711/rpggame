@@ -1268,6 +1268,54 @@ function practiceHeadHtml(label: string, step: number, total: number): string {
         </div>`;
 }
 
+
+/* 捕獲実習の相手は仮の姿ではなく既存キャラで見せる(2026/12/21 実機フィードバック)。
+   ドーナツリングはステージ1(ケーキのしま)の通常プールで序盤に出会え、捕まえられ
+   (catchMod 1.2)、輪の姿が一目で分かるため練習相手に使う。図鑑と同じアイコン生成
+   (getMonsterTypeIconUrl)を流用するので、新規素材は増えない。 */
+const CAPTURE_PRACTICE_OPPONENT_NAME = 'ドーナツリング';
+function capturePracticeOpponentIconHtml(className: string): string {
+  const type = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES))
+    ? ENEMY_TYPES.find((t: any) => t && t.name === CAPTURE_PRACTICE_OPPONENT_NAME)
+    : null;
+  const iconUrl = type && typeof getMonsterTypeIconUrl === 'function'
+    ? getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false)
+    : '';
+  // アイコンが作れない環境だけ従来の丸い姿へ落とす(通常は既存キャラの絵が出る)
+  if (!iconUrl) return practiceFoodHtml('#f2b8c6');
+  return `<img class="${className}" src="${iconUrl}" alt="${CAPTURE_PRACTICE_OPPONENT_NAME}">`;
+}
+/** 「これが → こうなる」を絵で見せる前後表示。phase で今どちらかを光らせる */
+function capturePracticeFlowHtml(phase: 'weaken' | 'pack', hpPct: number, result: 'success' | 'fail' | null): string {
+  const weakened = hpPct < 100;
+  const leftActive = phase === 'weaken' ? !weakened : result !== 'success';
+  const rightActive = !leftActive;
+  const leftCaption = phase === 'weaken' && !weakened
+    ? `元気な${CAPTURE_PRACTICE_OPPONENT_NAME}`
+    : `弱った${CAPTURE_PRACTICE_OPPONENT_NAME}`;
+  const rightHtml = phase === 'weaken'
+    ? `<span class="capture-practice-figure${rightActive ? ' active' : ' dim'}">
+        <span class="capture-practice-portrait weak">${capturePracticeOpponentIconHtml('capture-practice-icon')}</span>
+        <span class="capture-practice-caption">弱った${CAPTURE_PRACTICE_OPPONENT_NAME}</span>
+      </span>`
+    : `<span class="capture-practice-figure${rightActive ? ' active' : ' dim'}">
+        <span class="capture-practice-bento" aria-hidden="true">
+          <span class="capture-practice-bento-lid"></span>
+          ${capturePracticeOpponentIconHtml('capture-practice-bento-icon')}
+          <span class="capture-practice-bento-rice"></span>
+        </span>
+        <span class="capture-practice-caption">${result === 'success' ? '弁当につめた！ 仲間だよ' : '弁当につめて仲間に'}</span>
+      </span>`;
+  return `<div class="capture-practice-flow" aria-label="${leftCaption}から${phase === 'weaken' ? `弱った${CAPTURE_PRACTICE_OPPONENT_NAME}` : '弁当につめた状態'}への変化">
+      <span class="capture-practice-figure${leftActive ? ' active' : ' dim'}">
+        <span class="capture-practice-portrait${weakened ? ' weak' : ''}">${capturePracticeOpponentIconHtml('capture-practice-icon')}</span>
+        <span class="capture-practice-caption">${leftCaption}</span>
+      </span>
+      <span class="capture-practice-arrow" aria-hidden="true">→</span>
+      ${rightHtml}
+    </div>`;
+}
+
 /** 捕獲の実習を開く。onProceed は実習を終える/飛ばしたあとに本番へ進む処理(見直し時は null) */
 function openCapturePractice(onProceed: (() => void) | null): void {
   const overlay = makePracticeOverlay('capture-practice', '捕獲の実習');
@@ -1305,8 +1353,8 @@ function openCapturePractice(onProceed: (() => void) | null): void {
     if (step === 1) {
       body = `
         <div class="fridge-practice-title">① てきを弱らせる</div>
-        <p class="fridge-practice-text">まずは練習だよ。本番の「弁当につめる」回数は使わないから、損はしないよ。<br>HPが少ないほど弁当に入りやすい。でも倒しきると、つめられなくなるよ。</p>
-        <div class="fridge-practice-stage">${practiceFoodHtml('#f2b8c6')}</div>
+        <p class="fridge-practice-text">まずは練習だよ。相手はステージ1で出会う${CAPTURE_PRACTICE_OPPONENT_NAME}。本番の「弁当につめる」回数は使わないから、損はしないよ。<br>HPが少ないほど弁当に入りやすい。でも倒しきると、つめられなくなるよ。</p>
+        ${capturePracticeFlowHtml('weaken', hpPct, null)}
         <div class="practice-hpbar" aria-label="練習のてきのHP"><span style="width:${hpPct}%"></span></div>
         <p class="fridge-practice-text">${hpPct >= 100 ? '練習のてきは元気いっぱい。こうげきして弱らせてみよう。' : '弱ってきた！ このくらいが、つめどきだよ。'}</p>
         <div class="fridge-practice-actions">
@@ -1317,7 +1365,7 @@ function openCapturePractice(onProceed: (() => void) | null): void {
     } else if (step === 2) {
       body = `
         <div class="fridge-practice-title">② 弁当につめる</div>
-        <div class="fridge-practice-stage">${practiceFoodHtml('#f2b8c6')}${result === 'success' ? '<span class="practice-bento">弁当</span>' : ''}</div>
+        ${capturePracticeFlowHtml('pack', hpPct, result)}
         <div class="practice-hpbar" aria-label="練習のてきのHP"><span style="width:${hpPct}%"></span></div>
         ${result === null
           ? `<p class="fridge-practice-text">いまの成功率は約${Math.round(practiceChance() * 100)}%の目安だよ。弁当箱を投げてみよう。</p>
@@ -1338,6 +1386,7 @@ function openCapturePractice(onProceed: (() => void) | null): void {
     } else {
       body = `
         <div class="fridge-practice-title">③ 覚えること</div>
+        ${capturePracticeFlowHtml('pack', 25, 'success')}
         <ul class="fridge-practice-list">
           <li>HPが少ないほど、弁当に入りやすい</li>
           <li>倒しきると、つめられなくなる</li>

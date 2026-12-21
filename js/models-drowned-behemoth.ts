@@ -190,6 +190,7 @@ function buildBehemothModel(): any {
   g.userData.behemothCurrent = null;
   g.userData.behemothPlayedFor = {};
   playBehemothClip(g, 'idle');
+  mixer.update(0); // 生成直後の1回撮影でも待機姿勢を反映する(2026/12/21)
   return g;
 }
 

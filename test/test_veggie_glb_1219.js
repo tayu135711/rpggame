@@ -53,7 +53,9 @@ check('ニワトリ番長の旧chickenBlob対応付けは外れている', !food
 check('ブロッコリーはfood-monsters素材', foodMonsters.includes("'もりもりブロッコリー': { build: 'broccoli' }"));
 check('ねこバナナはfood-monsters素材', foodMonsters.includes("'ねこバナナ':           { build: 'catBanana' }"));
 check('にんじんナイトはfood-monsters素材', foodMonsters.includes("'にんじんナイト':       { build: 'carrotKnight' }"));
-check('ねこバナナはfitBoxで正規化する', foodMonsters.includes('fitBox: { min: [-0.15, 3.3, -0.6]'));
+check('ねこバナナは実頂点fitBoxで正規化する', foodMonsters.includes('fitBox: { min: [-0.359, 3.751, -0.662], size: [1.236, 2.147, 1.177] }'));
+check('fitBox素材もmeasuredSizeを持つ', foodMonsters.includes('} else if (def.fitBox) {') && foodMonsters.includes('width: def.fitBox.size[0] * s, height: def.height'));
+check('素材モデルは生成直後に待機姿勢を反映する', foodMonsters.includes('mixer.update(0);'));
 check('素材モデルは画面外判定で消えない', foodMonsters.includes('o.frustumCulled = false;'));
 
 // 出現プール

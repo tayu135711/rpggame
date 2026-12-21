@@ -21894,3 +21894,7 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 @media (prefers-reduced-motion: reduce) {
   .capture-practice-figure { transition: none; }
 }
+
+/* イベント106 証拠集め3D探索(2026/12/21) */
+.nt-field-3d { padding: 0; overflow: hidden; }
+.nt-field-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }

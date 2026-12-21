@@ -58,12 +58,10 @@ check('高野豆腐将軍の小修正側に将軍記号なし', !/48: \(g, b\) =
 //    左寄り・浮き・埋没した。読めない記号は残さない)。装備名は別物。
 check('クラーケンに王冠記号を付けない', !small.includes("'krakenCrown'"));
 
-// 6. 抹茶ロールだけ実機フィードバックで以前の姿へ戻す(2026/12/21)。
-//    PR #698 で細く淡くした渦リングと特濃の色寄せを、太い渦・濃い緑へ戻した。
-//    他のキャラの見た目修正は戻さない。
-check('抹茶ロールの渦が以前の太さ(0.038)', small.includes("'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038"));
-check('抹茶ロールの渦が以前の大きさ・濃さ', small.includes('[0.36, ev ? 0x1e4a22 : 0x2f5a28]'));
-check('特濃抹茶ロールが以前の濃い緑', small.includes('[0.5, 0.78, 0.5], { lerpTo: 0x1e4a22, lerpAmt: 0.35 }'));
+// 6. 抹茶ロールは中の渦の後付けを外す(2026/12/21 ユーザー訂正)。
+//    本体のクリーム端面が渦を持つため、同心円リングは付けない。特濃の濃い緑は維持。
+check('抹茶ロールに渦リングの後付けがない', !small.includes("'matchaSwirl'"));
+check('特濃抹茶ロールが濃い緑', small.includes('[0.5, 0.78, 0.5], { lerpTo: 0x1e4a22, lerpAmt: 0.35 }'));
 
 // 7. 全キャラ点検(2026/12/21): 本体にある記号の二重付けを外した
 ['donutRingFront','tartBerry','grapeWing','bigClaw','ebiTail','gyozaPleat',

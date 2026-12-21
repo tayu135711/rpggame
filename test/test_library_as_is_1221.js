@@ -2,7 +2,7 @@
  * ライブラリ素材はそのまま(2026/12/21 ユーザー指示)。
  * GLB素材姿には名前記号・進化記号・色寄せ・オーラ輪・顔パーツを後付けしない。
  * 手組みフォールバック姿の記号定義は残す。数値・判定・報酬・解放・
- * セーブ形式は不変。抹茶ロールの太い渦とダークモンブランのピンク目は維持。
+ * セーブ形式は不変。抹茶ロールの渦後付けなしとダークモンブランのピンク目は維持。
  */
 const fs = require('fs');
 const path = require('path');
@@ -43,8 +43,7 @@ check('かがみもちに餅スタックを重ねない', !big.includes("'mochiB
 // 2026/12/21 ユーザー訂正: かがみもちさまは元のライブラリに目だけ付ける
 check('かがみもちさまは目だけ(頬・口なし)',
   read('js/models-food-glb.ts').includes('元のライブラリ素材に目だけ付ける'));
-check('抹茶ロールの太い渦を維持',
-  small.includes("'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038"));
+check('抹茶ロールに渦リングの後付けがない', !small.includes("'matchaSwirl'"));
 check('ダークモンブランの目はピンク0xff5c8aを維持',
   read('js/models-stage14-16.ts').includes('const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff5c8a })'));
 

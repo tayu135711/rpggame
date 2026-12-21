@@ -291,17 +291,12 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
       { metalness: 0.6, roughness: 0.25 }, Math.PI);
     nfSphere(g, 'tartTiara', 0.04, 0xff5c8a, b.cx, b.top - b.h * 0.04, b.front - b.d * 0.06, [1, 1.3, 0.6]);
   },
-  // 抹茶ロール: 渦を強く。特濃は濃い緑
-  // 2026/12/21: 実機確認で前の見た目がよいとのことで、PR #698 で細く淡くした
-  // リングと特濃の色寄せを、抹茶ロールだけ以前の太い渦・濃い緑へ戻す。
+  // 抹茶ロール: 特濃は濃い緑だけ。中身の渦は本体(クリームの端面+中心の四角)が
+  // 持っているため、後付けの渦リングは付けない(2026/12/21 ユーザー訂正:
+  // 「中の渦がいらない」。的のような同心円になっていた)。
   4: (g, b, ev) => {
+    void b;
     if (ev) nameFixTint(g, [0.5, 0.78, 0.5], { lerpTo: 0x1e4a22, lerpAmt: 0.35 });
-    const z = b.front - b.d * 0.22;
-    const cy = b.bottom + b.h * 0.52;
-    [[0.36, ev ? 0x1e4a22 : 0x2f5a28], [0.27, 0xfff6e0], [0.18, ev ? 0x1e4a22 : 0x3a6e32], [0.09, 0xfff6e0]]
-      .forEach(([fr, col]) => {
-        nfTorus(g, 'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038, col as number, b.cx, cy, z);
-      });
   },
   // 7 たい焼き忍者: 赤V帯・金の輪・星は2026/12/20に除去(素材の顔をそのまま出す)
   // 羊羹将軍 / 大将軍羊羹

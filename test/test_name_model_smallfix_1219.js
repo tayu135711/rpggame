@@ -108,7 +108,6 @@ function bodyColorOf(model) {
     [43, false, 'kakigoriBowl', 'いちごかき氷の器'],
     [50, false, 'xiaolongbaoFuse', '小籠包ボムの導火線'],
     [2, true, 'steam', 'アツアツの湯気'],
-    [4, false, 'matchaSwirl', '抹茶ロールの渦'],
     [32, false, 'anpanSesame', 'あんぱん地蔵の胡麻'],
     [24, true, 'cheeseIn', 'チーズインのとろけ'],
     [34, false, 'pretzelShield', 'プレッツェル騎士の盾'],
@@ -182,7 +181,9 @@ function bodyColorOf(model) {
   ctx.installNameFixModels();
   const m = ctx.ENEMY_TYPES[4].build();
   const grooves = propsOf(m).filter((k) => k === 'matchaSwirl').length;
-  check('二重インストールでも渦が重ならない', grooves === 4, `swirls=${grooves}`);
+  check('二重インストールでも渦の後付けが付かない', grooves === 0, `swirls=${grooves}`);
+  const evGrooves = propsOf(ctx.ENEMY_TYPES[4].evolvedBuild()).filter((k) => k === 'matchaSwirl').length;
+  check('特濃抹茶ロールにも渦の後付けが付かない', evGrooves === 0, `swirls=${evGrooves}`);
 }
 
 // ムキムキマンの筋肉(生成関数側)

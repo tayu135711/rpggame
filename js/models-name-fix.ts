@@ -591,7 +591,7 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     // テクスチャ素材のため上限1だと倍率が効かず暗いままだった(2026/12/20)。
     // maxColor で上限を緩め、複製時の明るさ補正(models-food-monsters.ts)と
     // 合わせて実効約1.95/1.65/1.38倍にする。
-    nameFixTint(g, [1.45, 1.32, 1.18], { emissive: 0x6e3d16, emissiveIntensity: 0.4, maxColor: 1.8 }); // 2026/12/21 全点検: 白飛び・単色化を抑える
+    nameFixTint(g, [1.45, 1.32, 1.18], { emissive: 0x6e3d16, emissiveIntensity: 0.4, maxColor: 2.4 }); // 2026/12/21 全点検: 白飛び・単色化を抑える
     // アイシングの縁取り(頭と胴の輪郭)
     // 2026/12/19 サイズ感点検: 実測寸法基準になり飾りが体に付くようになったため、
     // 頭の輪郭に合う大きさへ縮小(従来は体の後ろに浮いて見えていなかった)

@@ -115,7 +115,7 @@ const apparent = (m) => lum(m.color) + (m.emissive ? lum(m.emissive) * (m.emissi
   check('買う個数は個数・確認画面でだけ出る',
     shop.includes("itemShopScreen === 'confirm'") && shop.includes('買う個数'));
   const nameFix = read('js/models-name-fix.ts');
-  check('わたあめの綿は顔を避けて頭の周り・脇にある', nameFix.includes('fluffSpots'));
+  check('わたあめに浮く綿球を付けない(2026/12/21 全点検)', !nameFix.includes('fluffSpots'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

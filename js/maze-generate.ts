@@ -13935,7 +13935,15 @@ function placeFieldBossMarker(marker: any, topY: number, scale: number, worldSiz
   marker.scale.set(local, local, 1);
 }
 
-function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiveHex: number = 0xff8a3d, intensity: number = 0.28): void {
+function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiveHex: number = 0xff8a3d, intensity: number = 0.28, respectLibraryAsIs: boolean = false): void {
+  // 2026/12/21 ユーザー実機指摘: 怒りのジンジャーブレッド将軍が真っピンク単色。
+  // ライブラリ素材は素材そのままがユーザー決定のため、EX色違い(respectLibraryAsIs)
+  // ではテクスチャ素材へ色寄せ・発光上書きをしない。未解放シルエット
+  // (intensity 0.95、正体を隠す)と鮮度・第2形態の状態表示は従来どおり。
+  if (respectLibraryAsIs && intensity <= 0.7) {
+    const ud = mesh && mesh.userData;
+    if (ud && (ud.isFoodMonster || ud.isFoodGlb || ud.isMintMonster)) return;
+  }
   const tint = new THREE.Color(colorHex);
   const emissive = new THREE.Color(emissiveHex);
   mesh.traverse((child: any) => {
@@ -13961,6 +13969,9 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
     });
   });
 }
+// 戦闘側(battle-scene/battle-effects)が window 経由で呼ぶため公開する。
+// 未公開だったため戦闘用モデルのEX色違い・鮮度・第2形態の再着色が効いていなかった。
+if (typeof window !== 'undefined') (window as any).applyColorVariantToMesh = applyColorVariantToMesh;
 
 /**
  * 光らせず、スーパーの値引きシールらしさだけでレア個体を知らせる。

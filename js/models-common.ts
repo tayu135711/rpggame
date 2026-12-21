@@ -1627,10 +1627,10 @@ if (typeof window !== 'undefined') (window as any).createGroundShadow = createGr
      ピンクの目もそのまま)。数値・判定・セーブ形式は不変
 ========================================================== */
 const DETERMINED_FACE = {
-  browAngle: 0.58,      // 眉の傾き(rad)。内側が下がる
+  browAngle: 0.42,      // 眉の傾き(rad)。内側が下がる(2026/12/21 全点検: 怒りすぎて気持ち悪いため緩める)
   browLenRatio: 0.95,   // 眉の長さ(目の直径に対する割合)
-  browThickRatio: 0.17, // 眉の太さ(目の直径に対する割合)
-  browLiftRatio: 0.8,   // 眉の中心の高さ(目の中心から直径比)
+  browThickRatio: 0.13, // 眉の太さ(目の直径に対する割合)
+  browLiftRatio: 0.72,  // 眉の中心の高さ(目の中心から直径比)
   mouthArcRatio: 0.17,  // ω口の弧1つの半径(目の直径に対する割合)
   mouthDropRatio: 0.88, // ω口の高さ(目の中心から下へ直径比)
   color: 0x2a1c22,

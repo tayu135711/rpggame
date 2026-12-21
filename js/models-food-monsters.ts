@@ -73,8 +73,11 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
   // 軽量化済み(テクスチャ256〜512px・JPEG化、法線/UV/スキン重みの量子化)。
   broccoli:       { url: 'images/models/food-glb/broccoli.glb',      height: 1.5, idle: 'Swag', attack: 'Swag', hit: 'Swag', death: 'Swag', joy: 'Swag' },
+  // 2026/12/21 全キャラ見た目点検: 待機姿勢の実頂点で測り直した外接箱。
+  // 旧fitBoxは足元が約0.28浮き、measuredSizeも無いため、bind箱基準の
+  // アイコン・図鑑・戦闘正規化で消える/浮く経路があった。
   catBanana:      { url: 'images/models/food-glb/cat-banana.glb',    height: 1.35, idle: 'metarigAction.001', attack: 'metarigAction.001', hit: 'metarigAction.001', death: 'metarigAction.001', joy: 'metarigAction.001',
-    fitBox: { min: [-0.15, 3.3, -0.6], size: [1.15, 2.2, 1.2] } },
+    fitBox: { min: [-0.359, 3.751, -0.662], size: [1.236, 2.147, 1.177] } },
   carrotKnight:   { url: 'images/models/food-glb/carrot-knight.glb', height: 1.55, idle: 'ArmatureAction.001', attack: 'ArmatureAction.001', hit: 'ArmatureAction.001', death: 'ArmatureAction.001', joy: 'ArmatureAction.001' },
 };
 
@@ -321,6 +324,14 @@ function buildFoodMonsterModel(key: string): any | null {
       // 沈み・中心ずれは上で補正済みなので bottom/centerX は0
       depth: def.visualSize[2], bottom: 0, centerX: 0,
     };
+  } else if (def.fitBox) {
+    // 2026/12/21: fitBoxだけの素材(ねこバナナ)も、正規化後の実寸を
+    // measuredSizeとして渡す。fitBoxで足元=0・中心=0へ寄せ済み。
+    const s = def.height / def.fitBox.size[1];
+    g.userData.measuredSize = {
+      width: def.fitBox.size[0] * s, height: def.height,
+      depth: def.fitBox.size[2] * s, bottom: 0, centerX: 0,
+    };
   }
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨があればそれを指す。
   const bone = (name: string) => root.getObjectByName(name) || null;
@@ -340,6 +351,9 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.foodCurrent = null;
   g.userData.foodPlayedFor = {};
   playFoodMonsterClip(g, 'idle');
+  // 2026/12/21: 生成直後の1回撮影(アイコン等)でも待機姿勢を反映する。
+  // ねこバナナは骨変形前ジオメトリが原点から大きくずれ、更新前だと消えた。
+  mixer.update(0);
   return g;
 }
 

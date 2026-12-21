@@ -113,5 +113,19 @@ check('図鑑ビューアはEscapeで閉じ後ろへ伝えない',
 check('図鑑ビューアのピンチはtouchcancelで基準を捨てる',
   dex.includes("dexViewerCanvasWrapEl.addEventListener('touchcancel'"));
 
+// 捕獲実習の見た目(2026/12/21 実機フィードバック): 既存キャラ+前後の絵
+check('捕獲実習の相手は既存キャラ(ドーナツリング)',
+  dex.includes("const CAPTURE_PRACTICE_OPPONENT_NAME = 'ドーナツリング';")
+  && dex.includes('ENEMY_TYPES.find((t: any) => t && t.name === CAPTURE_PRACTICE_OPPONENT_NAME)')
+  && dex.includes('getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false)'));
+check('捕獲実習は前後を矢印で見せる',
+  dex.includes("capturePracticeFlowHtml('weaken', hpPct, null)")
+  && dex.includes("capturePracticeFlowHtml('pack', hpPct, result)")
+  && dex.includes('capture-practice-arrow')
+  && dex.includes('弁当につめた！ 仲間だよ'));
+check('捕獲実習の前後表示はスマホ横持ちでも一画面に収まる寸法',
+  css.includes('.capture-practice-flow {')
+  && /@media \(orientation: landscape\) and \(max-height: 430px\) \{[\s\S]*?\.capture-practice-portrait \{ width: 64px; height: 64px; \}/.test(css));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

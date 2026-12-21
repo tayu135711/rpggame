@@ -331,6 +331,19 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.legR = bone('Foot.R') || dummy();
   g.userData.head = bone('Head') || bone('Head3') || dummy();
   g.userData.headGroup = g.userData.head;
+  // 2026/12/21 実機指摘「ブリトーファイターは全然拳で殴ってこない」:
+  // 素材は内蔵クリップ1本(Take 001)だけで殴るクリップが無く、腕骨の名前も
+  // Taco_cha_LeftArm 等で armL/armR の UpperArm.L 引きに当たらずダミーに
+  // なっていたため、外側の平手打ちの腕振りが画面に出ていなかった。
+  // 拳の骨を別に保持し、ミキサー更新後に拳の構え→突きを重ねる
+  // (applyBurritoPunchOverlay)。攻撃時間・当たる瞬間は変えない。
+  if (key === 'tacoFighter') {
+    g.userData.burritoPunchBones = {
+      spine: bone('Taco_cha_Spine'),
+      leftArm: bone('Taco_cha_LeftArm'), leftForeArm: bone('Taco_cha_LeftForeArm'), leftHand: bone('Taco_cha_LeftHand'),
+      rightArm: bone('Taco_cha_RightArm'), rightForeArm: bone('Taco_cha_RightForeArm'), rightHand: bone('Taco_cha_RightHand'),
+    };
+  }
 
   const mixer = new THREE.AnimationMixer(root);
   const actions: Record<string, any> = {};
@@ -341,6 +354,102 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.foodPlayedFor = {};
   playFoodMonsterClip(g, 'idle');
   return g;
+}
+
+
+/**
+ * ブリトーファイターの拳モーション(2026/12/21 実機指摘)。
+ * 内蔵クリップは Take 001 の1本だけで殴る動きが無いため、ミキサーの
+ * 後で腕骨を「構え(ガード)→引き→当たる瞬間に前へ突き出す→戻る」へ
+ * 向け直す。向きはモデル正面(+z)基準の希望方向へ骨を寄せる方式で、
+ * 骨のローカル軸に依存しない。通常=右ストレート、とくぎ(smash)と
+ * 必殺(slash/ボス必殺)=両拳、炎・EX・味方化も同じ素材キーで効く。
+ * 攻撃時間・当たる瞬間(各モーション既定の比率)・数値は変えない。
+ */
+function burritoPunchPose(t: number, type: string, bossUltimate: boolean): { guard: number; windup: number; thrust: number; doublePunch: boolean } {
+  const x = Math.max(0, Math.min(1, t));
+  const strike = type === 'slap' ? 0.68 : type === 'smash' ? 0.56 : type === 'slash' ? 0.5
+    : type === 'doubleSlap' ? 0.645 : type === 'normal' ? 0.62 : 0.6;
+  const seg = (a: number, b: number) => {
+    const p = Math.max(0, Math.min(1, (x - a) / Math.max(0.01, b - a)));
+    return p * p * (3 - 2 * p);
+  };
+  const thrustStart = Math.max(0.1, strike - 0.17);
+  const thrustIn = seg(thrustStart, strike);
+  const thrustOut = seg(strike + 0.07, 1);
+  const thrust = thrustIn * (1 - thrustOut);
+  const windup = seg(0.05, thrustStart) * (1 - thrustIn) * (1 - thrustOut);
+  const guard = seg(0, 0.16) * (1 - seg(0.84, 1));
+  return { guard, windup, thrust, doublePunch: bossUltimate || type === 'smash' || type === 'slash' };
+}
+
+function aimBurritoBone(model: any, bone: any, child: any, dir: [number, number, number], amount: number): void {
+  if (!bone || !child || amount <= 0.001) return;
+  model.updateMatrixWorld(true);
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  bone.getWorldPosition(from);
+  child.getWorldPosition(to);
+  const current = to.sub(from);
+  if (current.lengthSq() < 1e-8) return;
+  current.normalize();
+  const modelQuat = new THREE.Quaternion();
+  model.getWorldQuaternion(modelQuat);
+  const desired = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().applyQuaternion(modelQuat);
+  const turn = new THREE.Quaternion().setFromUnitVectors(current, desired);
+  const partial = new THREE.Quaternion().slerp(turn, Math.min(1, amount));
+  const boneWorldQuat = new THREE.Quaternion();
+  bone.getWorldQuaternion(boneWorldQuat);
+  const parentWorldQuat = new THREE.Quaternion();
+  if (bone.parent) bone.parent.getWorldQuaternion(parentWorldQuat);
+  bone.quaternion.copy(parentWorldQuat.invert().multiply(partial.multiply(boneWorldQuat))).normalize();
+  bone.updateMatrixWorld(true);
+}
+
+function applyBurritoPunchOverlay(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  const bones = ud && ud.burritoPunchBones;
+  const atk = ud && ud.atkAnim;
+  if (!bones || !atk || typeof atk.start !== 'number' || typeof atk.duration !== 'number' || atk.duration <= 0) return;
+  const t = (elapsedMs - atk.start) / atk.duration;
+  if (t < 0 || t > 1) return;
+  const pose = burritoPunchPose(t, String(atk.type || 'normal'), !!atk.bossUltimate);
+  // 右拳: ガード→後ろへ引く→正面へまっすぐ突き出す(拳が相手を向く)
+  aimBurritoBone(model, bones.rightArm, bones.rightForeArm, [-0.5, -0.62, 0.42], pose.guard * 0.85);
+  aimBurritoBone(model, bones.rightForeArm, bones.rightHand, [0.28, 0.82, 0.5], pose.guard * 0.9);
+  aimBurritoBone(model, bones.rightArm, bones.rightForeArm, [-0.72, -0.38, -0.5], pose.windup);
+  aimBurritoBone(model, bones.rightForeArm, bones.rightHand, [0.35, 0.85, -0.25], pose.windup);
+  aimBurritoBone(model, bones.rightArm, bones.rightForeArm, [0.16, -0.05, 1], pose.thrust);
+  aimBurritoBone(model, bones.rightForeArm, bones.rightHand, [0.04, 0.03, 1], pose.thrust);
+  if (pose.doublePunch) {
+    // とくぎ・必殺は両拳をそろえて突き出す
+    aimBurritoBone(model, bones.leftArm, bones.leftForeArm, [0.5, -0.62, 0.42], pose.guard * 0.85);
+    aimBurritoBone(model, bones.leftForeArm, bones.leftHand, [-0.28, 0.82, 0.5], pose.guard * 0.9);
+    aimBurritoBone(model, bones.leftArm, bones.leftForeArm, [0.72, -0.38, -0.5], pose.windup);
+    aimBurritoBone(model, bones.leftForeArm, bones.leftHand, [-0.35, 0.85, -0.25], pose.windup);
+    aimBurritoBone(model, bones.leftArm, bones.leftForeArm, [-0.16, -0.05, 1], pose.thrust);
+    aimBurritoBone(model, bones.leftForeArm, bones.leftHand, [-0.04, 0.03, 1], pose.thrust);
+  } else {
+    // 左拳は顔の前でガードしたまま(格闘家の構え)
+    aimBurritoBone(model, bones.leftArm, bones.leftForeArm, [0.52, -0.6, 0.45], Math.max(pose.guard, pose.thrust) * 0.9);
+    aimBurritoBone(model, bones.leftForeArm, bones.leftHand, [-0.3, 0.85, 0.48], Math.max(pose.guard, pose.thrust) * 0.95);
+  }
+  // 体のひねり: 引くとき右肩を下げて溜め、突くとき肩を入れる
+  if (bones.spine) {
+    const twist = -0.2 * pose.windup + 0.26 * pose.thrust;
+    if (Math.abs(twist) > 0.001) {
+      const modelQuat = new THREE.Quaternion();
+      model.getWorldQuaternion(modelQuat);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(modelQuat);
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, twist);
+      const spineWorldQuat = new THREE.Quaternion();
+      bones.spine.getWorldQuaternion(spineWorldQuat);
+      const parentWorldQuat = new THREE.Quaternion();
+      if (bones.spine.parent) bones.spine.parent.getWorldQuaternion(parentWorldQuat);
+      bones.spine.quaternion.copy(parentWorldQuat.invert().multiply(turn.multiply(spineWorldQuat))).normalize();
+      bones.spine.updateMatrixWorld(true);
+    }
+  }
 }
 
 /**
@@ -452,6 +561,8 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
   ud.foodLastMs = elapsedMs;
   const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
   ud.foodMixer.update(dt);
+  // ブリトーの拳はミキサーの後で重ねる(先だと内蔵クリップに上書きされる)
+  if (ud.foodMonsterKey === 'tacoFighter') applyBurritoPunchOverlay(model, elapsedMs);
 }
 
 /**
@@ -505,5 +616,6 @@ function installFoodMonsterModels(): void {
 (window as any).buildFoodMonsterModel = buildFoodMonsterModel;
 (window as any).playFoodMonsterClip = playFoodMonsterClip;
 (window as any).updateFoodMonsterMixer = updateFoodMonsterMixer;
+(window as any).burritoPunchPose = burritoPunchPose;
 (window as any).installFoodMonsterModels = installFoodMonsterModels;
 installFoodMonsterModels();

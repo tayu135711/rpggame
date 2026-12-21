@@ -2847,12 +2847,14 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // クラーケン: 内蔵 Spin は必殺側の見せ場に残し、通常は触手の重い bodyslam。
   'クラーケン大王': { signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
   '深海のクラーケン大王': { signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
-  // ブリトー: 格闘家のフットワーク zigzag + 左右交互のパンチ(alternate)。
+  // ブリトー: 格闘家のフットワーク zigzag + 拳の構え→右ストレート
+  // (2026/12/21: 拳は models-food-monsters.ts の骨オーバーレイで出す。
+  //  内蔵クリップ1本だけで腕骨もダミーだったため拳が動いて見えなかった)。
   // 2026/12/20: ブリトーは「軽快な速さ」方向。flavorFreq: 4 で zigzag を
   // 2往復のフットワークにし、横ずれは最大 0.20*1.35=0.27、上下は動かない
   // ので接地は崩れない。待機も速く(idleSpeed 1.45/進化形 1.5)。
   'ブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', flavorAmp: 1.35, flavorFreq: 4, idleStyle: 'bounce', idleSpeed: 1.45, idleAmp: 1.15, armStyle: 'alternate', hitStyle: 'recoil', hitAmp: 1.15, defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
-  '炎のブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.5, idleAmp: 1.2, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
+  '炎のブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.5, idleAmp: 1.2, armStyle: 'alternate', hitStyle: 'spin', hitAmp: 1.25, defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
   // まるパン: 丸い体を潰して跳ねる smash + squash。ブリトーの軽快さと逆の重さ。
   // 2026/12/20: まるパンは「遅く・大きく潰れる」方向。flavorAmp 1.3 で
   // 縦は最大 1-0.22*1.3=0.714 倍まで潰れ、横は +20.8% 膨らむ。上下の
@@ -5798,6 +5800,9 @@ const ULTIMATE_WEAPON_CONFIGS = {
   pincer:       { style: 'clamp',  color: 0xc98a5a },
   spikes:       { style: 'thrust', color: 0x2a1830 },
   lavasword:    { style: 'slash',  color: 0xff5a1a },
+  // 2026/12/21 実機指摘: ブリトーの必殺は「辛いサルサの拳」。浮いた溶岩剣ではなく
+  // 炎の拳にする。style は slash のまま(攻撃時間1500ms・当たる瞬間0.5は不変)。
+  salsafist:    { style: 'slash',  color: 0xff5a1a },
   breadclub:    { style: 'smash',  color: 0xd8a860 },
   goldscissors: { style: 'clamp',  color: 0xe8c840 },
   paddle:       { style: 'smash',  color: 0xf0ead8 },
@@ -5818,7 +5823,26 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
   });
   const glowMat = (c: number) => new THREE.MeshBasicMaterial({ color: c });
 
-  if (weaponKey === 'sword' || weaponKey === 'lavasword') {
+  if (weaponKey === 'salsafist') {
+    // 炎の拳: 大きな拳(球+指の節)を振りの向きへ出す。剣は出さない。
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), glowMat(color));
+    fist.scale.set(1, 1.12, 0.92);
+    fist.position.y = 0.55;
+    g.add(fist);
+    const aura = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32 }));
+    aura.scale.copy(fist.scale);
+    aura.position.y = 0.55;
+    g.add(aura);
+    [-0.18, -0.06, 0.06, 0.18].forEach((fx) => {
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), glowMat(0xffc14e));
+      knuckle.position.set(fx, 0.88, 0.1);
+      g.add(knuckle);
+    });
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 10), mat(0x7a2a12, { roughness: 0.7, metalness: 0.05 }));
+    cuff.position.y = 0.12;
+    g.add(cuff);
+  } else if (weaponKey === 'sword' || weaponKey === 'lavasword') {
     const glow = weaponKey === 'lavasword';
     const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.32, 8), mat(0x3a281a, { roughness: 0.7, metalness: 0.05 }));
     hilt.position.y = 0.16;

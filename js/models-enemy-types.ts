@@ -630,7 +630,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonMoveName: '海の幸を よぶ',
     evolvedName: '深海のクラーケン大王', evolvedBuild: buildKrakenKing },
   { name: 'ブリトーファイター', color: 0xe8c86a, build: buildTacoFighter, baseHp: 250, captureBaseHp: 294, atk: 30, catchMod: 0.45, element: 'fire',
-    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'サルサパンチ', ultimateMotion: 'lavasword',
+    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'サルサパンチ', ultimateMotion: 'salsafist',
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: '辛いサルサの拳で全体攻撃。やけどとおこりを付ける',
     summonAllyIndices: [19, 26],

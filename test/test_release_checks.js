@@ -94,8 +94,9 @@ if (fs.existsSync(imgDir)) {
   // 2026/12/13: 裏ボスGLBとFood_Monsters・Mint素材の追加で上限を14MBへ。
   // 2026/12/19: ライブラリ素材ボス8体(軽量化済み合計約4.6MB)の追加で16MBへ。
   // 2026/12/19: Sketchfab素材5点(とうもろこし等、軽量化済み合計約3.2MB)の追加で19MBへ。
+  // 2026/12/21: カニロード用 Animated Crab(約0.7MB、軽量化でスキニングが崩れるため素材のまま)の追加で20MBへ。
   // モデルは戦闘前に先読みする形で、起動時の全読み込みには含めない。
-  check('画像・3Dモデルの合計が 19MB 以下', imgBytes / 1e6 <= 19, (imgBytes / 1e6).toFixed(2) + 'MB');
+  check('画像・3Dモデルの合計が 20MB 以下', imgBytes / 1e6 <= 20, (imgBytes / 1e6).toFixed(2) + 'MB');
 }
 check('viewport に user-scalable=no が無い・スマホ向け設定(viewport-fit)がある', /<meta name="viewport"[^>]*width=device-width/.test(read('index.html')));
 {

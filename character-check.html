@@ -192,12 +192,15 @@
   function snapshot(model) {
     var box = new THREE.Box3().setFromObject(model);
     var h = box.max.y - box.min.y;
-    var scale = (h > 0.1) ? Math.min(1.7 / h, 2.2) : 1;
+    var w = box.max.x - box.min.x;
+    // 2026/12/21: 横長の素材(にぎり・カステラ・団子)が左右で切れていたため幅でも合わせる
+    var scale = (h > 0.1 && w > 0.1) ? Math.min(1.7 / h, 1.7 / w, 2.2) : 1;
     model.scale.set(scale, scale, scale);
-    // 高さの中心を 0.85 あたりに合わせる
+    // 高さと横の中心を合わせる
     var box2 = new THREE.Box3().setFromObject(model);
     var cy = (box2.max.y + box2.min.y) / 2;
-    model.position.set(0, 0.85 - cy, 0);
+    var cx = (box2.max.x + box2.min.x) / 2;
+    model.position.set(-cx, 0.85 - cy, 0);
     model.rotation.y = 0;
     scene.add(model);
     renderer.render(scene, camera);
@@ -270,7 +273,31 @@
     });
   }
 
-  loadScriptsInOrder(scripts).then(function () {
+  // 2026/12/21 全キャラ見た目点検: GLB素材を先に読み込んでから撮る。
+  // 以前は読み込み前の手組み姿(丸い玉など)で撮れてしまい、素材キャラの
+  // 本当の姿が確認できなかった。読み込みに失敗した素材は手組み姿のまま。
+  function preloadGlbAssets() {
+    var jobs = [];
+    function addAll(defs, loader) {
+      if (!defs || typeof loader !== 'function') return;
+      Object.keys(defs).forEach(function (key) {
+        try { jobs.push(Promise.resolve(loader(key)).catch(function () { return false; })); } catch (e) {}
+      });
+    }
+    addAll(window.FOOD_MONSTER_DEFS, window.loadFoodMonsterAsset);
+    addAll(window.FOOD_GLB_DEFS, window.loadFoodGlbAsset);
+    addAll(window.MINT_MONSTER_DEFS, window.loadMintMonsterAsset);
+    ['preloadDragonGlb', 'preloadStoneGolemGlb', 'preloadBehemothGlb'].forEach(function (name) {
+      if (typeof window[name] === 'function') {
+        try { jobs.push(Promise.resolve(window[name]()).catch(function () { return false; })); } catch (e) {}
+      }
+    });
+    setStatus('素材モデルを読み込んでいます…（' + jobs.length + '件）');
+    var timeout = new Promise(function (resolve) { setTimeout(resolve, 45000); });
+    return Promise.race([Promise.all(jobs), timeout]);
+  }
+
+  loadScriptsInOrder(scripts).then(preloadGlbAssets).then(function () {
     if (typeof THREE === 'undefined') throw new Error('THREE が読めませんでした');
     if (typeof window.ENEMY_TYPES === 'undefined') throw new Error('ENEMY_TYPES が読めませんでした');
     if (typeof window.ensureModelArmNodes !== 'function' && typeof ensureModelArmNodes !== 'function') {

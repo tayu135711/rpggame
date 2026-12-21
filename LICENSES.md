@@ -263,7 +263,14 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：大きさ・向きの調整（modified）。顔は素材のまま。
   クレジット表記："ChickenAndEgg" by KeitoToto (https://sketchfab.com/3d-models/chickenandegg-3e40ef02e3eb4e4faf41671a37190a63), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
 
-### モーション付きボス素材8点（3Dキャラクターモデル、2026-12-19追加）
+### モーション付きボス素材（3Dキャラクターモデル、2026-12-19追加、2026-12-21にカニロード追加）
+
+- カニロード：作者 dercruz926、素材 "Animated Crab"（ステージ9ボス「カニロード」／進化形「真紅のカニロード」、EX「怒りのカニロード」、
+  `images/models/boss-library/animated-crab.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://sketchfab.com/3d-models/animated-crab-bbfe14b8698d4cdf901f90536b7d4e1e 。確認日 2026-12-21。
+  改変：大きさなどの改変（modified）。記号・色寄せは足さず素材の姿のまま使う。
+  クレジット表記："Animated Crab" by dercruz926 (https://sketchfab.com/3d-models/animated-crab-bbfe14b8698d4cdf901f90536b7d4e1e), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（大きさなどの改変）
 
 - ジンジャーブレッド将軍：作者 aimee、素材 "Gingerbread Man"（ステージ2ボス「ジンジャーブレッド将軍」、
   `images/models/boss-library/gingerbread-man.glb`）。

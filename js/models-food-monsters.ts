@@ -68,6 +68,10 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   // visualSize は中心ずれ修正後の実測(幅2.01・高さ1.67・奥行き1.62・足元0)。
   cuteGhost:      { url: 'images/models/boss-library/cute-ghost.glb',      height: 1.5, idle: 'Idle', attack: 'Wave', hit: 'Scared', death: 'Scared', joy: 'Wave',
     skinOffset: [0, -0.94, -1.10], visualSize: [2.01, 1.67, 1.62, 0], },
+  // 2026/12/21 ユーザー決定: カニロードを Animated Crab(dercruz926、CC BY 4.0)へ置き換え。
+  // 素材そのまま(記号・色寄せなし)。歩行クリップを待機/歩行、攻撃クリップを通常攻撃等へ割り当てる。
+  // クリップ名が素材表記とずれた場合は playFoodMonsterClip の名前パターンで拾う。
+  animatedCrab:   { url: 'images/models/boss-library/animated-crab.glb',   height: 1.4, idle: 'Walk', attack: 'Attack', hit: 'Walk', death: 'Walk', joy: 'Walk', walk: 'Walk' },
   // --- 2026/12/19 Sketchfab素材の新種3体(CC BY 4.0、クレジットは LICENSES.md) ---
   // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
@@ -99,6 +103,8 @@ const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   'バーガーファイター': { build: 'hamburguerFighter', evolvedBuild: 'hamburguerFighter' },
   'パンプキンナイト': { build: 'pumpkinKnight', evolvedBuild: 'pumpkinKnight' },
   'わたあめおばけ': { build: 'cuteGhost', evolvedBuild: 'cuteGhost' },
+  // 2026/12/21: カニロード/真紅のカニロードも同じ素材のまま(真紅の色寄せは素材姿には付けない)
+  'カニロード': { build: 'animatedCrab', evolvedBuild: 'animatedCrab' },
   // 2026/12/17: あおカニ大王(旧ギョロリ大王)と するめん は、素材姿(fishBlob/fishBig・
   // squidle)が世界観・名前と合わないため対応付けを外し、手組み姿へ戻した
   // (ユーザー指示)。素材ファイル自体は削除していない。
@@ -511,6 +517,21 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
   if (kind === 'walk' && !clipName) {
     clipName = Object.keys(ud.foodActions).find((name) => /walk|run/i.test(name)) || def.idle;
   }
+  // 2026/12/21: 素材のクリップ名が定義とずれた場合の名前パターン解決
+  // (Animated Crab 等、歩行/攻撃クリップの実名が素材ごとに違うもの)。
+  // 正確な名前があればそれを優先し、無いときだけ意味の近いクリップへ寄せる。
+  const resolveClip = (name: string, forKind: string): string => {
+    if (name && ud.foodActions[name]) return name;
+    const names = Object.keys(ud.foodActions);
+    const patterns: Record<string, RegExp> = {
+      idle: /idle|walk/i, walk: /walk|run|idle/i, attack: /attack|strike|claw|snap/i,
+      hit: /hit|hurt|damage/i, death: /death|die|ko|fall/i, joy: /victory|joy|dance|wave|walk/i,
+    };
+    const hitName = names.find((n) => (patterns[forKind] || /idle|walk/i).test(n));
+    if (hitName) return hitName;
+    return names.find((n) => /idle|walk/i.test(n)) || names[0] || name;
+  };
+  clipName = resolveClip(clipName, kind);
   const next = ud.foodActions[clipName];
   if (!next) return;
   const prev = ud.foodCurrent;
@@ -542,7 +563,7 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
   next.play();
   ud.foodCurrent = next;
   if (kind !== 'idle' && kind !== 'death' && kind !== 'walk') {
-    const idle = ud.foodActions[def.idle];
+    const idle = ud.foodActions[resolveClip(def.idle, 'idle')];
     const mixer = ud.foodMixer;
     const onFinished = (e: any) => {
       if (e.action !== next) return;

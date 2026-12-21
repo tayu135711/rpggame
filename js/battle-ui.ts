@@ -975,7 +975,8 @@ function setActionButtons(enabled: boolean): void {
     // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族は通常攻撃も
     // 全体なので、ボタン表示も実判定に合わせて「全体こうげき」にする。
     const normalAoe = !!(activeFighter && isAllAttacksAoeType(activeFighter.typeRef, activeFighter.name));
-    setCmdLabel(btnNormalAtk, normalAoe ? '全体こうげき' : 'こうげき');
+    // スマホ横持ち740pxで「全体こうげき」が省略表示になるため短くする
+    setCmdLabel(btnNormalAtk, normalAoe ? '全体攻撃' : 'こうげき');
   }
   if (btnAllOut) btnAllOut.disabled = !enabled || coopBattle;
   if (btnSkill) btnSkill.disabled      = !enabled;

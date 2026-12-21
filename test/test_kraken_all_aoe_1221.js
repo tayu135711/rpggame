@@ -94,8 +94,8 @@ check('対戦は既存仕様どおり単体例外',
   && onlineRoom.includes('※対戦では単体'));
 
 console.log('== 表示・sim ==');
-check('通常攻撃ボタンが全体こうげき表示になる',
-  battleUi.includes("setCmdLabel(btnNormalAtk, normalAoe ? '全体こうげき' : 'こうげき');"));
+check('通常攻撃ボタンが全体攻撃表示になる(スマホ横持ちで省略されない短さ)',
+  battleUi.includes("setCmdLabel(btnNormalAtk, normalAoe ? '全体攻撃' : 'こうげき');"));
 check('図鑑とくせいに全攻撃全体(対戦例外つき)',
   dex.includes('type.allAttacksAoe')
   && config.includes('とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（対戦では単体）'));

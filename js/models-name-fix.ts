@@ -329,14 +329,15 @@ const NAME_FIX_BY_IDX: Record<number, NameFixFn> = {
     nfSphere(g, 'tartTiara', 0.05, 0xff5c8a, b.cx, b.top - b.h * 0.02, b.front - b.d * 0.06, [1, 1.3, 0.6]);
   },
   // 抹茶ロール: 渦を強く。特濃は濃い緑
+  // 2026/12/21: 実機確認で前の見た目がよいとのことで、PR #698 で細く淡くした
+  // リングと特濃の色寄せを、抹茶ロールだけ以前の太い渦・濃い緑へ戻す。
   4: (g, b, ev) => {
-    if (ev) nameFixTint(g, [0.62, 0.85, 0.62], { lerpTo: 0x2a5a30, lerpAmt: 0.22 });
+    if (ev) nameFixTint(g, [0.5, 0.78, 0.5], { lerpTo: 0x1e4a22, lerpAmt: 0.35 });
     const z = b.front - b.d * 0.22;
     const cy = b.bottom + b.h * 0.52;
-    // 2026/12/20: リングを細く淡くし、顔の面を広く残す
-    [[0.3, ev ? 0x2a5a30 : 0x4a7a42], [0.22, 0xfff6e0], [0.14, ev ? 0x2a5a30 : 0x5a8a52], [0.07, 0xfff6e0]]
+    [[0.36, ev ? 0x1e4a22 : 0x2f5a28], [0.27, 0xfff6e0], [0.18, ev ? 0x1e4a22 : 0x3a6e32], [0.09, 0xfff6e0]]
       .forEach(([fr, col]) => {
-        nfTorus(g, 'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.022, col as number, b.cx, cy, z);
+        nfTorus(g, 'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038, col as number, b.cx, cy, z);
       });
   },
   // 7 たい焼き忍者: 赤V帯・金の輪・星は2026/12/20に除去(素材の顔をそのまま出す)

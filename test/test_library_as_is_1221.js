@@ -37,8 +37,9 @@ for (const file of ['js/models-food-monsters.ts', 'js/models-food-glb.ts', 'js/m
     !read(file).includes('addAuraRing(model, 0xffd9a0'));
 }
 check('手組みフォールバック用の記号定義は残る',
-  small.includes("'cottonStick'") && small.includes("'rainbowArc'")
-  && big.includes("'mochiBase'"));
+  small.includes("'cottonStick'") && small.includes("'rainbowArc'"));
+// かがみもちの餅スタックは全キャラ点検(2026/12/21)で二重付けとして外した
+check('かがみもちに餅スタックを重ねない', !big.includes("'mochiBase'"));
 check('抹茶ロールの太い渦を維持',
   small.includes("'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038"));
 check('ダークモンブランの目はピンク0xff5c8aを維持',

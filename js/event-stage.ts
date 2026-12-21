@@ -1176,6 +1176,116 @@ function openNutritionTrialEvent(): void {
   const FIELD_SPOTS = [
     { x: 16, y: 34 }, { x: 84, y: 34 }, { x: 16, y: 76 }, { x: 84, y: 76 },
   ];
+  // 証拠集めの3D探索(2026/12/21 ユーザー指摘): 村を3Dで歩いて集める。
+  // 位置は従来の%座標をそのまま世界座標へ写し、判定・流れは変えない。
+  const setupField3d = (canvas: HTMLCanvasElement, evidence: NutritionTrialEvidence[], got: Set<string>) => {
+    const T = (window as any).THREE || (typeof THREE !== 'undefined' ? THREE : null);
+    if (!T) return null;
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true });
+    const scene = new T.Scene();
+    scene.background = new T.Color(0x87b8d8);
+    const camera = new T.PerspectiveCamera(50, 1.8, 0.1, 80);
+    scene.add(new T.AmbientLight(0xffffff, 0.9));
+    const sun = new T.DirectionalLight(0xffe8c0, 0.8);
+    sun.position.set(6, 10, 4);
+    scene.add(sun);
+    const mat = (color: number) => new T.MeshLambertMaterial({ color });
+    const wx = (x: number) => (x - 50) / 5;
+    const wz = (y: number) => (y - 55) / 5;
+    const ground = new T.Mesh(new T.BoxGeometry(22, 0.2, 18), mat(0x6fae5a));
+    ground.position.y = -0.1;
+    scene.add(ground);
+    const house = (x: number, y: number, w: number, d: number, color: number, roof: number) => {
+      const g = new T.Group();
+      const body = new T.Mesh(new T.BoxGeometry(w, 2.2, d), mat(color));
+      body.position.y = 1.1;
+      g.add(body);
+      const top = new T.Mesh(new T.ConeGeometry(Math.max(w, d) * 0.72, 1.4, 4), mat(roof));
+      top.position.y = 2.9;
+      top.rotation.y = Math.PI / 4;
+      g.add(top);
+      g.position.set(wx(x), 0, wz(y));
+      scene.add(g);
+    };
+    house(50, 12, 5, 3.4, 0xf2e2c4, 0xb8543c); // 集会所
+    house(36, 48, 3, 2.6, 0xf7ead0, 0x7a9e4f);
+    house(64, 48, 3, 2.6, 0xf7ead0, 0x4f7a9e);
+    [[18, 22], [82, 22], [50, 78]].forEach(([x, y]) => {
+      const trunk = new T.Mesh(new T.CylinderGeometry(0.16, 0.2, 1.1, 8), mat(0x7a5230));
+      trunk.position.set(wx(x!), 0.55, wz(y!));
+      scene.add(trunk);
+      const leaf = new T.Mesh(new T.SphereGeometry(0.95, 14, 12), mat(0x3f8e4f));
+      leaf.position.set(wx(x!), 1.9, wz(y!));
+      scene.add(leaf);
+    });
+    const markers: any[] = [];
+    evidence.forEach((ev, i) => {
+      if (got.has(ev.id)) return;
+      const sp = FIELD_SPOTS[i % FIELD_SPOTS.length]!;
+      const marker = new T.Mesh(
+        new T.OctahedronGeometry(0.42),
+        new T.MeshLambertMaterial({ color: 0xffc93c, emissive: 0x8a5a00 }));
+      marker.position.set(wx(sp.x), 1.15, wz(sp.y));
+      scene.add(marker);
+      markers.push(marker);
+    });
+    let player: any = null;
+    try {
+      if (typeof (window as any).buildHeroModel === 'function') {
+        player = (window as any).buildHeroModel((window as any).TRAINER);
+      }
+    } catch (e) { player = null; }
+    if (!player) {
+      player = new T.Group();
+      const body = new T.Mesh(new T.CylinderGeometry(0.34, 0.5, 1.0, 12), mat(0x2e8c96));
+      body.position.y = 0.7;
+      player.add(body);
+      const head = new T.Mesh(new T.SphereGeometry(0.36, 16, 12), mat(0xffd6b2));
+      head.position.y = 1.55;
+      player.add(head);
+    }
+    try {
+      const box = new T.Box3().setFromObject(player);
+      const h = box.max.y - box.min.y;
+      if (h > 0.01) player.scale.multiplyScalar(1.9 / h);
+      const box2 = new T.Box3().setFromObject(player);
+      player.position.y -= box2.min.y;
+    } catch (e) { /* 大きさ調整に失敗しても表示は続ける */ }
+    const baseY = player.position.y;
+    scene.add(player);
+    let lastX = 50;
+    return {
+      draw: (x: number, y: number, walking: boolean) => {
+        const w = canvas.clientWidth || 640;
+        const h = canvas.clientHeight || 320;
+        if (canvas.width !== w || canvas.height !== h) {
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+        }
+        player.position.x = wx(x);
+        player.position.z = wz(y);
+        player.position.y = baseY + (walking ? Math.abs(Math.sin(performance.now() / 110)) * 0.09 : 0);
+        if (Math.abs(x - lastX) > 0.01) player.rotation.y = x > lastX ? Math.PI / 2 : -Math.PI / 2;
+        lastX = x;
+        markers.forEach((m, i) => {
+          m.rotation.y += 0.05;
+          m.position.y = 1.15 + Math.sin(performance.now() / 320 + i) * 0.14;
+        });
+        camera.position.set(wx(x), 7.5, wz(y) + 8.5);
+        camera.lookAt(wx(x), 0.8, wz(y) - 1.5);
+        renderer.render(scene, camera);
+      },
+      dispose: () => {
+        scene.traverse((obj: any) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose && m.dispose());
+        });
+        renderer.dispose();
+      },
+    };
+  };
+
   const showEvidence = (note = '') => {
     const a = act();
     const spotsHtml = a.evidence.map((ev, i) => {
@@ -1192,15 +1302,9 @@ function openNutritionTrialEvent(): void {
       : `<span class="nt-field-hud-item">${evidenceIcon(ev.id)}</span>`).join('');
     render(storyMode ? `${a.title} 証拠集め` : '証拠を集める', `
       <p class="nutrition-trial-lead">村を歩いて証拠を集めよう。近づくと調べられるよ。（${collected.size}/${a.evidence.length}）</p>
-      <div class="nt-field" data-nt-field>
-        <div class="nt-field-hall"><span>集会所</span></div>
-        <div class="nt-field-house h1"></div>
-        <div class="nt-field-house h2"></div>
-        <div class="nt-field-tree t1"></div>
-        <div class="nt-field-tree t2"></div>
-        <div class="nt-field-tree t3"></div>
-        ${spotsHtml}
-        <div class="nt-field-player" data-nt-player><div class="nt-field-player-cap"></div></div>
+      <div class="nt-field nt-field-3d" data-nt-field>
+        <canvas class="nt-field-canvas" data-nt-field-canvas aria-label="村を歩いて証拠を集める3D探索"></canvas>
+        <div class="nt-field-player" data-nt-player hidden></div>
         <div class="nt-field-dpad">
           <button type="button" data-nt-dir="up" aria-label="上へ">▲</button>
           <button type="button" data-nt-dir="left" aria-label="左へ">◀</button>
@@ -1219,6 +1323,8 @@ function openNutritionTrialEvent(): void {
     const playerEl = overlay.querySelector<HTMLElement>('[data-nt-player]');
     const promptEl = overlay.querySelector<HTMLElement>('[data-nt-prompt]');
     if (!fieldEl || !playerEl || !promptEl) return;
+    const fieldCanvas = overlay.querySelector<HTMLCanvasElement>('[data-nt-field-canvas]');
+    const field3d = fieldCanvas ? setupField3d(fieldCanvas, a.evidence, collected) : null;
     const pos = fieldPos;
     let target: { x: number; y: number } | null = null;
     const keys = new Set<string>();
@@ -1301,6 +1407,7 @@ function openNutritionTrialEvent(): void {
       }
       playerEl.style.left = `${pos.x}%`;
       playerEl.style.top = `${pos.y}%`;
+      if (field3d) field3d.draw(pos.x, pos.y, !!(vx || vy));
       updatePrompt();
       raf = requestAnimationFrame(step);
     };
@@ -1344,6 +1451,7 @@ function openNutritionTrialEvent(): void {
     updatePrompt();
     raf = requestAnimationFrame(step);
     nutritionTrialFieldCleanup = () => {
+      if (field3d) field3d.dispose();
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);

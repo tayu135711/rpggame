@@ -192,5 +192,8 @@ check('突きつけ場面は実キャラ(主人公の姿と村人NPC)で表示�
 check('話者の弾みで実キャラが床へ沈まず、3D資源を片付ける',
   eventSrc.includes('ntBaseY') && eventSrc.includes('scene.traverse'));
 
+check('証拠集めは3D探索で歩いて集める',
+  eventSrc.includes('setupField3d') && eventSrc.includes('nt-field-canvas'));
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

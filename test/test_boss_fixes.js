@@ -174,7 +174,7 @@ check('HP50%以下のため確率は 0.2', /const BOSS_ULTIMATE_CHARGE_CHANCE_LO
 check('HP50%以下の属性とくぎ率は 0.25', /const BOSS_SKILL_CHANCE_LOW_HP = 0\.25;/.test(uiSrc));
 check('ため成功で「○○は 力を ためている…」と出す', uiSrc.includes('は 力を ためている…'));
 check('ため成功で spawnBossChargeGlow を呼ぶ', /spawnBossChargeGlow\(mesh, bossElement\)/.test(uiSrc));
-check('ため抽選は8か所から呼ばれる(龍の咆哮・ブレス・まねる後を含む)', (uiSrc.match(/maybeChargeBossUltimate\(e\)/g) || []).length === 8);
+check('ため抽選は9か所から呼ばれる(龍の咆哮・ブレス・まねる後・全攻撃全体化を含む)', (uiSrc.match(/maybeChargeBossUltimate\(e\)/g) || []).length === 9);
 const actionCore = uiSrc.slice(uiSrc.indexOf('async function performEnemyActionCore'));
 check('ボスの必殺技の即時抽選が無い', !/Math\.random\(\) < BOSS_ULTIMATE_CHANCE/.test(actionCore));
 check('ターンの開始時にクールダウンを1減らす', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) e\.ultimateCooldown = \(e\.ultimateCooldown \|\| 0\) - 1;/.test(uiSrc));

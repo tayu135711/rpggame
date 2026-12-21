@@ -287,8 +287,8 @@ check('戦闘: 終了でボーナスが手放され、ヘッダーのチップ�
 // (鮮度はもとから7箇所。テストは「鮮度と同じ数」も同時に assert する)
 // 2026/12/08 修正(夜間監査): 7→8。8箇所目は★5王冠の追撃で、本撃と同じ式で
 // 引き直すようになったため鮮度と対で増えた正当な配線。
-check('戦闘: ダメージ式への配線は battle-commands.ts に8箇所、battle-coop.ts に1箇所(鮮度と同じ場所・同じ数)',
-  fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === 8
+check('戦闘: ダメージ式への配線は battle-commands.ts に9箇所、battle-coop.ts に1箇所(鮮度と同じ場所・同じ数・全攻撃全体化含む)',
+  fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === 9
   && fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === fsx('js/battle-commands.ts').split('getFreshnessAtkMult(').length - 1
   && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === 1
   && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === fsx('js/battle-coop.ts').split('getFreshnessAtkMult(').length - 1);

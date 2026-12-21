@@ -49,7 +49,7 @@ check('showDamagePopup に名前ラベルの引数がある', body.includes("lab
 check('名前ラベルを数字の上に付ける', body.includes("labelEl.className = 'damage-popup-label'") && body.includes('labelEl.textContent = label'));
 }
 check('敵の攻撃で味方が受けた数字は本人の位置に出る',
-uiSrc.includes("window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0)"));
+uiSrc.includes("window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, !!opts?.multi, '', opts?.multi ? target.name : '', target.hp <= 0)"));
 check('敵の通常攻撃の数字も本人の位置に出る',
 uiSrc.includes("window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel, false, '', '', target.hp <= 0)"));
 check('ボス必殺技の全体攻撃の数字に味方の名前が付く',

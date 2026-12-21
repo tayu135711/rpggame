@@ -1427,6 +1427,25 @@ const ELEMENT_ATK_STAB = 1.25;
  */
 const SKILL_ATTACK_POWER_BONUS = 1.3;
 
+/**
+ * 2026/12/21 追加(ユーザー決定): クラーケン大王は通常攻撃・とくぎ・必殺の
+ * すべてが全体攻撃。MPなしの通常攻撃まで全体になるため、1体あたりの
+ * 威力は単体攻撃より落とす(全体化の代償)。とくぎはMPを使うぶん
+ * 通常攻撃より高くする。敵側のとくぎ式には SKILL_ATTACK_POWER_BONUS が
+ * 乗らないため、同じ 0.8 でも敵と仲間で実効倍率は異なる。
+ * 進化形「深海のクラーケン大王」とEX「怒りのクラーケン大王」は
+ * 同じ種族定義(typeRef)を使うため同じ扱いになる。名前での判定は、
+ * フラグを持たない旧アリーナ登録スナップショットでも効かせるためのもの。
+ */
+const ALL_ATTACKS_AOE_NORMAL_MULT = 0.55;
+const ALL_ATTACKS_AOE_SKILL_MULT = 0.8;
+const ALL_ATTACKS_AOE_DESC = 'とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（対戦では単体）';
+function isAllAttacksAoeType(type: any, typeName?: string): boolean {
+  if (type && type.allAttacksAoe) return true;
+  const name = typeName || (type && type.name);
+  return name === 'クラーケン大王' || name === '深海のクラーケン大王' || name === '怒りのクラーケン大王';
+}
+
 /* =========================================================
    バトルコマンド仕様 (2026/07/23 仕様変更)
    旧: ターン属性ローテーション方式(炎→水→自然→闇→光→つかまえる循環)は廃止。
@@ -1752,7 +1771,10 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/12/19 追加: ライブラリ素材ボス8体の専用とくぎ(旧ボスと同じ数値・役割)。
   'ジンジャーブレッド将軍': { role: 'debuff', name: 'ジンジャーの重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'ぷかぷかいか':           { role: 'attack', name: 'うつし身のいかすみ', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: '一番おそく、敵のとくぎをまねる（MPはその技の分）' },
-  'クラーケン大王':     { role: 'heal', name: 'クラーケンの恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  // 2026/12/21 変更(ユーザー決定): 全攻撃全体化のため全体回復から全体攻撃へ。
+  // dmgMult は ALL_ATTACKS_AOE_SKILL_MULT と同値(定義だけ抜き出すテストでも
+  // 読めるよう数値で書き、一致は test_kraken_all_aoe_1221 で固定する)。
+  'クラーケン大王':     { role: 'attack', name: '触手の大波', dmgMult: 0.8, aoe: true, mpCost: 9, effectElement: 'water', motion: 'smash', desc: 'てき全員に 触手の大波で こうげきする' },
   'ブリトーファイター':   { role: 'attack', name: 'サルサグリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
   'まるパンファイター':   { role: 'attack', name: 'まるパン大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.18, confuseTurns: 2, desc: 'てき全員に 大爆発。こんらんさせる' },
   'バーガーファイター': { role: 'attack', name: 'バーガー大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に バーガーの大行進。おこらせる' },
@@ -3715,8 +3737,8 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     ultimate: ['いかすみジェット！！ 前が 見えまい！！'],
   },
   'クラーケン大王': {
-    attack: ['触手で 巻きついてやる！', '海の底へ 引きずり込むぞ！'],
-    skill: ['大王の 恵みを みせよう……'],
+    attack: ['触手は 全員に届くぞ！', '逃げ場など ないわ！'],
+    skill: ['触手の大波を みせよう……'],
     ultimate: ['触手クラッシュ！！ どくも おまけだ！！'],
   },
   'ブリトーファイター': {
@@ -4650,6 +4672,10 @@ window.MAX_CAPTURE_USES = MAX_CAPTURE_USES;
 window.SKILL_UNLOCK_LEVEL = SKILL_UNLOCK_LEVEL;
 window.ELEMENT_ATK_STAB = ELEMENT_ATK_STAB;
 window.SKILL_ATTACK_POWER_BONUS = SKILL_ATTACK_POWER_BONUS;
+(window as any).ALL_ATTACKS_AOE_NORMAL_MULT = ALL_ATTACKS_AOE_NORMAL_MULT;
+(window as any).ALL_ATTACKS_AOE_SKILL_MULT = ALL_ATTACKS_AOE_SKILL_MULT;
+(window as any).ALL_ATTACKS_AOE_DESC = ALL_ATTACKS_AOE_DESC;
+(window as any).isAllAttacksAoeType = isAllAttacksAoeType;
 window.DEFEND_DAMAGE_REDUCTION = DEFEND_DAMAGE_REDUCTION;
 window.getDefenseStat = getDefenseStat;
 window.HEAL_SPOT_TRIGGER_DIST = HEAL_SPOT_TRIGGER_DIST;

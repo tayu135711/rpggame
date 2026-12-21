@@ -684,7 +684,23 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
           ? Number(cmd.target.slice('minion'.length)) : -1;
         const targetMinion = coopResolveMinionTarget(state, pickedMinion);
         const dmg = Math.max(1, Math.round(f.atk * atkMult * rand(0.9, 1.2)));
-        if (targetMinion >= 0) {
+        // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族(クラーケン大王)は
+        // 協力でも通常攻撃が全体。スナップショットに新項目は足さず種族名で判定する
+        // (旧クライアント・バックエンドの検証で項目が落ちる事故を避ける)。
+        // 1体あたりの威力は通常戦闘と同じ全体化の代償で落とす。
+        const coopAllAttacksAoe = typeof isAllAttacksAoeType === 'function'
+          && isAllAttacksAoeType(null, f.typeName);
+        if (coopAllAttacksAoe) {
+          const aoeDmg = Math.max(1, Math.round(dmg * ALL_ATTACKS_AOE_NORMAL_MULT));
+          coopDamageToBoss(state, aoeDmg, f.element, events, f.name, actor.idx, false, false, undefined, { aoeHit: true });
+          state.minions.forEach((m, mi) => {
+            if (m.hp > 0) {
+              const dealt = Math.max(1, Math.round(aoeDmg * coopMinionDefMult(m)));
+              m.hp = Math.max(0, m.hp - dealt);
+              events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dealt, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, targetRef: `minion${mi}`, element: f.element, aoeHit: true, targetDown: m.hp <= 0, text: `${def.minionName || 'しもべ'}にも ${dealt} ダメージ` });
+            }
+          });
+        } else if (targetMinion >= 0) {
           // 2026/12/15 修正(残り点検): ぼうぎょダウン倍率後の実量を表示する
           const dealt = Math.max(1, Math.round(dmg * coopMinionDefMult(state.minions[targetMinion])));
           state.minions[targetMinion]!.hp = Math.max(0, state.minions[targetMinion]!.hp - dealt);

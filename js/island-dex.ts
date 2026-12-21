@@ -206,10 +206,15 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     if (r?.skillUnlocked && r.learnedSkill) {
       elSkillNotice.style.display = 'block';
       elSkillNotice.textContent = `とくぎ「${r.learnedSkill.name}」を おぼえた！`;
-    } else if ((fighter.typeRef as any)?.thornCounter && typeof (window as any).URCHIN_THORN_DESC === 'string') {
+    } else if (((fighter.typeRef as any)?.thornCounter && typeof (window as any).URCHIN_THORN_DESC === 'string')
+      || ((fighter.typeRef as any)?.allAttacksAoe && typeof (window as any).ALL_ATTACKS_AOE_DESC === 'string')) {
       // 2026/12/10 追加(うに大王のとげの反撃): とくせいの説明をステータスに出す
+      // 2026/12/21 追加: 全攻撃全体(クラーケン大王)も出す(両方あれば両方)。
       elSkillNotice.style.display = 'block';
-      elSkillNotice.textContent = (window as any).URCHIN_THORN_DESC;
+      elSkillNotice.textContent = [
+        (fighter.typeRef as any)?.allAttacksAoe ? (window as any).ALL_ATTACKS_AOE_DESC : '',
+        (fighter.typeRef as any)?.thornCounter ? (window as any).URCHIN_THORN_DESC : '',
+      ].filter(Boolean).join(' ');
     } else {
       elSkillNotice.style.display = 'none';
     }
@@ -3264,16 +3269,25 @@ function buildDexSignatureEquipHtml(type: any): string {
   `;
 }
 
-/** 2026/12/10 追加(うに大王のとげの反撃): とくせいを持つ種だけ図鑑に説明を出す */
+/** 2026/12/10 追加(うに大王のとげの反撃): とくせいを持つ種だけ図鑑に説明を出す。
+ *  2026/12/21 追加: 全攻撃全体(クラーケン大王)も同じ枠に出す。 */
 function buildDexThornCounterHtml(type: any): string {
-  if (!type || !type.thornCounter) return '';
-  const desc = (typeof (window as any).URCHIN_THORN_DESC === 'string')
-    ? (window as any).URCHIN_THORN_DESC
-    : 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる';
+  if (!type || (!type.thornCounter && !type.allAttacksAoe)) return '';
+  const lines: string[] = [];
+  if (type.allAttacksAoe) {
+    lines.push((typeof (window as any).ALL_ATTACKS_AOE_DESC === 'string')
+      ? (window as any).ALL_ATTACKS_AOE_DESC
+      : 'とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（対戦では単体）');
+  }
+  if (type.thornCounter) {
+    lines.push((typeof (window as any).URCHIN_THORN_DESC === 'string')
+      ? (window as any).URCHIN_THORN_DESC
+      : 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる');
+  }
   return `
     <div class="dex-signature-box" style="padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,247,214,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
       <div style="font-weight:800;">🦔 とくせい</div>
-      <div style="margin-top:2px;">${escapeHtml(desc)}</div>
+      ${lines.map((desc) => `<div style="margin-top:2px;">${escapeHtml(desc)}</div>`).join('')}
     </div>
   `;
 }

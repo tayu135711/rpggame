@@ -1780,9 +1780,16 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   battleCameraActionLocked = true;
   if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(fighter);
   // 2026/11/11 追加: 1カット目 = 技を出す本人の顔のアップ(キャラごとに角度・寄り方が変わる)
-  const cineMotion = (typeof (window as any).resolveCharacterElementMotion === 'function'
+  const elementMotion = (typeof (window as any).resolveCharacterElementMotion === 'function'
     ? (window as any).resolveCharacterElementMotion(fighter, skillElement, skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal')
     : (skill.motion || SKILL_MOTION_MAP[skillElement] || 'normal'));
+  // 2026/12/21: ボスが味方のときもとくぎはキャラ別skillMotionにする
+  // (属性共通の回転/跳躍の使い回しをやめる)。攻撃時間・当たる瞬間は
+  // 従来の属性モーションの値を timingMotion で保持する。
+  const bossSkillMotion = (fighter.typeRef && fighter.typeRef.ultimateMotion && !skill.motion
+    && typeof (window as any).resolveBossActionMotion === 'function')
+    ? (window as any).resolveBossActionMotion(fighter.typeRef, 'skill') : null;
+  const cineMotion = bossSkillMotion || elementMotion;
   const cineInfo = { name: fighter.name, motion: cineMotion, element: skillElement };
   const faceShotMs = 440;
   if (typeof window.cineCut === 'function') window.cineCut('face', { ...cineInfo, caster: model, dur: faceShotMs });
@@ -1796,12 +1803,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   await wait(faceShotMs); // 顔のカメラ移動を見せ切ってから、攻撃モーションへ移る
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
   const motionType = cineMotion;
-  const motionTiming = getAllyAttackMotionTiming(motionType);
+  const motionTiming = getAllyAttackMotionTiming(bossSkillMotion ? elementMotion : motionType);
   const motionStartAt = battleNow();
   if (typeof window.triggerAttackMotion === 'function') {
     // 2026/12/03 追加: 単体の近接わざは相手の前まで近づいて当てる。全体わざは対象を渡さない
     const skillTargetMesh = skill.aoe ? null : ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh);
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, skillCharge: true, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, skillCharge: true, timingMotion: bossSkillMotion ? elementMotion : undefined, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
   }
   // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
   if (typeof window.cineCut === 'function') {

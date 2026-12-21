@@ -6947,12 +6947,18 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   } else if (e.type && e.type.ultimateMotion && e.type.ultimateMotion !== 'breath' && window.ULTIMATE_WEAPON_CONFIGS) {
     const ultimateMotionStr = e.type.ultimateMotion as string;
     const wcfg = window.ULTIMATE_WEAPON_CONFIGS[ultimateMotionStr];
+    // 2026/12/21 ユーザー要望: ボスの通常・とくぎ・必殺で動きを分ける。
+    // 従来は通常もとくぎも必殺と同じstyle+武器召喚だった。通常は得意な
+    // 動き、とくぎはキャラ別skillMotion、武器召喚は必殺だけにする。
+    // 攻撃時間・当たる瞬間は motionUsed(=従来のstyle) のまま保持し、
+    // 見た目だけ timingMotion で寄せる。のしかかり(useBodySlam)は従来どおり。
     motionUsed = wcfg ? wcfg.style : 'normal';
+    const bossVisualMotion = useBodySlam ? 'bodyslam'
+      : (typeof (window as any).resolveBossActionMotion === 'function'
+        ? (window as any).resolveBossActionMotion(e.type, skill ? 'skill' : 'normal')
+        : motionUsed);
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam });
-    }
-    if (typeof window.spawnUltimateWeaponFX === 'function') {
-      window.spawnUltimateWeaponFX(mesh, ultimateMotionStr as any, { x: 0, z: 1 });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, bossVisualMotion, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam, timingMotion: motionUsed });
     }
     if (useBodySlam) dmg = Math.round(dmg * 1.4);
   } else if (useBodySlam) {

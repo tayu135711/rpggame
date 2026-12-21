@@ -2649,6 +2649,9 @@ interface CharacterMotionProfile {
   name: string;
   family: string;
   signatureMotion: string;
+  // 2026/12/21: とくぎ専用の動き。通常(signatureMotion)・必殺(ultimateMotionの
+  // style)と分けて、ボス戦で同じ動きばかりにならないようにする。
+  skillMotion: string;
   flavor: string;
   flavorAmp: number;
   flavorFreq: number;
@@ -2729,8 +2732,8 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '桜餅': { signatureMotion: 'wobble', flavor: 'purun', idleStyle: 'squashPulse', armStyle: 'spread', hitStyle: 'squash', defendStyle: 'dip', supportStyle: 'hokuhoku', fxShape: 'sphere', fxPattern: 'rise', fxColor: 0xff8fab },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
   // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
-  'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
-  '黄金おにぎりロード': { signatureMotion: 'smash', swingSharp: true },
+  'おにぎりロード': { skillMotion: 'roll', signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
+  '黄金おにぎりロード': { skillMotion: 'bodyslam', signatureMotion: 'smash', swingSharp: true },
   'あおカニ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
   // 2026/12/13追加: 裏ボスおこげ龍。外側はうねるような glide/float、
   // 内側の骨は Flying_loop/Attack(models-dragon-glb.ts)が動かす
@@ -2739,10 +2742,10 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // (構え→踏み込んで爪を振り下ろす→余韻)へ替えた。長さ1450ms・
   // 着弾0.6・数値は旧spinと同一。回転は大技「飴の大渦」側に残る。
   // 2026/12/16: 外側の待機も大きくゆっくり(周期約5.4秒)
-  'おこげ龍': { signatureMotion: 'dragonClaw', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', idleSpeed: 0.45, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
+  'おこげ龍': { skillMotion: 'dragonRoar', signatureMotion: 'dragonClaw', flavor: 'glide', flavorAmp: 1.2, idleStyle: 'float', idleSpeed: 0.45, idleAmp: 1.2, armStyle: 'spread', hitStyle: 'lean', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xff7a4a },
   // 2026/12/16: ロックゴーレムも外側の待機を重くゆっくり(周期約5.7秒、stomp)
   'ロックゴーレム': { idleStyle: 'stomp', idleSpeed: 0.42, idleAmp: 1.15 },
-  'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
+  'のこりび菌王': { skillMotion: 'roll', signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },
   '寄生虫ビブリオ': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'tremble', hitStyle: 'spin', fxShape: 'tetra', fxPattern: 'spiral' },
@@ -2751,7 +2754,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   '精鋭カニ衛兵隊長・弐': { signatureMotion: 'thrust' },
   'カニ衛兵隊長・参': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', fxShape: 'box', fxPattern: 'rise' },
   '精鋭カニ衛兵隊長・参': { signatureMotion: 'slash' },
-  'ダークモンブラン': { signatureMotion: 'bolt', flavor: 'riseTwist', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', boltShape: 'torus' },
+  'ダークモンブラン': { skillMotion: 'spin', signatureMotion: 'bolt', flavor: 'riseTwist', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', boltShape: 'torus' },
   'いくらの大群': { signatureMotion: 'roll', flavor: 'orbit', idleStyle: 'glideCircle', armStyle: 'none', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter' },
   // ドーナツリング: 輪が転がって進む動き。左右に少し揺れる味付けで車輪らしくする
   'ドーナツリング': { signatureMotion: 'roll', flavor: 'sideSway', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
@@ -2759,13 +2762,13 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ぶどう妖精トリオ': { signatureMotion: 'bolt', flavor: 'orbit', idleStyle: 'float', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit', boltShape: 'octa' },
   'ムキムキマン': { signatureMotion: 'smash', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'pump', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter' },
   'バースデーケーキ王': { signatureMotion: 'bodyslam', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'both', hitStyle: 'squash', fxShape: 'cone', fxPattern: 'fountain' },
-  '海の精霊': { signatureMotion: 'bolt', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'wave', boltShape: 'torus' },
+  '海の精霊': { skillMotion: 'wobble', signatureMotion: 'bolt', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'wave', boltShape: 'torus' },
   '特上たい焼き忍者': { signatureMotion: 'jump', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'glideCircle', idleSpeed: 1.1, hitStyle: 'spin', defendStyle: 'hopBack', supportStyle: 'twirl', fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffb03a, fxCountMult: 1.4, fxSpeed: 1.35, fxSpin: 1.8, boltShape: 'octa' },
   'たい焼き忍者': { signatureMotion: 'jump', swingSharp: true, flavor: 'zigzag', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.3, idleAmp: 1.1, armStyle: 'right', hitStyle: 'spin', hitAmp: 1.15, defendStyle: 'hopBack', supportStyle: 'hop', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xe8842e, fxCountMult: 1.25, fxSpeed: 1.3, fxSpin: 1.6, boltShape: 'tetra' },
   'ぎょうざ忍者': { signatureMotion: 'spin', flavor: 'corkscrew', idleStyle: 'nod', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral' },
   // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
-  '羊羹将軍': { signatureMotion: 'slash' },
-  'マスクメロン将軍': { signatureMotion: 'slash', swingSharp: true },
+  '羊羹将軍': { skillMotion: 'spin', signatureMotion: 'slash' },
+  'マスクメロン将軍': { skillMotion: 'spin', signatureMotion: 'slash', swingSharp: true },
   '溶岩ステーキ王': { signatureMotion: 'slash' },
   'プレッツェルの騎士': { signatureMotion: 'slash' },
   '岩塩の聖騎士プレッツェル': { signatureMotion: 'slash' },
@@ -2780,13 +2783,13 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'キーンとひめ': { signatureMotion: 'smash' },
   'ケガ二マン': { signatureMotion: 'clamp' },
   '大将軍ケガ二マン': { signatureMotion: 'clamp' },
-  'カニロード': { signatureMotion: 'clamp' },
-  '真紅のカニロード': { signatureMotion: 'clamp', flavor: 'sideSway', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'scatter' },
+  'カニロード': { skillMotion: 'doubleSlap', signatureMotion: 'clamp' },
+  '真紅のカニロード': { skillMotion: 'spin', signatureMotion: 'clamp', flavor: 'sideSway', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'scatter' },
   // 2026/12/13 点検: 自動割り当てでも核(攻撃の味付け・待機・粒)が重なった
   // 進化形と、別キャラで1項目しか違わなかった組み合わせだけ、見た目に合う
   // 既存の型へ寄せて差を作る。攻撃の長さ・当たる瞬間・数値は変えない。
-  '大将軍羊羹': { signatureMotion: 'slash', flavor: 'bowDip', idleStyle: 'nod', fxShape: 'octa', fxPattern: 'fountain' },
-  '大将軍マスクメロン': { signatureMotion: 'slash', swingSharp: true, flavor: 'stompSteps', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'fountain' },
+  '大将軍羊羹': { skillMotion: 'thrust', signatureMotion: 'slash', flavor: 'bowDip', idleStyle: 'nod', fxShape: 'octa', fxPattern: 'fountain' },
+  '大将軍マスクメロン': { skillMotion: 'doubleSlap', signatureMotion: 'slash', swingSharp: true, flavor: 'stompSteps', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'fountain' },
   'ビッグクロー・カニマン': { flavor: 'sideSway', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'wave' },
   '骨付きニワトリ番長': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'cone', fxPattern: 'fountain' },
   '灼熱の溶岩ステーキ王': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', fxShape: 'cone', fxPattern: 'scatter' },
@@ -2835,30 +2838,30 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // キャラごとに固定して差を作る(ユーザー指示「キャラごとそれぞれちがうように」)。
   // 攻撃の長さ・当たる瞬間は各 signatureMotion の既定値のまま、数値は不変。
   // クッキー: 内蔵 JumpUp に合わせ跳躍斬り。被弾はクッキーが砕ける squash。
-  'ジンジャーブレッド将軍': { signatureMotion: 'jump', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'squash', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter', fxColor: 0xb06a2c },
-  '大将軍ジンジャーブレッド': { signatureMotion: 'jump', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'both', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'fountain', fxColor: 0xd98a3a },
+  'ジンジャーブレッド将軍': { skillMotion: 'spin', signatureMotion: 'jump', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'squash', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter', fxColor: 0xb06a2c },
+  '大将軍ジンジャーブレッド': { skillMotion: 'doubleSlap', signatureMotion: 'jump', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'both', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'fountain', fxColor: 0xd98a3a },
   // イカ: 触手を波打たせて回る。待機は水中を漂う float、被弾はのけぞる lean。
   // 2026/12/20: 1クリップ素材4体の差を広げる。イカは「遅く・大きく漂う」方向。
   // flavorFreq: 2 に固定すると wave の上下は sin(tπ) で常に上向きになり、
   // 振幅を上げても地面へ沈まない。待機 float も idleAmp 1.3 で最下点が
   // 0.16-0.08*1.3=0.056 と地面より上に残る(味方のコマンド選択中でも 0.02)。
-  'ぷかぷかいか': { signatureMotion: 'spin', flavor: 'wave', flavorAmp: 1.35, flavorFreq: 2, idleStyle: 'float', idleSpeed: 0.6, idleAmp: 1.3, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.25, defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
-  'よるのぷかぷかいか': { signatureMotion: 'spin', flavor: 'orbit', flavorAmp: 1.3, idleStyle: 'glideCircle', idleSpeed: 0.65, idleAmp: 1.3, hitStyle: 'slide', hitAmp: 1.2, fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
+  'ぷかぷかいか': { skillMotion: 'wobble', signatureMotion: 'spin', flavor: 'wave', flavorAmp: 1.35, flavorFreq: 2, idleStyle: 'float', idleSpeed: 0.6, idleAmp: 1.3, armStyle: 'spread', hitStyle: 'lean', hitAmp: 1.25, defendStyle: 'dip', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0xf2a8c0 },
+  'よるのぷかぷかいか': { skillMotion: 'roll', signatureMotion: 'spin', flavor: 'orbit', flavorAmp: 1.3, idleStyle: 'glideCircle', idleSpeed: 0.65, idleAmp: 1.3, hitStyle: 'slide', hitAmp: 1.2, fxShape: 'torus', fxPattern: 'spiral', fxColor: 0x8a6fd0 },
   // クラーケン: 内蔵 Spin は必殺側の見せ場に残し、通常は触手の重い bodyslam。
-  'クラーケン大王': { signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
-  '深海のクラーケン大王': { signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
+  'クラーケン大王': { skillMotion: 'spin', signatureMotion: 'bodyslam', flavor: 'stompSteps', flavorAmp: 0.6, idleStyle: 'sway', idleSpeed: 0.55, idleAmp: 1.15, armStyle: 'spread', hitStyle: 'recoil', hitAmp: 0.55, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'fountain', fxColor: 0xe04a4a },
+  '深海のクラーケン大王': { skillMotion: 'roll', signatureMotion: 'bodyslam', flavor: 'tremble', idleStyle: 'float', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'wave', fxColor: 0x7a4ae0 },
   // ブリトー: 格闘家のフットワーク zigzag + 左右交互のパンチ(alternate)。
   // 2026/12/20: ブリトーは「軽快な速さ」方向。flavorFreq: 4 で zigzag を
   // 2往復のフットワークにし、横ずれは最大 0.20*1.35=0.27、上下は動かない
   // ので接地は崩れない。待機も速く(idleSpeed 1.45/進化形 1.5)。
-  'ブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', flavorAmp: 1.35, flavorFreq: 4, idleStyle: 'bounce', idleSpeed: 1.45, idleAmp: 1.15, armStyle: 'alternate', hitStyle: 'recoil', hitAmp: 1.15, defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
-  '炎のブリトーファイター': { signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.5, idleAmp: 1.2, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
+  'ブリトーファイター': { skillMotion: 'doubleSlap', signatureMotion: 'slap', swingSharp: true, flavor: 'zigzag', flavorAmp: 1.35, flavorFreq: 4, idleStyle: 'bounce', idleSpeed: 1.45, idleAmp: 1.15, armStyle: 'alternate', hitStyle: 'recoil', hitAmp: 1.15, defendStyle: 'hopBack', supportStyle: 'pump', fxShape: 'tetra', fxPattern: 'scatter', fxColor: 0xff7a3a },
+  '炎のブリトーファイター': { skillMotion: 'doubleSlap', signatureMotion: 'slap', swingSharp: true, flavor: 'corkscrew', flavorAmp: 1.3, idleStyle: 'hopSteps', idleSpeed: 1.5, idleAmp: 1.2, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'cone', fxPattern: 'spiral', fxColor: 0xff4a2a },
   // まるパン: 丸い体を潰して跳ねる smash + squash。ブリトーの軽快さと逆の重さ。
   // 2026/12/20: まるパンは「遅く・大きく潰れる」方向。flavorAmp 1.3 で
   // 縦は最大 1-0.22*1.3=0.714 倍まで潰れ、横は +20.8% 膨らむ。上下の
   // 味付けは上向きだけなので沈まない。待機 squashPulse も遅く大きく。
-  'まるパンファイター': { signatureMotion: 'smash', flavor: 'squash', flavorAmp: 1.3, flavorFreq: 2, idleStyle: 'squashPulse', idleSpeed: 0.75, idleAmp: 1.25, armStyle: 'both', hitStyle: 'shake', hitAmp: 1.3, defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
-  '目覚めのまるパンファイター': { signatureMotion: 'smash', flavor: 'doubleHop', flavorAmp: 1.25, idleStyle: 'bounce', idleSpeed: 1.1, idleAmp: 1.2, hitStyle: 'hop', hitAmp: 1.2, fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
+  'まるパンファイター': { skillMotion: 'doubleSlap', signatureMotion: 'smash', flavor: 'squash', flavorAmp: 1.3, flavorFreq: 2, idleStyle: 'squashPulse', idleSpeed: 0.75, idleAmp: 1.25, armStyle: 'both', hitStyle: 'shake', hitAmp: 1.3, defendStyle: 'crouch', supportStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xf2c86a },
+  '目覚めのまるパンファイター': { skillMotion: 'slap', signatureMotion: 'smash', flavor: 'doubleHop', flavorAmp: 1.25, idleStyle: 'bounce', idleSpeed: 1.1, idleAmp: 1.2, hitStyle: 'hop', hitAmp: 1.2, fxShape: 'box', fxPattern: 'rise', fxColor: 0xffe08a },
   // バーガー: 層を転がして行進する roll + doubleHop。防御は回転ガード。
   // 2026/12/20: バーガーは4体で一番差が小さかったため flavorAmp を
   // 目安(1.2〜1.35)より大きい 1.55 にする。理由: roll 本体の回転が
@@ -2868,17 +2871,17 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // 進化形 spinTwirl は roll と軸が重なるため回転味付けが 0.3 倍に
   // 弱められており、amp は上下(最大 0.12*1.45=0.17)にしか効かないので
   // こちらも 1.45 と大きめにする。待機は遅い行進 stomp/spinSlow。
-  'バーガーファイター': { signatureMotion: 'roll', flavor: 'doubleHop', flavorAmp: 1.55, idleStyle: 'stomp', idleSpeed: 0.7, idleAmp: 1.2, armStyle: 'pump', hitStyle: 'hop', hitAmp: 1.3, defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xe0a85a },
-  '黄金バーガーファイター': { signatureMotion: 'roll', flavor: 'spinTwirl', flavorAmp: 1.45, idleStyle: 'spinSlow', idleSpeed: 0.85, idleAmp: 1.25, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffd36b },
+  'バーガーファイター': { skillMotion: 'doubleSlap', signatureMotion: 'roll', flavor: 'doubleHop', flavorAmp: 1.55, idleStyle: 'stomp', idleSpeed: 0.7, idleAmp: 1.2, armStyle: 'pump', hitStyle: 'hop', hitAmp: 1.3, defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', fxColor: 0xe0a85a },
+  '黄金バーガーファイター': { skillMotion: 'slap', signatureMotion: 'roll', flavor: 'spinTwirl', flavorAmp: 1.45, idleStyle: 'spinSlow', idleSpeed: 0.85, idleAmp: 1.25, hitStyle: 'spin', hitAmp: 1.25, fxShape: 'octa', fxPattern: 'spiral', fxColor: 0xffd36b },
   // パンプキン: 騎士の礼 bowDip + 剣の slash。号令バフは raise。
-  'パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'bowDip', idleStyle: 'nod', armStyle: 'right', hitStyle: 'recoil', hitAmp: 0.7, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'rise', fxColor: 0xff9a3a },
-  '黄金パンプキンナイト': { signatureMotion: 'slash', swingSharp: true, flavor: 'dashPause', idleStyle: 'armWave', hitStyle: 'lean', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xffc14e },
+  'パンプキンナイト': { skillMotion: 'thrust', signatureMotion: 'slash', swingSharp: true, flavor: 'bowDip', idleStyle: 'nod', armStyle: 'right', hitStyle: 'recoil', hitAmp: 0.7, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'cone', fxPattern: 'rise', fxColor: 0xff9a3a },
+  '黄金パンプキンナイト': { skillMotion: 'spin', signatureMotion: 'slash', swingSharp: true, flavor: 'dashPause', idleStyle: 'armWave', hitStyle: 'lean', fxShape: 'tetra', fxPattern: 'fountain', fxColor: 0xffc14e },
   // わたあめおばけ: 内蔵 Wave/Scared に合わせ、漂う glide + 怖がる tremble。
-  'わたあめおばけ': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', idleSpeed: 0.7, armStyle: 'spread', hitStyle: 'tremble', defendStyle: 'hopBack', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffc2d4 },
+  'わたあめおばけ': { skillMotion: 'spin', signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', idleSpeed: 0.7, armStyle: 'spread', hitStyle: 'tremble', defendStyle: 'hopBack', supportStyle: 'sway', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xffc2d4 },
   // 2026/12/19 改名で名前ハッシュが変わり、核の組み合わせが他キャラと被ったため固定
   'ねぎとろ巻き坊や': { signatureMotion: 'roll', flavor: 'corkscrew', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
   '冷凍庫の番人': { signatureMotion: 'bolt', flavor: 'spinTwirl', idleStyle: 'tremble', hitStyle: 'shake', fxShape: 'octa', fxPattern: 'rain' },
-  '虹色わたあめおばけ': { signatureMotion: 'wobble', flavor: 'riseTwist', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0xc39bff },
+  '虹色わたあめおばけ': { skillMotion: 'jump', signatureMotion: 'wobble', flavor: 'riseTwist', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral', fxColor: 0xc39bff },
 };
 
 /* ---------------------------------------------------------
@@ -3481,6 +3484,7 @@ function getCharacterMotionProfile(input: any): CharacterMotionProfile {
     name: id.name,
     family: fam.label,
     signatureMotion: pick(fam.signatures, 1, 0),
+    skillMotion: pick(fam.signatures, 1, 2),
     flavor: pickVariant(fam.flavors, 17, famIdx),
     flavorAmp: 0.78 + ((seed * 29) % 45) / 100,
     flavorFreq: 1 + ((seed * 17) % 5),
@@ -3516,6 +3520,55 @@ function resolveCharacterNormalMotion(input: any): string {
   return getCharacterMotionProfile(input).signatureMotion;
 }
 
+/**
+ * ボスの行動ごとの動き (2026/12/21 ユーザー要望「戦闘モーションいっぱい
+ * あって本当にボスと戦ってるのがいい」)。
+ * 従来は ultimateMotion を持つボスは通常攻撃もとくぎも必殺と同じ
+ * style+武器召喚で、signatureMotion が使われていなかった。
+ * ここで通常=得意な動き / とくぎ=skillMotion / 必殺=ultimate の style
+ * と分け、キャラごとに違う動きにする。ファイター系は拳のみ
+ * (slash/thrust/bolt へは寄せない)。攻撃時間・当たる瞬間は呼び出し側が
+ * meta.timingMotion で従来の style の値を保持するので変えない。
+ */
+const BOSS_SKILL_MOTION_POOL = ['spin', 'jump', 'wobble', 'roll', 'headbutt', 'doubleSlap', 'claw', 'slap', 'bodyslam', 'normal'];
+function resolveBossActionMotion(enemyType: any, action: 'normal' | 'skill' | 'ultimate'): string {
+  const ultKey = enemyType && typeof enemyType.ultimateMotion === 'string' ? enemyType.ultimateMotion : '';
+  const ultStyle = ultKey === 'breath' ? 'breath'
+    : (ultKey && (ULTIMATE_WEAPON_CONFIGS as any)[ultKey] ? (ULTIMATE_WEAPON_CONFIGS as any)[ultKey].style : 'bodyslam');
+  if (action === 'ultimate') return ultStyle;
+  const rawName = enemyType && typeof enemyType.name === 'string' ? enemyType.name : '';
+  const baseName = rawName.replace(/^怒りの/, '');
+  const profile = getCharacterMotionProfile(baseName !== rawName ? { ...enemyType, name: baseName } : enemyType);
+  const isFighter = /ブリトーファイター|まるパンファイター|バーガーファイター/.test(baseName);
+  if (action === 'normal') {
+    const sig = profile.signatureMotion;
+    // bolt は弾の着弾時刻が固定のため、時間保持の対象外にして揺れへ寄せる
+    if (sig === 'bolt' && ultStyle !== 'breath') return 'wobble';
+    // 得意な動きが必殺のstyleと同じボス(羊羹=slash等)は、通常を別の
+    // 動きへ寄せて通常/とくぎ/必殺を3種類に分ける(必殺は武器召喚+ため)。
+    if (sig === ultStyle) {
+      const bannedN = isFighter ? ['slash', 'thrust', 'bolt'] : ['bolt'];
+      const seedN = hashCharacterMotionKey(baseName || profile.name);
+      for (let i = 0; i < BOSS_SKILL_MOTION_POOL.length; i++) {
+        const cand = BOSS_SKILL_MOTION_POOL[(seedN + i * 3) % BOSS_SKILL_MOTION_POOL.length]!;
+        if (cand !== ultStyle && cand !== profile.skillMotion && !bannedN.includes(cand)) return cand;
+      }
+    }
+    return sig;
+  }
+  let motion = profile.skillMotion || 'spin';
+  const banned = isFighter ? ['slash', 'thrust', 'bolt'] : ['bolt'];
+  if (motion === profile.signatureMotion || motion === ultStyle || banned.includes(motion)) {
+    const seed = hashCharacterMotionKey(baseName || profile.name);
+    for (let i = 0; i < BOSS_SKILL_MOTION_POOL.length; i++) {
+      const cand = BOSS_SKILL_MOTION_POOL[(seed + i) % BOSS_SKILL_MOTION_POOL.length]!;
+      if (cand !== profile.signatureMotion && cand !== ultStyle && !banned.includes(cand)) { motion = cand; break; }
+    }
+  }
+  if (isFighter && banned.includes(motion)) motion = 'doubleSlap';
+  return motion;
+}
+
 const ELEMENT_ATTACK_MOTIONS: Record<string, string> = {
   fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin',
 };
@@ -3549,6 +3602,7 @@ function characterMotionProfileForMesh(mesh: BattleObject3DLike): CharacterMotio
 
 window.getCharacterMotionProfile = getCharacterMotionProfile;
 window.resolveCharacterNormalMotion = resolveCharacterNormalMotion;
+window.resolveBossActionMotion = resolveBossActionMotion;
 window.resolveCharacterElementMotion = resolveCharacterElementMotion;
 window.characterMotionProfileForMesh = characterMotionProfileForMesh;
 window.resolveCharacterMotionIdentity = resolveCharacterMotionIdentity;
@@ -5280,7 +5334,7 @@ window.applyMotionParts = applyMotionParts;
 window.resetMotionParts = resetMotionParts;
 window.motionPartSwing = motionPartSwing;
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number; skillCharge?: boolean; keepCameraVariant?: boolean; approachBaseX?: number; approachBaseZ?: number } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean; desperateIntensity?: number; skillCharge?: boolean; keepCameraVariant?: boolean; approachBaseX?: number; approachBaseZ?: number; timingMotion?: string } = {}): void {
   if (!mesh) return;
   // 2026/12/16 委任判断の最終防衛: 協力・対戦・まねる等の再生経路から
   // spin/jump がそのまま届いても、おこげ龍だけは爪/咆哮へ替える。
@@ -5291,7 +5345,10 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   }
   const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
   const isEnemyAttacker = enemyModels.includes(mesh);
-  const duration = getAttackMotionDuration(type, isEnemyAttacker);
+  // 2026/12/21: 見た目の動き(type)と攻撃時間・当たる瞬間(timingMotion)を分ける。
+  // ボスの通常/とくぎを見た目だけ変え、従来の必殺styleの時間・着弾を保持する。
+  const timingType = (meta && typeof meta.timingMotion === 'string' && meta.timingMotion) ? meta.timingMotion : type;
+  const duration = getAttackMotionDuration(timingType, isEnemyAttacker);
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   // 2026/12/16 修正(loop13): クリップ(0.42/0.58秒)がモーションより先に終わり
   // 着弾前に待機へ戻っていたため、モーション長を渡して終端を合わせる。
@@ -5342,6 +5399,7 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     desperateFired: false,
     desperateLastSpawn: 0,
     bossMotion: (meta as any)?.bossMotion || null,
+    timingType,
     characterProfile,
     // 2026/12/13 ユーザー指示: ゴーレム/龍の技モーションに溜めを作る。
     // 必殺・とくぎ・ブレスだけを対象にし、通常攻撃と全体の長さ・着弾は変えない。
@@ -5393,7 +5451,7 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     const strikeDelaysFn = typeof getAttackMotionStrikeDelays === 'function'
       ? getAttackMotionStrikeDelays
       : (window as any).getAttackMotionStrikeDelays;
-    const strikeDelays = typeof strikeDelaysFn === 'function' ? strikeDelaysFn(type, isEnemyAttacker) : [];
+    const strikeDelays = typeof strikeDelaysFn === 'function' ? strikeDelaysFn(timingType, isEnemyAttacker) : [];
     const lastStrike = strikeDelays[strikeDelays.length - 1];
     const travel = computeAttackApproachTravel({
       type,
@@ -8735,7 +8793,24 @@ function updateAttackMotions() {
 
     if (mesh.userData.atkAnim) {
       const a = mesh.userData.atkAnim;
-      const t = Math.min(1, (battleNow() - a.start) / a.duration);
+      const rawT = Math.min(1, (battleNow() - a.start) / a.duration);
+      // 2026/12/21: timingType(攻撃時間・着弾を決める従来の動き)と見た目の
+      // 動き(a.type)が違うとき、見た目の当たる瞬間がダメージ時刻へ合うよう
+      // 姿勢の時間を寄せる。全体の長さと着弾時刻は従来どおり。
+      let t = rawT;
+      if (a.timingType && a.timingType !== a.type) {
+        const ratioOf = (m: string): number => {
+          const key = (m === 'normal' || m === undefined) ? (a.isEnemy ? 'normal_enemy' : 'normal_ally') : m;
+          const multi = (ATTACK_MOTION_MULTI_STRIKE_RATIOS as any)[key];
+          if (Array.isArray(multi) && multi.length) return multi[multi.length - 1];
+          return (ATTACK_MOTION_STRIKE_RATIOS as any)[key] ?? 0.5;
+        };
+        const timingStrike = Math.min(0.95, Math.max(0.05, ratioOf(a.timingType)));
+        const visualStrike = Math.min(0.95, Math.max(0.05, ratioOf(a.type)));
+        t = rawT < timingStrike
+          ? (rawT / timingStrike) * visualStrike
+          : visualStrike + ((rawT - timingStrike) / Math.max(0.01, 1 - timingStrike)) * (1 - visualStrike);
+      }
       // 2026/12/09 修正: 大きさ・高さ・傾きは毎フレーム基準へ戻してから各モーションが決める。
       // 戻さないと、基準を決め直さないモーション(転がり等)で味付けの伸縮が毎フレーム積み上がり、
       // フレームレートで見え方が変わってしまう(全キャラ数値点検で発見)
@@ -8792,7 +8867,7 @@ function updateAttackMotions() {
         return;
       }
 
-      if (!a.attackSfxPlayed && t >= getAttackMotionSoundRatio(a.type, a.isEnemy)) {
+      if (!a.attackSfxPlayed && rawT >= getAttackMotionSoundRatio(a.timingType || a.type, a.isEnemy)) {
         a.attackSfxPlayed = true;
         if (typeof SFX !== 'undefined' && typeof SFX.attack === 'function'
             && (!(window.battleCinematic && window.battleCinematic.active) || a.bossUltimate)) {

@@ -8,9 +8,9 @@
    ・数値・報酬・解放条件・技・固定ドロップ・星5・推奨Lv・
      ボス捕獲ルールは一切変えない。見た目の飾り・色・大きさだけ。
    ・丸い球状キャラに手足は付けない。ボスの目は赤にしない。
-   ・素材(GLB)モデルにも手組みモデルにも同じ飾りを後付けする。
-     素材がまだ読み込めていない手組み姿にも付くので、
-     どちらの姿でも名前の記号が読める。
+   ・2026/12/21 ユーザー指示「ライブラリはそのまま」により、素材(GLB)
+     モデルには飾り・色寄せ・重ね造形を後付けしない。素材がまだ
+     読み込めていない手組み姿にだけ従来の飾りを付ける。
    ・飾りは userData.nameFixProp を付け、輪郭線の自動追加
      (enhanceCharacterModel)を避けるため skipCharacterPolish も付ける。
    読み込み順: models-food-glb.ts の後(index.html / character-check.html)。
@@ -175,6 +175,8 @@ function bigFixTint(model: any, fn: (c: any, mat: any) => void): void {
 
 function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
   if (!model || typeof THREE === 'undefined') return model;
+  // 2026/12/21: ライブラリ素材姿はそのまま。手組み姿だけ飾る。
+  if (typeof isLibraryModel === 'function' && isLibraryModel(model)) return model;
   try {
     const p = new BigFixPainter(model);
     const s = Math.min(p.b.w, p.b.h);

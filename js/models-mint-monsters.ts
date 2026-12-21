@@ -36,7 +36,7 @@ const MINT_MONSTER_DEFS: Record<string, MintMonsterDef> = {
   avocado:    { url: 'images/models/mint/avocado.glb',    height: 1.55, squashX: 1.0,  squashZ: 0.9 },
 };
 
-/** 置き換え表: キャラ名 → 素材キー。進化形は同じ素材にオーラを足して差別化する */
+/** 置き換え表: キャラ名 → 素材キー。進化形も同じ素材の姿のまま使う(2026/12/21) */
 const MINT_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: string; variant?: string }> = {
   '期限切れ卵兵': { build: 'egg' },
   'バースデーケーキ王': { build: 'cheesecake', evolvedBuild: 'cheesecake' },
@@ -342,7 +342,7 @@ function buildMintMonsterModel(key: string, variant?: string): any | null {
 /**
  * ENEMY_TYPES の生成関数を素材モデルへ差し替える。
  * 読み込みが間に合わない・失敗したときは元の手組み生成関数へ戻る。
- * 進化形は同じ素材にオーラを足して差別化する。
+ * 進化形も同じ素材の姿のまま使う(2026/12/21)。
  */
 function installMintMonsterModels(): void {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
@@ -375,7 +375,7 @@ function installMintMonsterModels(): void {
           if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'mint:' + key;
           return fallback;
         }
-        if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
+        // 2026/12/21: ライブラリ素材の進化形にもオーラ輪を足さず、素材の姿のまま使う。
         return model;
       };
       (wrapped as any).__mintMonster = key;

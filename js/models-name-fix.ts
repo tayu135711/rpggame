@@ -8,8 +8,9 @@
    方針:
    ・ENEMY_TYPES の build / evolvedBuild を種族 idx で包む(名前文字列に
      依存しないので、並行中の改名と競合しない)。
-   ・GLB素材モデル・手組みモデル・読み込み前フォールバックのどれが
-     返ってきても同じ装飾が付く。素材の骨・アニメーションには触らない。
+   ・2026/12/21 ユーザー指示「ライブラリはそのまま」により、GLB素材
+     モデルには記号・色寄せ・装飾を後付けしない。手組みモデルと
+     読み込み前フォールバック姿にだけ従来の記号を付ける。
    ・数値・報酬・解放条件・技・捕獲ルール・セーブ形式は一切変えない。
    ・丸い球状キャラに手足は付けない(羽・盾・剣・帽子等の記号のみ)。
    ・ダークモンブランの目(ピンク 0xff5c8a)は色調整の対象から外す。
@@ -627,7 +628,8 @@ function installNameFixModels(): void {
       const wrapped = function (this: any, ...args: any[]) {
         const model = original.apply(this, args);
         try {
-          if (model && model.isObject3D) fix(model, nameFixBox(model), evolved);
+          const library = typeof isLibraryModel === 'function' && isLibraryModel(model);
+          if (model && model.isObject3D && !library) fix(model, nameFixBox(model), evolved);
         } catch (_e) { /* 装飾に失敗しても元のモデルで続ける */ }
         return model;
       };

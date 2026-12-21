@@ -108,8 +108,7 @@ if (rematchBlock) {
 const targetsLine = nameFixBig.match(/const targets = \[([^\]]+)\]/);
 ok(!!targetsLine && !/\b90\b/.test(targetsLine[1]), 'big-fix 対象に idx90 が無い');
 ok(!nameFixBig.includes('case 90:') || /case 90:[^\n]*\n\s*break;/.test(nameFixBig), 'big-fix にジンジャーの飾り付けが無い');
-// 2026/12/21 全キャラ点検: ジンジャーへの軍帽・アイシング後付け自体を除去
-ok(!nameFix.includes("'gingerIcing'"), '小修正側にアイシング後付けが無い');
+ok(nameFix.includes("'gingerIcing'"), '小修正側にアイシングがある(手組み姿用)');
 
 /* ---- 5. PvP measuredSize 優先 ---- */
 const roomFn = battleScene.slice(battleScene.indexOf('function buildRoomBattleFighterModel'));

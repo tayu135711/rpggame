@@ -73,8 +73,11 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
   // 軽量化済み(テクスチャ256〜512px・JPEG化、法線/UV/スキン重みの量子化)。
   broccoli:       { url: 'images/models/food-glb/broccoli.glb',      height: 1.5, idle: 'Swag', attack: 'Swag', hit: 'Swag', death: 'Swag', joy: 'Swag' },
+  // 2026/12/21 全キャラ見た目点検: 待機姿勢の実頂点で測り直した外接箱。
+  // 旧fitBoxは足元が約0.28浮き、measuredSizeも無いため、bind箱基準の
+  // アイコン・図鑑・戦闘正規化で消える/浮く経路があった。
   catBanana:      { url: 'images/models/food-glb/cat-banana.glb',    height: 1.35, idle: 'metarigAction.001', attack: 'metarigAction.001', hit: 'metarigAction.001', death: 'metarigAction.001', joy: 'metarigAction.001',
-    fitBox: { min: [-0.15, 3.3, -0.6], size: [1.15, 2.2, 1.2] } },
+    fitBox: { min: [-0.359, 3.751, -0.662], size: [1.236, 2.147, 1.177] } },
   carrotKnight:   { url: 'images/models/food-glb/carrot-knight.glb', height: 1.55, idle: 'ArmatureAction.001', attack: 'ArmatureAction.001', hit: 'ArmatureAction.001', death: 'ArmatureAction.001', joy: 'ArmatureAction.001' },
 };
 
@@ -176,44 +179,12 @@ function cloneFoodMonsterScene(scene: any, key?: string): any {
     // 色の変更(鮮度の色づけなど)が他の個体へ移らないよう、材質は1体ごとに複製する
     if (o && o.isMesh && o.material) {
       o.material = Array.isArray(o.material) ? o.material.map((m: any) => m.clone()) : o.material.clone();
-      // 2026/12/19: にんじんナイトは鎧が黒く沈んで見えないため明るく戻す
-      if (key === 'carrotKnight') {
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
-          if (m.color && typeof m.color.setRGB === 'function') m.color.setRGB(3.2, 2.9, 2.5);
-          if (m.emissive && typeof m.emissive.setRGB === 'function') m.emissive.setRGB(0.38, 0.2, 0.07);
-        });
-      }
-      // 2026/12/20 厳し目再評価: クラーケン大王は会話で暗く、ジンジャー
-      // ブレッド将軍は戦闘で暗く背景に埋もれていた。どちらもテクスチャ
-      // 素材で材質色は白(1,1,1)基準のため、複製済みの個体材質の色を
-      // 1より大きくしてテクスチャごと明るくする(共有材質は汚さない)。
-      // ジンジャーはこの後に models-name-fix.ts の色調整(倍率+上限)が
-      // 重なるため、そちらの上限も合わせて緩めてある(maxColor)。
-      // 元から光る発光材質は上書きしない。
-      // 同日再採点: 戦闘idleでクラーケンはまだ暗い赤茶、ぷかぷかいかは
-      // 紫背景に沈む淡いピンクだったため、クラーケンをもう一段上げ、
-      // ぷかぷかいかにも補正を足した(会話は光ブーストで明るいため
-      // 上げ幅は控えめ(いかは×1.34で会話が白飛びしたため×1.22に調整)。
-      // 進化形は models-name-fix.ts 側で相殺する)。
-      if (key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss') {
-        const mul: [number, number, number] = key === 'kraken'
-          ? [1.72, 1.60, 1.52]
-          : key === 'squidBoss' ? [1.16, 1.13, 1.11] : [1.18, 1.14, 1.10];
-        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
-          if (m.color && typeof m.color.setRGB === 'function') {
-            m.color.setRGB(m.color.r * mul[0], m.color.g * mul[1], m.color.b * mul[2]);
-          }
-          // ジンジャーは戦闘の茶色い霧で背景に埋もれるため、霧の影響を外して分離する
-          if (key === 'gingerbreadMan') m.fog = false;
-          if ((key === 'kraken' || key === 'squidBoss') && m.emissive
-            && typeof m.emissive.setRGB === 'function'
-            && m.emissive.r + m.emissive.g + m.emissive.b < 0.05) {
-            // 暗い戦闘背景でも体が沈まないよう、弱い発光を足す
-            if (key === 'kraken') m.emissive.setRGB(0.17, 0.05, 0.045);
-            else m.emissive.setRGB(0.035, 0.02, 0.025);
-            if (typeof m.emissiveIntensity === 'number') m.emissiveIntensity = 1;
-          }
-        });
+      // 2026/12/21 ユーザー決定「ライブラリはそのまま」: 複製時の明るさ倍率・
+      // 発光上書き(にんじんナイト/クラーケン/ジンジャーブレッド/ぷかぷかいか)は
+      // テクスチャが飛んで単色化するため外し、素材の色のまま使う。
+      // ジンジャーの霧の影響だけは色を変えない背景分離として残す。
+      if (key === 'gingerbreadMan') {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => { m.fog = false; });
       }
       o.castShadow = true;
       o.receiveShadow = true;
@@ -321,6 +292,14 @@ function buildFoodMonsterModel(key: string): any | null {
       // 沈み・中心ずれは上で補正済みなので bottom/centerX は0
       depth: def.visualSize[2], bottom: 0, centerX: 0,
     };
+  } else if (def.fitBox) {
+    // 2026/12/21: fitBoxだけの素材(ねこバナナ)も、正規化後の実寸を
+    // measuredSizeとして渡す。fitBoxで足元=0・中心=0へ寄せ済み。
+    const s = def.height / def.fitBox.size[1];
+    g.userData.measuredSize = {
+      width: def.fitBox.size[0] * s, height: def.height,
+      depth: def.fitBox.size[2] * s, bottom: 0, centerX: 0,
+    };
   }
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨があればそれを指す。
   const bone = (name: string) => root.getObjectByName(name) || null;
@@ -331,6 +310,27 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.legR = bone('Foot.R') || dummy();
   g.userData.head = bone('Head') || bone('Head3') || dummy();
   g.userData.headGroup = g.userData.head;
+  // 2026/12/21 実機指摘「ブリトーファイターは全然拳で殴ってこない」
+  // 「まるパンファイターもパンチがいい」: ファイター系3体は内蔵クリップが
+  // 1本だけで殴るクリップが無く、腕骨名も UpperArm.L/R ではないため
+  // armL/armR がダミーになり、外側の腕振りが画面に出ていなかった。
+  // 拳の骨を保持し、ミキサー更新後に構え→引き→突きを重ねる
+  // (applyFighterPunchOverlay)。進化形・EX・味方化も同じ素材キーで効く。
+  if (key === 'tacoFighter' || key === 'arepaFighter' || key === 'hamburguerFighter') {
+    const findBone = (re: RegExp) => {
+      let found: any = null;
+      root.traverse((o: any) => { if (!found && o && typeof o.name === 'string' && re.test(o.name)) found = o; });
+      return found;
+    };
+    g.userData.fighterPunchBones = {
+      spine: findBone(/(^|_)Spine(_|$)/),
+      leftArm: findBone(/LeftArm(_\d+)?$/), leftForeArm: findBone(/LeftForeArm(_\d+)?$/), leftHand: findBone(/LeftHand(_\d+)?$/),
+      rightArm: findBone(/RightArm(_\d+)?$/), rightForeArm: findBone(/RightForeArm(_\d+)?$/), rightHand: findBone(/RightHand(_\d+)?$/),
+    };
+    // 実骨を armL/armR にも指す(外側の腕振り・かばう等が効くように)
+    if (g.userData.fighterPunchBones.leftArm) g.userData.armL = g.userData.fighterPunchBones.leftArm;
+    if (g.userData.fighterPunchBones.rightArm) g.userData.armR = g.userData.fighterPunchBones.rightArm;
+  }
 
   const mixer = new THREE.AnimationMixer(root);
   const actions: Record<string, any> = {};
@@ -340,7 +340,158 @@ function buildFoodMonsterModel(key: string): any | null {
   g.userData.foodCurrent = null;
   g.userData.foodPlayedFor = {};
   playFoodMonsterClip(g, 'idle');
+  // 2026/12/21: 生成直後の1回撮影(アイコン等)でも待機姿勢を反映する。
+  // ねこバナナは骨変形前ジオメトリが原点から大きくずれ、更新前だと消えた。
+  mixer.update(0);
   return g;
+}
+
+
+/**
+ * ファイター系3体の拳モーション(2026/12/21 実機指摘)。
+ * 内蔵クリップは各1本だけで殴る動きが無いため、ミキサーの後で腕骨を
+ * 「ガード→引く→当たる瞬間に前へ突き出す→戻る」へ向け直す。向きは
+ * モデル正面(+z)基準の希望方向へ骨を寄せる方式で骨のローカル軸に
+ * 依存しない。キャラごとに拳を変える:
+ *   ブリトー=右ストレート(とくぎ・必殺は両拳)
+ *   まるパン=左リードの重い一発(とくぎ・必殺は両拳)
+ *   バーガー=右アッパー気味(とくぎ・必殺は両拳)
+ * 当たる瞬間は各モーション既定の比率に合わせ、攻撃時間・数値は変えない。
+ */
+function fighterPunchPose(key: string, t: number, type: string, bossUltimate: boolean, isEnemy: boolean): { guard: number; windup: number; thrust: number; doublePunch: boolean; lead: 'left' | 'right'; uppercut: boolean } {
+  const x = Math.max(0, Math.min(1, t));
+  const strike = type === 'slap' ? 0.68 : type === 'smash' ? 0.56 : type === 'slash' ? 0.5
+    : type === 'roll' ? 0.6 : type === 'doubleSlap' ? 0.645
+    : type === 'normal' ? (isEnemy ? 0.72 : 0.55) : 0.6;
+  const seg = (a: number, b: number) => {
+    const q = Math.max(0, Math.min(1, (x - a) / Math.max(0.01, b - a)));
+    return q * q * (3 - 2 * q);
+  };
+  const thrustStart = Math.max(0.1, strike - 0.17);
+  const thrustIn = seg(thrustStart, strike);
+  const thrustOut = seg(strike + 0.07, 1);
+  const thrust = thrustIn * (1 - thrustOut);
+  const windup = seg(0.05, thrustStart) * (1 - thrustIn) * (1 - thrustOut);
+  const guard = seg(0, 0.16) * (1 - seg(0.84, 1));
+  return {
+    guard, windup, thrust,
+    doublePunch: bossUltimate || type === 'smash' || type === 'slash',
+    lead: key === 'arepaFighter' ? 'left' : 'right',
+    uppercut: key === 'hamburguerFighter',
+  };
+}
+
+function aimFighterBone(model: any, bone: any, child: any, dir: [number, number, number], amount: number): void {
+  if (!bone || !child || amount <= 0.001) return;
+  model.updateMatrixWorld(true);
+  const from = new THREE.Vector3();
+  const to = new THREE.Vector3();
+  bone.getWorldPosition(from);
+  child.getWorldPosition(to);
+  const current = to.sub(from);
+  if (current.lengthSq() < 1e-8) return;
+  current.normalize();
+  const modelQuat = new THREE.Quaternion();
+  model.getWorldQuaternion(modelQuat);
+  const desired = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize().applyQuaternion(modelQuat);
+  const turn = new THREE.Quaternion().setFromUnitVectors(current, desired);
+  const partial = new THREE.Quaternion().slerp(turn, Math.min(1, amount));
+  const boneWorldQuat = new THREE.Quaternion();
+  bone.getWorldQuaternion(boneWorldQuat);
+  const parentWorldQuat = new THREE.Quaternion();
+  if (bone.parent) bone.parent.getWorldQuaternion(parentWorldQuat);
+  bone.quaternion.copy(parentWorldQuat.invert().multiply(partial.multiply(boneWorldQuat))).normalize();
+  bone.updateMatrixWorld(true);
+}
+
+function applyFighterPunchOverlay(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  const bones = ud && ud.fighterPunchBones;
+  if (!bones) return;
+  // 通常・とくぎ・必殺は atkAnim、かばう反撃は counterAnim(当たる瞬間0.62)
+  let atk = ud.atkAnim;
+  let type = atk ? String(atk.type || 'normal') : 'normal';
+  let strikeOverride: number | null = null;
+  const atkActive = atk && typeof atk.start === 'number' && typeof atk.duration === 'number'
+    && elapsedMs >= atk.start && elapsedMs <= atk.start + atk.duration;
+  if (!atkActive && ud.counterAnim && typeof ud.counterAnim.start === 'number') {
+    atk = ud.counterAnim;
+    type = 'normal';
+    strikeOverride = 0.62;
+  }
+  if (!atk || typeof atk.start !== 'number' || typeof atk.duration !== 'number' || atk.duration <= 0) return;
+  const t = (elapsedMs - atk.start) / atk.duration;
+  if (t < 0 || t > 1) {
+    // 攻撃終了後に背骨のひねりが残らないよう戻す
+    if (bones.spine && typeof ud.fighterSpineTwist === 'number' && Math.abs(ud.fighterSpineTwist) > 0.001) {
+      const modelQuat = new THREE.Quaternion();
+      model.getWorldQuaternion(modelQuat);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(modelQuat);
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, -ud.fighterSpineTwist);
+      const spineWorldQuat = new THREE.Quaternion();
+      bones.spine.getWorldQuaternion(spineWorldQuat);
+      const parentWorldQuat = new THREE.Quaternion();
+      if (bones.spine.parent) bones.spine.parent.getWorldQuaternion(parentWorldQuat);
+      bones.spine.quaternion.copy(parentWorldQuat.invert().multiply(turn.multiply(spineWorldQuat))).normalize();
+      bones.spine.updateMatrixWorld(true);
+    }
+    ud.fighterSpineTwist = 0;
+    return;
+  }
+  const pose = fighterPunchPose(String(ud.foodMonsterKey || ''), t, type, !!atk.bossUltimate, atk.isEnemy !== false);
+  if (strikeOverride !== null) {
+    const seg = (a: number, b: number) => {
+      const q = Math.max(0, Math.min(1, (t - a) / Math.max(0.01, b - a)));
+      return q * q * (3 - 2 * q);
+    };
+    const thrustIn = seg(strikeOverride - 0.17, strikeOverride);
+    pose.thrust = thrustIn * (1 - seg(strikeOverride + 0.07, 1));
+    pose.windup = seg(0.05, strikeOverride - 0.17) * (1 - thrustIn);
+  }
+  const punchSide = (side: 'left' | 'right', active: boolean) => {
+    const arm = side === 'left' ? bones.leftArm : bones.rightArm;
+    const fore = side === 'left' ? bones.leftForeArm : bones.rightForeArm;
+    const hand = side === 'left' ? bones.leftHand : bones.rightHand;
+    const sx = side === 'left' ? 1 : -1;
+    if (!active) {
+      // 反対の拳は顔の前でガードしたまま(格闘家の構え)
+      aimFighterBone(model, arm, fore, [sx * 0.52, -0.6, 0.45], Math.max(pose.guard, pose.thrust) * 0.9);
+      aimFighterBone(model, fore, hand, [-sx * 0.3, 0.85, 0.48], Math.max(pose.guard, pose.thrust) * 0.95);
+      return;
+    }
+    aimFighterBone(model, arm, fore, [sx * 0.5, -0.62, 0.42], pose.guard * 0.85);
+    aimFighterBone(model, fore, hand, [-sx * 0.28, 0.82, 0.5], pose.guard * 0.9);
+    // 引く: 肘を後ろへ、拳は顔の横に残す(アッパーは低く構える)
+    aimFighterBone(model, arm, fore, [sx * 0.72, pose.uppercut ? -0.72 : -0.38, -0.5], pose.windup);
+    aimFighterBone(model, fore, hand, [-sx * 0.35, pose.uppercut ? 0.45 : 0.85, -0.25], pose.windup);
+    // 突く: 拳がまっすぐ相手を向く(アッパーは下から上へ)
+    aimFighterBone(model, arm, fore, [-sx * 0.16, pose.uppercut ? 0.18 : -0.05, 1], pose.thrust);
+    aimFighterBone(model, fore, hand, [-sx * 0.04, pose.uppercut ? 0.3 : 0.03, 1], pose.thrust);
+  };
+  punchSide(pose.lead, true);
+  punchSide(pose.lead === 'left' ? 'right' : 'left', pose.doublePunch);
+  // 体のひねり: 引くとき肩を落として溜め、突くとき肩を入れる。
+  // 背骨が内蔵クリップで動かない素材ではミキサーが姿勢を戻さないため、
+  // 前フレームのひねりを先に戻してから掛ける(積み重なって回り続ける防止)。
+  if (bones.spine) {
+    const dirSign = pose.lead === 'left' ? 1 : -1;
+    const twist = dirSign * (0.34 * pose.windup - 0.42 * pose.thrust);
+    const prevTwist = typeof ud.fighterSpineTwist === 'number' ? ud.fighterSpineTwist : 0;
+    const delta = twist - prevTwist;
+    ud.fighterSpineTwist = twist;
+    if (Math.abs(delta) > 0.001) {
+      const modelQuat = new THREE.Quaternion();
+      model.getWorldQuaternion(modelQuat);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(modelQuat);
+      const turn = new THREE.Quaternion().setFromAxisAngle(up, delta);
+      const spineWorldQuat = new THREE.Quaternion();
+      bones.spine.getWorldQuaternion(spineWorldQuat);
+      const parentWorldQuat = new THREE.Quaternion();
+      if (bones.spine.parent) bones.spine.parent.getWorldQuaternion(parentWorldQuat);
+      bones.spine.quaternion.copy(parentWorldQuat.invert().multiply(turn.multiply(spineWorldQuat))).normalize();
+      bones.spine.updateMatrixWorld(true);
+    }
+  }
 }
 
 /**
@@ -452,6 +603,8 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
   ud.foodLastMs = elapsedMs;
   const dt = Math.min(0.1, Math.max(0, (elapsedMs - last) / 1000));
   ud.foodMixer.update(dt);
+  // ファイター系の拳はミキサーの後で重ねる(先だと内蔵クリップに上書きされる)
+  if (ud.fighterPunchBones) applyFighterPunchOverlay(model, elapsedMs);
 }
 
 /**
@@ -505,5 +658,6 @@ function installFoodMonsterModels(): void {
 (window as any).buildFoodMonsterModel = buildFoodMonsterModel;
 (window as any).playFoodMonsterClip = playFoodMonsterClip;
 (window as any).updateFoodMonsterMixer = updateFoodMonsterMixer;
+(window as any).fighterPunchPose = fighterPunchPose;
 (window as any).installFoodMonsterModels = installFoodMonsterModels;
 installFoodMonsterModels();

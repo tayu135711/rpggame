@@ -3402,7 +3402,7 @@ function placeBattleModels(): void {
         || weaponKindForName(String(e.type?.name || ''));
       ensureModelArmNodes(m, { name: e.type?.name, weaponKind: enemyWeaponKind });
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
-        window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);
+        window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity, true); // EX色違いはライブラリ素材へ付けない
       }
       stripBattleFootRings(m);
       battleScene.add(m);

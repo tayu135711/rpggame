@@ -104,7 +104,7 @@ function buildAltarGateBoss(exIdx: number, revealed: boolean): any | null {
   if (typeof applyColorVariantToMesh === 'function') {
     if (revealed) {
       const k = (typeof EX_COLOR_VARIANT_INTENSITY !== 'undefined') ? EX_COLOR_VARIANT_INTENSITY : 0.62;
-      applyColorVariantToMesh(mesh, theme[0], theme[1], k);
+      applyColorVariantToMesh(mesh, theme[0], theme[1], k, true); // ライブラリ素材は素材そのまま
     } else {
       applyColorVariantToMesh(mesh, 0x101018, 0x000000, 0.95); // シルエット
     }
@@ -838,7 +838,7 @@ function spawnExBoss(x: number, z: number, exIdx: number) {
   const exIntensity = (typeof EX_COLOR_VARIANT_INTENSITY !== 'undefined') ? EX_COLOR_VARIANT_INTENSITY : 0.62;
   e.colorVariant = { colorHex: theme[0], emissiveHex: theme[1], intensity: exIntensity };
   if (typeof applyColorVariantToMesh === 'function') {
-    applyColorVariantToMesh(e.mesh, theme[0], theme[1], exIntensity);
+    applyColorVariantToMesh(e.mesh, theme[0], theme[1], exIntensity, true); // ライブラリ素材は素材そのまま
   }
 }
 

@@ -376,7 +376,7 @@ console.log('--- 7) カニ衛兵隊長 ---');
   ['buildCrabGuardOne', 'buildCrabGuardTwo', 'buildCrabGuardThree'].forEach((name, gi) => {
     const g = ctx[name]();
     const ms = meshes(g);
-    const eyes = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.72) && approx(o.position.z, 0.45));
+    const eyes = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.76) && approx(o.position.z, 0.48));
     check(`衛兵${gi + 1}の目が2つあり、甲羅の前面の外にある`, eyes.length === 2);
     const ring = ms.filter((o) => o.geometry.type === 'TorusGeometry' && o.position.y > 0.6 && o.position.y < 0.75);
     check(`衛兵${gi + 1}のリングのRが甲羅の半径(0.498)より大きい`, ring.length === 1 && geoParam(ring[0], 'radius') > 0.498);

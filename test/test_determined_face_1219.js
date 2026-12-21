@@ -23,7 +23,7 @@ const common = fs.readFileSync(path.join(root, 'js/models-common.ts'), 'utf8');
 console.log('\n決意顔の共通追加:');
 {
   check('addDeterminedFaceParts がある', common.includes('function addDeterminedFaceParts('));
-  check('眉は内側へ下がる角度', common.includes('browAngle: 0.58')
+  check('眉は内側へ下がる角度', common.includes('browAngle: 0.42')
     && common.includes('brow.rotation.z = side * DETERMINED_FACE.browAngle'));
   check('ω口は∪の弧2つ', common.includes("arc.rotation.z = Math.PI; // 下半分の弧(∪)を2つ並べてω口にする"));
   check('既存の口があるキャラには口を足さない', common.includes('const hasMouth = existing.some')
@@ -41,9 +41,9 @@ console.log('\n決意顔の共通追加:');
     (common.match(/userData\.skipCharacterPolish = true;/g) || []).length >= 2
     && common.includes("brow.userData.determinedFacePart = 'brow'")
     && common.includes("arc.userData.determinedFacePart = 'mouth'"));
-  // 幾何: 眉の内端は外端より下がる(角度0.58rad、長さ=直径*0.95)
-  const drop = Math.sin(0.58) * 0.95;
-  check('眉の内端が外端より下がる(幾何)', drop > 0.4, `drop=${drop}`);
+  // 幾何: 眉の内端は外端より下がる(角度0.42rad、長さ=直径*0.95)
+  const drop = Math.sin(0.42) * 0.95;
+  check('眉の内端が外端より下がる(幾何)', drop > 0.3, `drop=${drop}`);
   // ω口の全幅は目の直径より小さい(小さい口)
   const mouthWidth = 0.17 * 0.95 * 2 + 0.17 * 2;
   check('ω口は目の直径より小さい(幾何)', mouthWidth < 1, `width=${mouthWidth}`);

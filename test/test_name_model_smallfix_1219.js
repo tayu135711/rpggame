@@ -105,45 +105,27 @@ function bodyColorOf(model) {
 // 代表的な記号
 {
   const cases = [
-    [67, false, 'chocoGroove', '板チョコの溝'],
     [43, false, 'kakigoriBowl', 'いちごかき氷の器'],
-    [43, false, 'kakigoriSyrup', 'いちごかき氷のシロップ'],
-    [65, false, 'umeboshiSalt', '梅干しの塩'],
     [50, false, 'xiaolongbaoFuse', '小籠包ボムの導火線'],
-    [2, false, 'donutRingFront', 'ドーナツの輪'],
     [2, true, 'steam', 'アツアツの湯気'],
     [4, false, 'matchaSwirl', '抹茶ロールの渦'],
-    [31, false, 'melonpanLattice', 'メロンパンの格子'],
     [32, false, 'anpanSesame', 'あんぱん地蔵の胡麻'],
     [24, true, 'cheeseIn', 'チーズインのとろけ'],
     [34, false, 'pretzelShield', 'プレッツェル騎士の盾'],
     [34, false, 'pretzelSword', 'プレッツェル騎士の剣'],
-    [34, true, 'pretzelSalt', '岩塩の塩粒'],
-    [25, false, 'gyozaPleat', 'ぎょうざのひだ'],
-    [21, false, 'ebiTail', 'えびフライの尾'],
-    [12, false, 'grapeWing', 'ぶどう妖精の羽'],
-    [12, true, 'grapeWing', 'マスカット妖精の羽'],
-    [3, false, 'tartBerry', 'いちごタルト姫の苺'],
     [3, true, 'tartTiara', 'ダブルいちごタルト姫のティアラ'],
     [61, false, 'expiryLabel', '期限切れ缶づめ兵の期限表示'],
     [46, false, 'hoshigakiPowder', '干し柿の白い粉'],
-    [79, false, 'chefHat', 'カビケーキ調理長のコック帽'],
     [57, false, 'mikanMold', 'カビみかん砲手のカビ'],
     [58, false, 'hamLookoutCap', 'カビハム見張りの帽子'],
-    [78, false, 'navigatorCap', 'カビきのこ航海士の帽子'],
     [49, false, 'anninBowl', '杏仁豆腐の器'],
     [55, false, 'kojiGrain', '麹の米粒'],
     [72, false, 'candyTwist', 'キャンディのねじれ'],
     [0, false, 'chocoDropTip', 'チョコドロップのしずく'],
-    [41, true, 'goldCrown', '黄金マロンライダーの金冠'],
     [93, true, 'flame', '炎のブリトーファイターの炎'],
     [97, false, 'cottonStick', 'わたあめの棒'],
     [97, true, 'rainbowArc', '虹色わたあめの虹'],
-    [35, true, 'awakeEye', '目覚めのフランスパンの目'],
-    [94, true, 'awakeEye', '目覚めのまるパンの目'],
     [90, false, 'generalCap', 'ジンジャーブレッド将軍の軍帽'],
-    [90, true, 'generalMedal', '大将軍ジンジャーブレッドの勲章'],
-    [15, true, 'generalMedal', '大将軍ケガ二マンの勲章'],
   ];
   cases.forEach(([idx, ev, kind, label]) => {
     const m = ev ? ctx.ENEMY_TYPES[idx].evolvedBuild() : ctx.ENEMY_TYPES[idx].build();
@@ -198,9 +180,9 @@ function bodyColorOf(model) {
 // 二重インストールで装飾が重ならない
 {
   ctx.installNameFixModels();
-  const m = ctx.ENEMY_TYPES[67].build();
-  const grooves = propsOf(m).filter((k) => k === 'chocoGroove').length;
-  check('二重インストールでも溝が重ならない', grooves === 3, `grooves=${grooves}`);
+  const m = ctx.ENEMY_TYPES[4].build();
+  const grooves = propsOf(m).filter((k) => k === 'matchaSwirl').length;
+  check('二重インストールでも渦が重ならない', grooves === 4, `swirls=${grooves}`);
 }
 
 // ムキムキマンの筋肉(生成関数側)

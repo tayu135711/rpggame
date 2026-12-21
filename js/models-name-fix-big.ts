@@ -96,7 +96,9 @@ class BigFixPainter {
     });
     this.torus(s * 0.07, s * 0.014, mouthColor, 0, y - 0.13, z, 'faceMouth', Math.PI, Math.PI);
   }
-  /** 将軍・元帥・大将の記号: 軍帽+肩章+勲章 */
+  /** 将軍・元帥・大将の記号: 軍帽だけ。
+   *  2026/12/21 全点検: 肩章は頭の両脇に浮き、勲章・リボンは顔前に
+   *  重なって気持ち悪かったため外した。本体の肩あて・兜と二重にもなる。 */
   generalGear(capColor: number, y = 1.0, stars = 1): void {
     const s = Math.min(this.b.w, this.b.h);
     const cap = this.cyl(s * 0.17, s * 0.2, s * 0.11, capColor, 0, y + 0.02, -this.b.d * 0.28, 'generalCap');
@@ -105,14 +107,6 @@ class BigFixPainter {
     for (let i = 0; i < stars; i++) {
       this.ball(s * 0.032, 0xffd75e, (i - (stars - 1) / 2) * 0.09, y + 0.03, -this.b.d * 0.28 + s * 0.2, 'generalStar', [1, 1, 0.4]);
     }
-    [-1, 1].forEach((side) => {
-      const ep = this.box(s * 0.16, s * 0.04, s * 0.12, 0xf2c14e, side * 0.42, y - 0.16, -this.b.d * 0.3, 'epaulette', side * -0.18);
-      ep.material = bigFixMat(0xf2c14e, { metal: 0.5, rough: 0.35 });
-      // 2026/12/20: 肩章の垂れ紐(棒)は除去
-    });
-    const medal = this.cyl(s * 0.045, s * 0.045, s * 0.025, 0xffd75e, 0.17, y - 0.34, 0.02, 'medal', 0, Math.PI / 2);
-    medal.material = bigFixMat(0xffd75e, { metal: 0.6, rough: 0.3 });
-    this.box(s * 0.05, s * 0.1, s * 0.02, 0xc23b4e, 0.17, y - 0.25, 0.01, 'medalRibbon');
   }
   /** 王冠(大きめ) */
   crown(y = 1.0, r = 0.18): void {
@@ -194,61 +188,39 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         // 本体に金色の目・眉・口があるため顔は重ねない(夜点検)
         p.generalGear(0x3a2438, 1.0, evolved ? 2 : 1);
         break;
-      case 13: // マスクメロン将軍: 網目の前に顔+将軍の記号
-        // 本体に目・眉・口があるため顔は重ねない(夜点検)
-        p.generalGear(0x3f6b2e, 1.02, evolved ? 2 : 1);
+      case 13: // マスクメロン将軍
+        // 2026/12/21 全点検(ユーザー指摘「ちょっとね」): 本体にへた・金の
+        // 半輪・肩あて・眉・目・口があり将軍として完成しているため、
+        // 軍帽等の後付けは全て外す。網目と顔をそのまま出す。
+        void evolved;
         break;
       case 15: // ケガ二マン: 包帯は small 側の細いものだけ(2026/12/20 二重付け解消)
         break;
       case 16: // 水しぶきの分身: 飛沫+顔
         // 本体に白い目があるため顔は重ねない(夜点検)
-        p.droplets(0x7fd8f2, 6, 0.72);
+        p.droplets(0x7fd8f2, 4, 0.72);
         p.torus(s * 0.42, s * 0.035, 0xbfeefc, 0, 0.1, -p.b.d * 0.4, 'splashRing').rotation.x = Math.PI / 2;
         break;
       case 17: // 海の精霊: 本体に白い目があるため顔は重ねない(夜点検)
         break;
-      case 27: // うでぐるぐるソーセージ: 連結した輪を正面へ
-        for (let i = 0; i < 7; i++) {
-          const a = (i / 7) * Math.PI * 2;
-          const seg = p.ball(s * 0.11, i % 2 ? 0xc44a38 : 0xd65a44, Math.cos(a) * 0.3, 0.48 + Math.sin(a) * 0.3, 0.05, 'sausageLink', [1.25, 0.85, 0.7]);
-          seg.rotation.z = a + Math.PI / 2;
-        }
-        p.face(0.48, 0.14);
+      case 27: // うでぐるぐるソーセージ
+        // 2026/12/21 全点検: 本体の輪と目に、連結輪+顔を重ねると二重顔に
+        // なるため追加は外す
         break;
       case 29: // 溶岩ステーキ王: 本体にシェフ帽と焼き目があるため重ねない(夜点検)
         break;
-      case 30: // くるくるクロワッサン: 渦巻きを正面へ+少し大きく
-        model.scale.multiplyScalar(1.05);
-        p.torus(s * 0.2, s * 0.04, 0x8a4a16, 0, 0.5, 0.16, 'croissantSwirl', Math.PI * 1.7, 0.6);
-        p.torus(s * 0.11, s * 0.036, 0xa85f22, 0, 0.5, 0.2, 'croissantSwirl', Math.PI * 1.7, 2.2);
-        p.ball(s * 0.06, 0xe0a850, 0, 0.5, 0.24, 'croissantSwirlCore', [1, 1, 0.6]);
+      case 30: // くるくるクロワッサン
+        // 2026/12/21 全点検: 素材の渦の前に的のような渦を重ねない
         break;
-      case 33: // くいしんぼうバゲット: 切り込み+大きな口
-        [-0.32, -0.11, 0.11, 0.32].forEach((x) => {
-          p.box(s * 0.05, p.b.h * 0.42, 0.03, 0xf6e3bc, x, 0.72, 0.03, 'baguetteSlash', 0.55);
-        });
-        const mouth = p.ball(s * 0.12, 0x6a2418, 0.18, 0.34, 0.05, 'bigMouth', [1.15, 0.9, 0.45]);
-        mouth.material = bigFixMat(0x6a2418, { rough: 0.8 });
-        p.ball(s * 0.06, 0xe87a8a, 0.18, 0.29, 0.09, 'tongue', [1.2, 0.55, 0.4]);
-        // 2026/12/20: 牙は除去
+      case 33: // くいしんぼうバゲット
+        // 2026/12/21 全点検: 本体に大口があるため切り込み・大口・舌の
+        // 追加は外す(浮く白い棒に見えた)
         break;
       case 35: // 大あくびフランスパン将軍 / 目覚めの進化形
       case 73: { // ねむたげフランスパン元帥
-        const awake = idx === 35 && evolved;
-        // 目覚め形は小側の目覚め目+本体の目があるためbig顔は重ねない(夜点検)
-        if (!awake) {
-          // 眠い目(閉じた弧)+あくびの丸い口+Zzz
-          [-1, 1].forEach((side) => {
-            p.torus(s * 0.06, s * 0.016, 0x2a1c14, side * 0.16, 0.57, 0.09, 'sleepyEye', Math.PI, 0);
-          });
-          p.ball(s * 0.09, 0x6a3428, 0, 0.36, 0.06, 'yawnMouth', [0.9, 1.15, 0.45]);
-          [[0.34, 0.92, 0.07], [0.44, 1.06, 0.1], [0.56, 1.22, 0.13]].forEach(([x, y, r]) => {
-            p.box(s * r!, s * 0.03, 0.02, 0x4a8ac8, x!, y!, 0.18, 'zzz');
-            p.box(s * r!, s * 0.03, 0.02, 0x4a8ac8, x!, y! - 0.07, 0.18, 'zzz');
-            p.box(s * r! * 1.15, s * 0.028, 0.02, 0x4a8ac8, x!, y! - 0.035, 0.18, 'zzz', -0.7);
-          });
-        }
-        // 2026/12/20: 目覚めの太陽の浮玉は除去
+        // 2026/12/21 全点検: 本体に眠い目・あくび口・Zzz・肩章があるため
+        // 眠気一式の追加は外し、軍帽だけ残す
+        void evolved;
         p.generalGear(idx === 73 ? 0x24304a : 0x4a3220, 1.02, idx === 73 ? 3 : 1);
         break;
       }
@@ -258,12 +230,8 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
       case 40: // おにぎりロード: 本体に梅干し・金兜、小側に黄金記号があるため
         // big王冠は重ねない(2026/12/20 夜点検: 王冠二重解消)
         break;
-      case 48: // 高野豆腐将軍: 豆腐の面+顔+将軍の記号
-        p.box(p.b.w * 0.55, p.b.h * 0.42, 0.025, 0xe8cf9a, 0, 0.45, 0.02, 'tofuFace');
-        [[-0.2, 0.62], [0.16, 0.34], [-0.08, 0.26]].forEach(([x, y]) => {
-          p.ball(s * 0.035, 0xc9a86a, x!, y!, 0.05, 'tofuPore', [1, 1, 0.4]);
-        });
-        p.face(0.55, 0.06);
+      case 48: // 高野豆腐将軍
+        // 2026/12/21 全点検: 豆腐面の板・気泡・顔の被せ付けは外し軍帽だけ
         p.generalGear(0x6a5230, 1.02, 1);
         break;
       case 51: { // 龍のひげ飴の精: 飴色へ寄せ、細い束のひげと顔、貫禄の大きさ
@@ -275,14 +243,13 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         model.scale.multiplyScalar(1.12);
         // 龍のひげ状の細い束(左右へ何本も垂れる)
         [-1, 1].forEach((side) => {
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < 2; i++) {
             const strand = p.cyl(s * 0.012, s * 0.018, s * (0.3 + i * 0.05), 0xf6d492,
               side * (0.14 + i * 0.05), 0.48 - i * 0.02, 0.1, 'beardCandyStrand', side * (0.3 + i * 0.12));
             strand.material = bigFixMat(0xf6d492, { rough: 0.3 });
           }
-          p.cone(s * 0.04, s * 0.2, 0xd88a2e, side * 0.2, 0.9, -p.b.d * 0.2, 'dragonHorn', side * -0.35);
         });
-        p.face(0.66, 0.12, 0x6a3a10, 0x8a4a1e, 0.15);
+        // 2026/12/21 全点検: 本体に角・顔があるため角と顔の追加は外す
         break;
       }
       case 68: { // 寄生虫ビブリオ: コンマ型の体+鞭毛
@@ -296,18 +263,9 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         }
         break;
       }
-      case 75: { // 冷凍庫の番人: 扉・取っ手・霜
-        p.box(p.b.w * 0.84, p.b.h * 0.88, 0.04, 0x9fc8de, 0, 0.5, 0.02, 'freezerDoorFrame');
-        p.box(p.b.w * 0.74, p.b.h * 0.78, 0.04, 0xd8ecf6, 0, 0.5, 0.045, 'freezerDoor');
-        p.box(p.b.w * 0.78, p.b.h * 0.04, 0.05, 0x9fc4d8, 0, 0.68, 0.05, 'freezerDoorLine');
-        p.cyl(s * 0.025, s * 0.025, p.b.h * 0.34, 0x6a8aa0, 0.32, 0.5, 0.09, 'freezerHandle');
-        p.face(0.8, 0.08, 0x1c3a4a, 0x2a6a8a, 0.15);
-        [[-0.28, 0.3], [0.05, 0.22], [0.26, 0.36], [-0.12, 0.42]].forEach(([x, y]) => {
-          for (let i = 0; i < 3; i++) {
-            p.box(s * 0.13, s * 0.02, 0.02, 0xffffff, x!, y!, 0.08, 'frostCrystal', i * Math.PI / 3);
-          }
-        });
-        p.droplets(0xbfe8f7, 5, 0.95);
+      case 75: { // 冷凍庫の番人
+        // 2026/12/21 全点検: 本体に扉・取っ手・霜があるため扉一式・顔・
+        // 霜・飛沫の被せ付けは外す
         break;
       }
       case 84: // チーズケーキの精: 淡いチーズ色+ミントの葉+小さめ(ケーキ王と分ける)
@@ -331,13 +289,7 @@ function decorateBigFixModel(idx: number, evolved: boolean, model: any): any {
         bigFixTint(model, (_c: any, mat: any) => {
           if (mat.name === 'mat12') { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false; }
         });
-        // 三方の前に大きな餅の台座を足して立体感を出す
-        p.cyl(s * 0.42, s * 0.46, s * 0.16, 0xfffaf0, 0, 0.1, -p.b.d * 0.25, 'mochiBase');
-        p.ball(s * 0.3, 0xfff6e8, 0, 0.3, -p.b.d * 0.25, 'mochiLower', [1.25, 0.62, 1]);
-        p.ball(s * 0.22, 0xfffaf0, 0, 0.5, -p.b.d * 0.25, 'mochiUpper', [1.2, 0.65, 0.95]);
-        p.ball(s * 0.11, 0xf28c28, 0, 0.72, -p.b.d * 0.25, 'mochiOrange');
-        p.ball(s * 0.05, 0x3f8f3a, 0.05, 0.83, -p.b.d * 0.25, 'mochiLeaf', [1.4, 0.5, 0.8]);
-        p.face(0.42, 0.1);
+        // 2026/12/21 全点検: 本体が鏡餅のため餅スタックと顔の追加は外す
         break;
       }
       // idx90 ジンジャーブレッド将軍は対象外: 飾りは small 側だけ

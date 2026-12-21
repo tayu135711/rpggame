@@ -5799,6 +5799,12 @@ const ULTIMATE_WEAPON_CONFIGS = {
   spikes:       { style: 'thrust', color: 0x2a1830 },
   lavasword:    { style: 'slash',  color: 0xff5a1a },
   breadclub:    { style: 'smash',  color: 0xd8a860 },
+  // 2026/12/21 実機指摘: ファイター系の必殺は浮いた武器ではなく拳で殴る。
+  // style は従来と同じ(salsafist=slash / panfist・burgerfist=smash)で
+  // 攻撃時間・当たる瞬間は不変。
+  salsafist:    { style: 'slash',  color: 0xff5a1a },
+  panfist:      { style: 'smash',  color: 0xf2c46a },
+  burgerfist:   { style: 'smash',  color: 0xe0a85a },
   goldscissors: { style: 'clamp',  color: 0xe8c840 },
   paddle:       { style: 'smash',  color: 0xf0ead8 },
   scepter:      { style: 'smash',  color: 0xffe680 },
@@ -5818,7 +5824,26 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
   });
   const glowMat = (c: number) => new THREE.MeshBasicMaterial({ color: c });
 
-  if (weaponKey === 'sword' || weaponKey === 'lavasword') {
+  if (weaponKey === 'salsafist' || weaponKey === 'panfist' || weaponKey === 'burgerfist') {
+    // 拳: 大きな拳(球+指の節+袖口)を振りの向きへ出す。剣・棍棒・へらは出さない。
+    const fist = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12), glowMat(color));
+    fist.scale.set(1, 1.12, 0.92);
+    fist.position.y = 0.55;
+    g.add(fist);
+    const aura = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32 }));
+    aura.scale.copy(fist.scale);
+    aura.position.y = 0.55;
+    g.add(aura);
+    [-0.18, -0.06, 0.06, 0.18].forEach((fx) => {
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), glowMat(0xfff2d8));
+      knuckle.position.set(fx, 0.88, 0.1);
+      g.add(knuckle);
+    });
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 10), mat(0x7a4526, { roughness: 0.7, metalness: 0.05 }));
+    cuff.position.y = 0.12;
+    g.add(cuff);
+  } else if (weaponKey === 'sword' || weaponKey === 'lavasword') {
     const glow = weaponKey === 'lavasword';
     const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.32, 8), mat(0x3a281a, { roughness: 0.7, metalness: 0.05 }));
     hilt.position.y = 0.16;

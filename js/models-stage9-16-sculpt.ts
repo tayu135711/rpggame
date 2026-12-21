@@ -77,7 +77,8 @@
     spike(g,0xd9ad55,[-0.55,0.76,0.22],0.11,0.3,[0,0,0.8]);
     mesh(g,new T.BoxGeometry(0.13,0.42,0.08),gold,[0.55,0.62,-0.02],[0,0,-0.35]); // 2026/12/03 修正(du): 甲羅の側面に出す
   });
-  wrap('buildCrabGuardOneEvolved', g => { ring(g,0xb99aff,[0,0.88,0],0.72,0.025); for(let i=0;i<3;i++) spike(g,0xcbb8ff,[-0.3+i*0.3,1.15,-0.08],0.07,0.25); });
+  // 2026/12/21 全キャラ点検支援: 進化形の浮く輪・棘は外す(足元のオーラ輪で差別化)。
+  wrap('buildCrabGuardOneEvolved', () => {});
   wrap('buildCrabGuardTwo', g => {
     ring(g,0x7bdcff,[0,0.68,0],0.52,0.022); // 2026/12/03 修正(du): 甲羅の半径(0.498)より大きく
     for(let i=0;i<3;i++) orb(g,0x6bcfff,[-0.24+i*0.24,0.93,[0.37,0.44,0.37][i]],[0.045,0.045,0.045],0.22); // 2026/12/03 修正(du): 甲羅の表面に載せる
@@ -85,7 +86,7 @@
     spike(g,0x8ce6ff,[0.57,0.76,0.2],0.075,0.32,[0,0,-0.55]);
     bar(g,0x275477,[0,0.34,-0.38],[0.34,0.12,0.06]); // 2026/12/03 修正(du): 背面のバーも甲羅の後ろに出す
   });
-  wrap('buildCrabGuardTwoEvolved', g => { ring(g,0x9beaff,[0,0.91,0],0.72,0.025); orb(g,0xb8f4ff,[0,1.23,0],[0.12,0.12,0.12],0.18); });
+  wrap('buildCrabGuardTwoEvolved', () => {}); // 2026/12/21: 浮く輪・玉は外す
   wrap('buildCrabGuardThree', g => {
     // Banner with a raised leaf crest and stitched border.
     bar(g,0x315d32,[0.17,1.1,-0.22],[0.34,0.38,0.035],[0,0,-0.12]);
@@ -94,7 +95,7 @@
     tube(g,0x7fb84d,[[-0.18,0.88,-0.22],[-0.04,1.04,-0.22],[0.08,1.2,-0.22]],0.018);
     ring(g,0xb2d66a,[0,0.67,0],0.52,0.018); // 2026/12/03 修正(du): 甲羅の半径(0.498)より大きく
   });
-  wrap('buildCrabGuardThreeEvolved', g => { bar(g,0xd9e9a0,[0.2,1.17,-0.24],[0.42,0.48,0.025],[0,0,-0.18]); ring(g,0x9edb73,[0,0.95,0],0.7,0.025); });
+  wrap('buildCrabGuardThreeEvolved', () => {}); // 2026/12/21: 旗の二重付け・浮く輪は外す
   wrap('buildCrabLord', (g,opts) => {
     const gold = material(0xe7bf62,0.3,0.72);
     // Royal abdominal plates, layered pauldrons and a face guard.
@@ -110,7 +111,7 @@
     orb(g,opts?.ally?0x9a526c:0xff3c54,[0,0.98,0.84],[0.075,0.075,0.025],0.2);
     tube(g,0x4d1029,[[-0.38,0.18,-0.47],[-0.3,-0.02,-0.52],[0,-0.1,-0.54],[0.3,-0.02,-0.52],[0.38,0.18,-0.47]],0.045);
   });
-  wrap('buildCrabLordEvolved', g => { ring(g,0xffd77b,[0,1.02,0],1.02,0.035); for(let i=0;i<7;i++){const a=i*Math.PI*2/7; spike(g,0xffe29a,[Math.cos(a)*0.34,1.9,Math.sin(a)*0.34],0.08,0.32);} orb(g,0xff526b,[0,1.55,0.72],[0.13,0.13,0.04],0.2); });
+  wrap('buildCrabLordEvolved', () => {}); // 2026/12/21: 体を貫く輪・浮く棘冠・玉は外す
 
   // STAGE 11 — rice-ball monarch: nori, grains, pickled plum and ceremonial cord.
   wrap('buildOnigiriLord', (g,opts) => {
@@ -138,7 +139,7 @@
     for(const x of [-0.28,0.28]) { orb(g,0x9b6337,[x,0.48,0.32],[0.13,0.17,0.12]); orb(g,0xd9b27a,[x,0.5,0.43],[0.035,0.05,0.02],0.35); }
     mesh(g,new T.CylinderGeometry(0.035,0.05,0.52,8),bronze,[0.48,0.78,-0.08],[0,0,-0.2]);
   });
-  wrap('buildChestnutRiderBossEvolved', g => { ring(g,0xffd88a,[0,0.65,0],0.72,0.028); for(let i=0;i<6;i++) spike(g,0xffd88a,[-0.36+i*0.144,1.16,-0.02],0.06,0.28); });
+  wrap('buildChestnutRiderBossEvolved', () => {}); // 2026/12/21: 浮く輪・棘の二重付けは外す
   wrap('buildStage12Mimic', g => {
     // Hinged-looking lid, teeth and brass corner guards.
     // 2026/12/03 修正(du): フタのバーをフタの上面(y=1.25)に載せ、金具・歯・宝珠をフタの前面(z=0.48)に出す。

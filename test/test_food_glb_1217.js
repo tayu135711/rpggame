@@ -78,6 +78,11 @@ check('手足の自動追加を防ぐダミーがある',
   models.includes('g.userData.armL = dummy()') && models.includes('g.userData.legR = dummy()'));
 check('読み込み前は手組みへ戻しカード固定を防ぐ目印を付ける',
   models.includes("assetFallbackPending = 'foodGlb:' + key"));
+// 2026/12/21 ユーザー決定: かがみもちさまは元のライブラリ素材に目だけ付ける
+const kagamiFace = models.slice(models.indexOf("if (key === 'kagamiMochi')"), models.indexOf("} else if (key === 'takoyaki')"));
+check('かがみもちさまは目だけ付ける(頬・口なし)',
+  kagamiFace.includes('makeFoodGlbEye') && !kagamiFace.includes('makeFoodGlbCheek')
+  && !kagamiFace.includes('makeFoodGlbMouth') && !kagamiFace.includes('face('), kagamiFace);
 check('本体の読み込み順に入っている', srcMain.includes("'js/models-food-glb.ts'"));
 check('index.html の読み込み順に入っている', indexHtml.includes('js/models-food-glb.ts'));
 

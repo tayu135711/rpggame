@@ -40,9 +40,9 @@ check('手組みフォールバック用の記号定義は残る',
   small.includes("'cottonStick'") && small.includes("'rainbowArc'"));
 // かがみもちの餅スタックは全キャラ点検(2026/12/21)で二重付けとして外した
 check('かがみもちに餅スタックを重ねない', !big.includes("'mochiBase'"));
-// 2026/12/21 ユーザー指示: かがみもちさまは元のライブラリのまま(顔付けなし)
-check('かがみもちさまに顔を後付けしない',
-  !read('js/models-food-glb.ts').includes("key === 'kagamiMochi') {\n    // 台(三方)の前面に顔"));
+// 2026/12/21 ユーザー訂正: かがみもちさまは元のライブラリに目だけ付ける
+check('かがみもちさまは目だけ(頬・口なし)',
+  read('js/models-food-glb.ts').includes('元のライブラリ素材に目だけ付ける'));
 check('抹茶ロールの太い渦を維持',
   small.includes("'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038"));
 check('ダークモンブランの目はピンク0xff5c8aを維持',

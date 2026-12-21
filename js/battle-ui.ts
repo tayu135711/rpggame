@@ -974,7 +974,7 @@ function setActionButtons(enabled: boolean): void {
     btnNormalAtk.disabled  = !enabled;
     // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族は通常攻撃も
     // 全体なので、ボタン表示も実判定に合わせて「全体こうげき」にする。
-    const normalAoe = !!(activeFighter && isAllAttacksAoeType(activeFighter.typeRef, activeFighter.name));
+    const normalAoe = !!(activeFighter && typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(activeFighter.typeRef, activeFighter.name));
     // スマホ横持ち740pxで「全体こうげき」が省略表示になるため短くする
     setCmdLabel(btnNormalAtk, normalAoe ? '全体攻撃' : 'こうげき');
   }
@@ -5130,7 +5130,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     || effectiveSkill.role === 'attack' || effectiveSkill.role === 'debuff';
   // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族はアリーナ敵でも
   // 通常攻撃が全体。技はスナップショットの必殺(全体)を使う。
-  const arenaAllAttacksAoe = isAllAttacksAoeType(e.type);
+  const arenaAllAttacksAoe = typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(e.type);
   const arenaIsAoe = !!((useSkill && effectiveSkill
     && (effectiveSkill.aoe || (effectiveSkill.role === 'debuff' && effectiveSkill.target === 'all')))
     || (!useSkill && arenaAllAttacksAoe));
@@ -6633,7 +6633,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族は、通常攻撃・
   // のしかかり・追撃・とくぎも全体攻撃。対象は1人に絞らず、挑発でも
   // 引きつけられない(既存の全体攻撃と同じ)。かばう集約は全体経路側で行う。
-  const allAttacksAoe = isAllAttacksAoeType(e.type);
+  const allAttacksAoe = typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(e.type);
   const taunting    = alive.filter((f: Fighter) => (f.tauntTurns || 0) > 0);
   let target        = taunting.length > 0
     ? taunting[Math.floor(Math.random() * taunting.length)]

@@ -2850,7 +2850,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   const resolvedSingle = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!resolvedSingle) return;
   // 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族の通常攻撃は全体。
-  if (!element && isAllAttacksAoeType(fighter.typeRef, fighter.name)) {
+  if (!element && typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(fighter.typeRef, fighter.name)) {
     await executeAllAttacksAoeNormalAttack(fighter, singleCounterActionId);
     return;
   }

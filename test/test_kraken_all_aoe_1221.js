@@ -53,7 +53,7 @@ check('ボス台詞が回復前提でない',
 console.log('== 敵側(通常・のしかかり・追撃・とくぎ) ==');
 check('敵全体経路がある', battleUi.includes('async function performAllAttacksAoeEnemyAction('));
 check('敵通常・追撃が全体経路へ入る',
-  battleUi.includes('const allAttacksAoe = isAllAttacksAoeType(e.type);')
+  battleUi.includes("const allAttacksAoe = typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(e.type);")
   && battleUi.includes('await performAllAttacksAoeEnemyAction(e, alive, skill, !!useBodySlam, followUpMult, enemyElement, mesh);'));
 check('敵とくぎは自己回復でなく第2とくぎと同じ全体攻撃',
   battleUi.includes('if (allAttacksAoe && skill) {')
@@ -70,7 +70,7 @@ check('敵全体は反撃で倒れたら残りに当たらない',
 console.log('== 仲間側(通常・王冠追撃) ==');
 check('仲間通常全体経路がある', battleCmd.includes('async function executeAllAttacksAoeNormalAttack('));
 check('仲間通常が全体経路へ入る',
-  battleCmd.includes('if (!element && isAllAttacksAoeType(fighter.typeRef, fighter.name)) {'));
+  battleCmd.includes("if (!element && typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(fighter.typeRef, fighter.name)) {"));
 check('王冠追撃も全体',
   battleCmd.includes('もう1回 全体こうげき！')
   && (battleCmd.match(/await runWave\(\);/g) || []).length === 2);
@@ -80,7 +80,7 @@ check('仲間全体はアリーナ敵かばう集約・直接生存者だけ追�
 
 console.log('== アリーナ・協力・対戦 ==');
 check('アリーナ敵通常も全体',
-  battleUi.includes('const arenaAllAttacksAoe = isAllAttacksAoeType(e.type);')
+  battleUi.includes("const arenaAllAttacksAoe = typeof isAllAttacksAoeType === 'function' && isAllAttacksAoeType(e.type);")
   && battleUi.includes("logAction(e.type.name, '全体こうげき'"));
 check('アリーナ必殺のダメージ0・どくなしを補う',
   onlineHub.includes('dmgMult: (typeof skill.dmgMult === \'number\' && skill.dmgMult > 0) ? skill.dmgMult : 0.8,')

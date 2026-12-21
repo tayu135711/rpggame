@@ -41,7 +41,7 @@ function segment(src, startMarker, endMarker) {
 
 // ---------- 1: 通常敵の光復活 ----------
 {
-  const seg = segment(uiSrc, '光(たおれた なかまを ふっかつ)', 'if (!battleState) return;\n\n  // 2026/12/02');
+  const seg = segment(uiSrc, '光(たおれた なかまを ふっかつ)', '// 2026/12/21 追加(ユーザー決定): 全攻撃全体化した種族');
   check('光復活: 復活後HPを頭上に出す(複数は名前付き)',
     seg.includes("window.showDamagePopup(en.hp, false, true, 'enemy', false, revivedMesh, revived.length > 1, '', revived.length > 1 ? en.type.name : '')"));
   check('光復活: 受け側反応(revive)を出す',

@@ -52,8 +52,8 @@ check('のしかかりの抽選は1回だけ(後ろで再抽選しない)', (bod
   `const useBodySlam の数=${(body.match(/const useBodySlam/g) || []).length}`);
 
 // 2. クローズアップは とくぎ・のしかかりのときだけ
-check('focusCameraOnSkill は (skill || useBodySlam) の条件の中だけ',
-  /if \(skill \|\| useBodySlam\)\s*\{[\s\S]{0,400}?focusCameraOnSkill/.test(body),
+check('focusCameraOnSkill は (skill || useBodySlam || allAttacksAoe) の条件の中だけ',
+  /if \(skill \|\| useBodySlam \|\| allAttacksAoe\)\s*\{[\s\S]{0,400}?focusCameraOnSkill/.test(body),
   'focusCameraOnSkill が条件なしで呼ばれていないか確認');
 check('通常攻撃では variant を default(広い画)に戻す',
   /else \{\s*\n\s*battleActionVariant = 'default';/.test(body),

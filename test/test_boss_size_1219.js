@@ -65,12 +65,14 @@ ok(maze.includes("'クラーケン大王': 5.6"), 'フィールド幅上限表�
 ok(food.includes("key === 'kraken' || key === 'gingerbreadMan' || key === 'squidBoss'"), 'クラーケン/ジンジャー/ぷかぷかいかの明るさ補正がある');
 ok(food.includes('[1.72, 1.60, 1.52]'), 'クラーケンの明るさ倍率1.72/1.60/1.52');
 ok(food.includes('[1.16, 1.13, 1.11]'), 'ぷかぷかいかの明るさ倍率1.16/1.13/1.11(会話の白飛び回避)');
-ok(nameFix.includes('0x35609c'), 'ぷかぷかいかの帽子が明るくなっている');
+// 2026/12/21 全キャラ点検: ぷかぷかいかの帽子の後付けは除去(素材そのまま)
+ok(!nameFix.includes('0x35609c'), 'ぷかぷかいかに帽子の後付けが無い');
 ok(food.indexOf('o.material = Array.isArray(o.material)')
   < food.indexOf("key === 'kraken' || key === 'gingerbreadMan'"),
   '明るさ補正は材質複製の後に当てる(共有材質を汚さない)');
 const nameFixSrc = nameFix;
-ok(nameFixSrc.includes('maxColor: 2.4'), 'ジンジャーの色調整上限が緩められている(maxColor)');
+// 2026/12/21: ジンジャーの色寄せ後付けは除去し、露出補正は本体側(food)に移した
+ok(food.includes('[2.1, 1.85, 1.55]'), 'ジンジャーの露出補正が本体側にある');
 
 // バーガーは会話・フィールド配置・戦闘で巨大化の決まりがそろうこと
 ok((maze.match(/バーガーファイター' \? 5\.6/g) || []).length >= 2, 'バーガー幅上限5.6が会話と配置の両方');

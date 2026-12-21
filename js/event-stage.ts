@@ -906,7 +906,7 @@ function openNutritionTrialEvent(): void {
   const render = (title: string, bodyHtml: string, footHtml: string) => {
     if (nutritionTrialFieldCleanup) { nutritionTrialFieldCleanup(); nutritionTrialFieldCleanup = null; }
     overlay.innerHTML = `
-      <div class="nutrition-trial-box${bodyHtml.includes('nt-court-3d') || bodyHtml.includes('nt-field-canvas') ? ' nt-fullscreen nt-stage' : ''}" role="dialog" aria-label="証拠で解く栄養村">
+      <div class="nutrition-trial-box${bodyHtml.includes('nt-court-3d') ? ' nt-fullscreen' : ''}" role="dialog" aria-label="証拠で解く栄養村">
         <div class="nutrition-trial-head">
           <span class="nutrition-trial-title">🔎 ${esc(title)}</span>
           <button type="button" class="nutrition-trial-quit" data-nt-action="quit">やめて島にもどる</button>

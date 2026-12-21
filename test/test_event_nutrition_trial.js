@@ -195,8 +195,8 @@ check('話者の弾みで実キャラが床へ沈まず、3D資源を片付け�
 check('証拠集めは3D探索で歩いて集める',
   eventSrc.includes('setupField3d') && eventSrc.includes('nt-field-canvas'));
 
-check('証拠集めもステージとして全画面で遊べる',
-  eventSrc.includes('nt-field-canvas') && eventSrc.includes('nt-stage'));
+check('証拠集めは既存の村フィールドで3D探索する',
+  eventSrc.includes('nt-field-canvas') && eventSrc.includes('setupField3d'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

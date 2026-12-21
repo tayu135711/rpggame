@@ -87,7 +87,7 @@ const FOOD_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   'もりもりブロッコリー': { build: 'broccoli' },
   'ねこバナナ':           { build: 'catBanana' },
   'にんじんナイト':       { build: 'carrotKnight' },
-  // 2026/12/19 ライブラリ素材ボス8体(進化形は同じ素材+オーラ輪)
+  // 2026/12/19 ライブラリ素材ボス8体(進化形も同じ素材のまま)
   'ジンジャーブレッド将軍': { build: 'gingerbreadMan', evolvedBuild: 'gingerbreadMan' },
   'ぷかぷかいか': { build: 'squidBoss', evolvedBuild: 'squidBoss' },
   'クラーケン大王': { build: 'kraken', evolvedBuild: 'kraken' },
@@ -457,7 +457,7 @@ function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
 /**
  * ENEMY_TYPES の生成関数を素材モデルへ差し替える。
  * 読み込みが間に合わない・失敗したときは元の手組み生成関数へ戻る。
- * ニワトリ番長の進化形は同じ素材にオーラを足して差別化する。
+ * 進化形も同じ素材の姿のまま使う(2026/12/21)。
  */
 function installFoodMonsterModels(): void {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined' && Array.isArray(ENEMY_TYPES)) ? ENEMY_TYPES : [];
@@ -489,8 +489,7 @@ function installFoodMonsterModels(): void {
           if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'food:' + key;
           return fallback;
         }
-        if (typeof addAuraRing === 'function') addAuraRing(model, 0xffd9a0, 0.02, 0.85);
-        // 2026/12/20: 浮く骨は気持ち悪いため付けない(進化形はオーラで分かる)
+        // 2026/12/21: ライブラリ素材の進化形にもオーラ輪を足さず、素材の姿のまま使う。
         return model;
       };
       (wrapped as any).__foodMonster = key;

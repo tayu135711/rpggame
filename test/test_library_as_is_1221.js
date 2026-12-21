@@ -36,9 +36,11 @@ for (const file of ['js/models-food-monsters.ts', 'js/models-food-glb.ts', 'js/m
   check(`${file} の進化形にオーラ輪を足さない`,
     !read(file).includes('addAuraRing(model, 0xffd9a0'));
 }
-check('手組みフォールバック用の記号定義は残る',
-  small.includes("'cottonStick'") && small.includes("'rainbowArc'")
-  && big.includes("'mochiBase'"));
+// 2026/12/21 全キャラ点検: 手組みフォールバック姿でも二重付け・浮く記号は
+// 気持ち悪いため、わたあめの棒・虹・鏡餅の台座などの後付け定義自体を外した。
+check('二重付け・浮く記号の定義自体が残っていない',
+  !small.includes("'cottonStick'") && !small.includes("'rainbowArc'")
+  && !big.includes("'mochiBase'"));
 check('抹茶ロールの太い渦を維持',
   small.includes("'matchaSwirl', Math.min(b.w, b.h) * (fr as number), 0.038"));
 check('ダークモンブランの目はピンク0xff5c8aを維持',

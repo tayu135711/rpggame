@@ -490,6 +490,7 @@ function attachDragonGlb(model: any): boolean {
   // Flying_loop(空中待機)。
   if (model.userData.dragonGroundIdle) inner.position.y = dragonBaseY - 0.35;
   playDragonClip(model, model.userData.dragonGroundIdle ? 'Idle_loop' : 'Flying_loop', true);
+  mixer.update(0); // 生成直後の1回撮影でも待機姿勢を反映する(2026/12/21)
   // 差し替え後に輪郭・影などの仕上げを掛け直す(enhance済みモデルのみ)
   if (model.userData.characterPresentation && typeof window.enhanceCharacterModel === 'function') {
     try {

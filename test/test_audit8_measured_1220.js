@@ -49,15 +49,8 @@ ok(stage.includes('measuredCeleb'), 'クリア一幕の高さがmeasuredSize優�
 ok(battle.includes('measuredTop'), '頭位置がmeasuredSize優先');
 ok(battle.includes('measuredFront'), '盾の前面半径がmeasuredSize優先');
 
-/* わたあめ: 綿は top 以内、棒は地面より上、虹は体の幅内 */
-const fluff = nameFix.match(/fluffSpots[^=]*=\s*\[([\s\S]*?)\];/);
-ok(!!fluff, 'fluffSpots がある');
-if (fluff) {
-  const pairs = [...fluff[1].matchAll(/\[(-?[\d.]+),\s*([\d.]+)\]/g)].map(m => [parseFloat(m[1]), parseFloat(m[2])]);
-  ok(pairs.length === 6, '綿は6つ');
-  ok(pairs.every(([, fy]) => fy <= 0.95), '綿は頭上(top=1.0)を超えない');
-  ok(pairs.every(([fx]) => Math.abs(fx) <= 0.44), '綿は横へ突出しない');
-}
+/* わたあめ: 浮く綿球は外した(2026/12/21 全点検)。棒は地面より上、虹は体の幅内 */
+ok(!nameFix.includes('fluffSpots'), '浮く綿球がない');
 // 棒: 中心0.24h - 長さ0.38h/2 = 0.05h > 0 (地面に刺さらない)
 ok(nameFix.includes("nfCyl(g, 'cottonStick', 0.03, 0.04, b.h * 0.38"), '棒は短い');
 ok(0.24 - 0.38 / 2 > 0, '棒の下端は地面より上');

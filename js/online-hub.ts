@@ -1734,6 +1734,23 @@ const byEvolvedName = types.find((t) => t.evolvedName === snap.typeName) || null
 if (byEvolvedName) { baseType = byEvolvedName; evolved = true; }
 }
 const skill = onlineArenaNormalizeSkill(snap, baseType);
+// 2026/12/21 修正(全攻撃全体化): 捕獲ボスの合成必殺には dmgMult が無く、
+// アリーナ敵のクラーケン必殺がダメージ0・どくなしになっていた。
+// 仲間時の必殺(攻撃力×0.9〜1.2+強いどく)に合わせ、威力倍率と
+// どく(35%・3ターン・最大HP8%)を補う。旧登録スナップショットでも効く。
+const arenaSkill = (skill && typeof (window as any).isAllAttacksAoeType === 'function'
+&& (window as any).isAllAttacksAoeType(baseType, snap.typeName)
+&& skill.role === 'attack' && skill.aoe)
+? {
+...skill,
+dmgMult: (typeof skill.dmgMult === 'number' && skill.dmgMult > 0) ? skill.dmgMult : 0.8,
+poisonChance: (typeof skill.poisonChance === 'number') ? skill.poisonChance : 0.35,
+poisonTurns: skill.poisonTurns || 3,
+poisonPct: skill.poisonPct || 0.08,
+effectElement: skill.effectElement || 'water',
+motion: skill.motion || 'smash',
+}
+: skill;
 let type: any;
 if (snap.isTrainer) {
 const fighterLike = {
@@ -1786,7 +1803,7 @@ build: onlineArenaBlobBuild(ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xccccc
 // アリーナ敵は相手本人の技だけを使う(種族のボス級ギミックは持ち込まない)
 type.atk = snap.atk;
 type.baseHp = snap.maxHp;
-type.skillProfile = skill || undefined;
+type.skillProfile = arenaSkill || undefined;
 type.uncatchable = true;
 type.fleeResistance = 1;
 type.mobUltimateChance = 0;
@@ -1810,7 +1827,7 @@ arenaTypeName: snap.typeName,
 arenaElement: snap.element,
 arenaEvolved: evolved,
 arenaDrawn: !!snap.drawn,
-arenaSkill: skill,
+arenaSkill: arenaSkill,
 arenaMp: snap.maxMp,
 arenaMaxMp: snap.maxMp,
 arenaSpeed: (typeof snap.spd === 'number') ? snap.spd : snap.speed,

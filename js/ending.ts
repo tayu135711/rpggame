@@ -149,8 +149,12 @@ function showEnding(onClose?: () => void): void {
     endingOpen = false;
     overlay.remove();
     const flags = endingFlags();
-    if (!flags.endingSeen) {
+    // 2026/12/22 修正(全体バグ点検): 予約(endingPending)はセーブにも残すため、
+    // 見終わった時点で予約も消す。途中で再読み込みした場合は予約が残り、
+    // 次に島へ戻った時に食卓・記念撮影・スタッフロールをもう一度流す。
+    if (!flags.endingSeen || flags.endingPending) {
       flags.endingSeen = true;
+      delete flags.endingPending;
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
     if (onClose) onClose();
@@ -186,7 +190,15 @@ function showEnding(onClose?: () => void): void {
 
 /** ステージ17を最後までクリアした時に呼ぶ。まだ見ていなければ、島へ戻る時に流す */
 function queueEnding(): void {
-  if (!endingFlags().endingSeen) endingPending = true;
+  const flags = endingFlags();
+  if (flags.endingSeen) return;
+  endingPending = true;
+  // 2026/12/22 修正(全体バグ点検): 以前はメモリ上の endingPending だけだったため、
+  // ボス撃破直後〜エンディング表示前に再読み込みすると予約が消え、
+  // 二度とエンディングを見られなかった。storyFlags にも残して保存する
+  // (セーブ形式は変えない。storyFlags のキー追加のみ)。
+  flags.endingPending = true;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
 }
 
 /** 島へ戻る処理から呼ぶ。流す予定があれば流して true を返す(閉じた後に after が呼ばれる) */
@@ -317,7 +329,17 @@ function getFinalFeastLines(): any[] {
 }
 
 function playEndingIfPending(after: () => void): boolean {
-  if (!endingPending) return false;
+  const flags = endingFlags();
+  // 再読み込み後はメモリ上の予約が無いので、セーブに残した予約も見る。
+  // 予約の消去はスタッフロールを閉じた時(showEnding)に行う。食卓や
+  // 記念撮影の途中で再読み込みしても、もう一度最初から流れる。
+  if (flags.endingSeen) { endingPending = false; return false; }
+  // 旧版で予約を失ったセーブの救済: ステージ17クリア記録があり、まだ
+  // エンディングを見ていなければ、島へ戻った時に流す。
+  const cleared17 = typeof openedChestIds !== 'undefined'
+    && !!openedChestIds && typeof openedChestIds.has === 'function'
+    && openedChestIds.has('stage-cleared:17');
+  if (!endingPending && !flags.endingPending && !cleared17) return false;
   endingPending = false;
   playFinalFeastThen(() => showEnding(after));
   return true;

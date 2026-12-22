@@ -3101,6 +3101,24 @@ function autoEquipAll(): number {
   const fighters = getAllFighters().filter(canUseEquipment);
   let changedCount = 0;
 
+  // 対象キャラがパーティにいるのに、特技変更装備が別のキャラに付いて
+  // いる場合は先に外し、下の割り当てで本人へ回せるようにする。
+  // 本人がいない場合は、ステータス補正として付けたままにする。
+  const presentCharaKeys = new Set(fighters.map(f => getSkillChangeCharaKey(f)));
+  fighters.forEach(fighter => {
+    fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
+    parts.forEach(part => {
+      const item = fighter.equips[part];
+      if (!item || !item.skillChangeKey) return;
+      const def = (typeof getSkillChangeEquipDef === 'function')
+        ? getSkillChangeEquipDef(item.skillChangeKey) : null;
+      if (def && def.forChara !== getSkillChangeCharaKey(fighter)
+        && presentCharaKeys.has(def.forChara)) {
+        if (unequipItem(fighter, part)) changedCount++;
+      }
+    });
+  });
+
   parts.forEach(part => {
     fighters.forEach(fighter => {
       fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
@@ -3108,8 +3126,18 @@ function autoEquipAll(): number {
       const currentScore = current ? score(current) : -1;
 
       // まだ誰にも装備されていない、この部位のそうびの中で一番強いものを探す
+      // 2026/12/22 修正(全体バグ点検): 特技変更装備は対象キャラ専用で、
+      // 他のキャラに付けても技が変わらない。自動そうびでは対象外の
+      // キャラに付けず、本人のために残す(手動装備の可否は従来どおり)。
+      const charaKey = getSkillChangeCharaKey(fighter);
+      const usableByFighter = (it: EquipItemLike): boolean => {
+        if (!it.skillChangeKey) return true;
+        const def = (typeof getSkillChangeEquipDef === 'function')
+          ? getSkillChangeEquipDef(it.skillChangeKey) : null;
+        return !def || def.forChara === charaKey;
+      };
       const best: EquipItemLike | undefined = (playerEquipInventory as EquipItemLike[])
-        .filter((it: EquipItemLike) => it.part === part && !it.equippedTo)
+        .filter((it: EquipItemLike) => it.part === part && !it.equippedTo && usableByFighter(it))
         .sort((a: EquipItemLike, b: EquipItemLike) => score(b) - score(a))[0];
 
       if (best && score(best) > currentScore) {

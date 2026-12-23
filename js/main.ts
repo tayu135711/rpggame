@@ -3965,6 +3965,14 @@ function showGateConfirm() {
     if (healItems <= 0 && noRevive) lacks.push('💊 回復と ふっかつのくすりが ない');
     else if (healItems <= 0) lacks.push('💊 回復のくすりが ない');
     else if (noRevive) lacks.push('✨ ふっかつのくすりが ない');
+    // 2026/12/23 追加(S17門前案内): 菌王は4形態+覚醒回復の長丁場で、
+    // sim実測でも回復薬6個と12個で勝率に差が出た。0個のときは上の
+    // 既存行だけで重複させず、1〜11個のときだけ多めの持参を1行伝える。
+    // 12個以上・他ステージでは出さない。数値・判定は変えない案内だけ。
+    if (typeof currentStageNo === 'number' && currentStageNo === 17
+      && healItems >= 1 && healItems < 12) {
+      lacks.push('💊 菌王は長丁場。回復薬は多めが安心');
+    }
     // 2026/12/20 短縮(スマホ横持ち740x360で「る）」だけ折り返していた)
     if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびて弱い`);
     if (typeof currentStageNo === 'number' && currentStageNo >= 1 && currentStageNo <= 17

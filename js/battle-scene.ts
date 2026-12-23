@@ -743,19 +743,19 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 2026/10/16 修正: groundInner が #fff3f8(ほぼ純白)だと、地面の明るさ(0.96)×光の合計(hemi0.75+sun0.49≒1.24)が1.0を超えて
   // 画面の10%がほぼ真っ白に飛んでいた(全ステージの戦闘画面を計測して、このステージだけが突出: 他は0.2%以下)。
   // ピンク白大理石風は保ったまま、中心を少し濃いピンクにして白飛びを避ける。
-  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#efb4cc', groundOuter: '#d68db0', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 0.75, sunColor: '#ffffff', sunIntensity: 0.49/*旧 1.05/0.8*/ }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
-  2:  { skyTop: '#d8a878', skyHorizon: '#5a3a20', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8c8a0', hemiGround: '#6a4326', hemiIntensity: 0.71,  sunColor: '#ffdca0', sunIntensity: 0.52/*旧 0.9/0.8*/ }, // わがし: 暖茶色→深茶、木目風の暖色地面
-  3:  { skyTop: '#ffe066', skyHorizon: '#e8792a', groundInner: '#9fc45a', groundOuter: '#5a7a2a', hemiSky: '#fff2b8', hemiGround: '#7a9a3a', hemiIntensity: 0.72,  sunColor: '#fff0c0', sunIntensity: 0.52/*旧 1/0.85*/ }, // フルーツ: 橙黄→濃橙、草地風の地面
-  4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 0.72,  sunColor: '#ffcf9e', sunIntensity: 0.52/*旧 1/0.85*/ }, // カニ: 赤橙→深赤、砂地風の地面
-  5:  { skyTop: '#c9a0f0', skyHorizon: '#4a1a78', groundInner: '#8a6ad0', groundOuter: '#3a1a60', hemiSky: '#e0cdfa', hemiGround: '#4a2a78', hemiIntensity: 0.76, sunColor: '#d8c0ff', sunIntensity: 0.48/*旧 0.85/0.6*/ }, // 海の精霊: 紫→深紫、霊的な光る地面
-  6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 0.73,  sunColor: '#e8fbff', sunIntensity: 0.51/*旧 1/0.8*/ }, // 魚介: 水色→深青、海砂風の地面
+  1:  { skyTop: '#ffd9ec', skyHorizon: '#ff5f9e', groundInner: '#efb4cc', groundOuter: '#d68db0', hemiSky: '#ffe6f2', hemiGround: '#ff9fc6', hemiIntensity: 0.75, sunColor: '#ffffff', sunIntensity: 0.49/*旧 1.05/0.8*/, fogNear: 9, fogFar: 22 }, // ケーキ: 淡ピンク→濃ピンク、ピンク白大理石風の地面
+  2:  { skyTop: '#d8a878', skyHorizon: '#7a4e2a', groundInner: '#a9713c', groundOuter: '#6e4526', hemiSky: '#e8c8a0', hemiGround: '#6a4326', hemiIntensity: 0.71,  sunColor: '#ffdca0', sunIntensity: 0.52/*旧 0.9/0.8*/, fogNear: 9, fogFar: 22 }, // わがし: 暖茶色→深茶、木目風の暖色地面
+  3:  { skyTop: '#ffe066', skyHorizon: '#e8792a', groundInner: '#9fc45a', groundOuter: '#5a7a2a', hemiSky: '#fff2b8', hemiGround: '#7a9a3a', hemiIntensity: 0.72,  sunColor: '#fff0c0', sunIntensity: 0.52/*旧 1/0.85*/, fogNear: 9, fogFar: 22 }, // フルーツ: 橙黄→濃橙、草地風の地面
+  4:  { skyTop: '#ff8f5a', skyHorizon: '#b8241a', groundInner: '#e8c88a', groundOuter: '#b8905a', hemiSky: '#ffd8b0', hemiGround: '#b8503a', hemiIntensity: 0.72,  sunColor: '#ffcf9e', sunIntensity: 0.52/*旧 1/0.85*/, fogNear: 9, fogFar: 22 }, // カニ: 赤橙→深赤、砂地風の地面
+  5:  { skyTop: '#c9a0f0', skyHorizon: '#5a2a8a', groundInner: '#8a6ad0', groundOuter: '#3a1a60', hemiSky: '#e0cdfa', hemiGround: '#4a2a78', hemiIntensity: 0.76, sunColor: '#d8c0ff', sunIntensity: 0.48/*旧 0.85/0.6*/, fogNear: 9, fogFar: 22 }, // 海の精霊: 紫→深紫、霊的な光る地面
+  6:  { skyTop: '#a8e0ec', skyHorizon: '#1a5a8a', groundInner: '#cfe8d8', groundOuter: '#2a6a8a', hemiSky: '#d8f0f6', hemiGround: '#1a4a70', hemiIntensity: 0.73,  sunColor: '#e8fbff', sunIntensity: 0.51/*旧 1/0.8*/, fogNear: 9, fogFar: 22 }, // 魚介: 水色→深青、海砂風の地面
   // 2026/12/05 底上げ: 地面色は test_battle_arena で固定されているため色は変えず、光(hemi/sun)と
   // hemiGround の持ち上げだけで読みやすさを確保した(指標 0.27→0.30。炭化した岩盤の暗さ自体は
   // 焼肉ステージの個性として残す。キャラ側の光量は他ステージ並みだった)。
-  7:  { skyTop: '#ff6a3a', skyHorizon: '#5a1408', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#5f1e0c', hemiIntensity: 0.74, sunColor: '#ff9a5a', sunIntensity: 0.58/*旧 1.05/1*/ }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
-  8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/ }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
-  9:  { skyTop: '#8a7ab8', skyHorizon: '#3a2a5e', groundInner: '#9a8ab8', groundOuter: '#4a3a6e', hemiSky: '#d8ccf2', hemiGround: '#4a3a66', hemiIntensity: 0.74, sunColor: '#ffe8c8', sunIntensity: 0.5 }, // カニロードの城: 紫紺の空と石畳風の地面(既定の灰色に落とさない)
-  10: { skyTop: '#c7f2df', skyHorizon: '#397d72', groundInner: '#d9ead0', groundOuter: '#436d65', hemiSky: '#e2fff0', hemiGround: '#47776b', hemiIntensity: 0.76, sunColor: '#fff1b8', sunIntensity: 0.5 }, // 証の祭壇: 青磁色の空と翡翠の床
+  7:  { skyTop: '#ff6a3a', skyHorizon: '#7a2410', groundInner: '#7a2a12', groundOuter: '#2a0e08', hemiSky: '#ffb37a', hemiGround: '#5f1e0c', hemiIntensity: 0.78, sunColor: '#ff9a5a', sunIntensity: 0.6/*旧 1.05/1*/, fogNear: 9, fogFar: 22 }, // 焼肉: 赤橙炎→暗赤、溶岩岩盤風の地面
+  8:  { skyTop: '#f0d888', skyHorizon: '#8a5a2e', groundInner: '#e0c060', groundOuter: '#8a6a2e', hemiSky: '#fbeec2', hemiGround: '#8a6636', hemiIntensity: 0.72,  sunColor: '#fff2c8', sunIntensity: 0.52/*旧 1/0.85*/, fogNear: 9, fogFar: 22 }, // パン屋: 麦わら黄→暖茶、麦畑風の地面
+  9:  { skyTop: '#8a7ab8', skyHorizon: '#3a2a5e', groundInner: '#9a8ab8', groundOuter: '#4a3a6e', hemiSky: '#d8ccf2', hemiGround: '#4a3a66', hemiIntensity: 0.74, sunColor: '#ffe8c8', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // カニロードの城: 紫紺の空と石畳風の地面(既定の灰色に落とさない)
+  10: { skyTop: '#c7f2df', skyHorizon: '#397d72', groundInner: '#d9ead0', groundOuter: '#436d65', hemiSky: '#e2fff0', hemiGround: '#47776b', hemiIntensity: 0.76, sunColor: '#fff1b8', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // 証の祭壇: 青磁色の空と翡翠の床
   // 2026/12/05 底上げ: 指標が 0.04 と全ステージ中最暗で、フィールド側(合計1.38に引き上げ済み)と
   // 落差が大きすぎた。漆黒の空と groundOpacity 0.15(闇の地面)は深淵の個性として残し、
   // 地面色を明るい紫へ・光を合計 0.78→1.04 へ引き上げて指標 0.14 まで戻した(それでも最暗級)。
@@ -775,18 +775,18 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 2026/12/05 追加: ここから下は従来テーマ表に無く、灰色の既定テーマ(STAGE_SKY_THEME_DEFAULT)に
   // 落ちていたステージ。フィールド側のテーマ色(maze-stage14-16.ts の LATE_STAGE_THEMES 等)に
   // そろえて専用テーマを持たせた。いずれも指標(地面の明るさ×光の合計)は上限1.15以内。
-  14: { skyTop: '#bfe0f2', skyHorizon: '#5f8ab0', groundInner: '#d6e8f4', groundOuter: '#8fb2cc', hemiSky: '#e8f4ff', hemiGround: '#7a9cc0', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.48 }, // こおりの宮殿: 淡氷色→青灰、雪氷の地面(指標1.11)
-  15: { skyTop: '#f2c98a', skyHorizon: '#c07f3e', groundInner: '#e3c58e', groundOuter: '#a87a3e', hemiSky: '#ffedc8', hemiGround: '#a87a3e', hemiIntensity: 0.78, sunColor: '#ffe9bb', sunIntensity: 0.5 }, // かわいた砂の道: 乾いた黄→橙茶、砂漠の地面
+  14: { skyTop: '#bfe0f2', skyHorizon: '#5f8ab0', groundInner: '#d6e8f4', groundOuter: '#8fb2cc', hemiSky: '#e8f4ff', hemiGround: '#7a9cc0', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.48, fogNear: 9, fogFar: 22 }, // こおりの宮殿: 淡氷色→青灰、雪氷の地面(指標1.11)
+  15: { skyTop: '#f2c98a', skyHorizon: '#c07f3e', groundInner: '#e3c58e', groundOuter: '#a87a3e', hemiSky: '#ffedc8', hemiGround: '#a87a3e', hemiIntensity: 0.78, sunColor: '#ffe9bb', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // かわいた砂の道: 乾いた黄→橙茶、砂漠の地面
   16: { skyTop: '#c96a3e', skyHorizon: '#7a3420', groundInner: '#a85a34', groundOuter: '#5f2c1a', hemiSky: '#ffb08a', hemiGround: '#7a3a22', hemiIntensity: 0.78, sunColor: '#ff9a5a', sunIntensity: 0.56, fogNear: 9, fogFar: 22 }, // あめ細工の回廊: 夕方の赤茶→暖色、灼けた谷の地面。2026/12/14 実機で「背景が夕方で暗くて龍が見えない」ため、夕方の色味は残して空・地面・光を持ち上げ、霧は龍までの距離で効かせない
   17: { skyTop: '#1d3d28', skyHorizon: '#3f6b48', groundInner: '#3f6b52', groundOuter: '#1d3d28', hemiSky: '#9fd8a8', hemiGround: '#24402c', hemiIntensity: 0.74, sunColor: '#a8e6b0', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // 最終決戦の間: 暗緑→菌の緑、カビに覆われた決戦の地面。2026/12/14 光が弱く敵が沈んでいたため持ち上げ、霧を遠ざけた(重さは空の暗さで担保)
-  101: { skyTop: '#7fa8a0', skyHorizon: '#2a4a42', groundInner: '#6b5a3a', groundOuter: '#3a2f1e', hemiSky: '#cfe8dd', hemiGround: '#3a4a3a', hemiIntensity: 0.74, sunColor: '#ffe8c0', sunIntensity: 0.5 }, // 難破船: 海霧の緑→深緑、木の甲板風の地面
-  102: { skyTop: '#5a6470', skyHorizon: '#2a2e34', groundInner: '#4a5058', groundOuter: '#26292e', hemiSky: '#cfd8e2', hemiGround: '#2a2e34', hemiIntensity: 0.72, sunColor: '#ffe2ae', sunIntensity: 0.46 }, // 忘れられた倉庫: 灰青→暗灰、倉庫のコンクリ風の地面(光だけ暖色で電灯の感じを出す)
-  103: { skyTop: '#ffd9a0', skyHorizon: '#e08a4a', groundInner: '#f0c47a', groundOuter: '#b8693d', hemiSky: '#fff0d0', hemiGround: '#b8693d', hemiIntensity: 0.78, sunColor: '#fff2c8', sunIntensity: 0.5 }, // おかし工房の市場: 甘い黄→焼き色、市場の石畳風の地面
-  104: { skyTop: '#0a1830', skyHorizon: '#2a4a7a', groundInner: '#2c4a6e', groundOuter: '#101f38', hemiSky: '#a8c8ee', hemiGround: '#14263f', hemiIntensity: 0.7, sunColor: '#bfe0ff', sunIntensity: 0.5 }, // 星くず宇宙ステーション: 濃紺→鋼青、ステーションの床風の地面
+  101: { skyTop: '#7fa8a0', skyHorizon: '#2a4a42', groundInner: '#6b5a3a', groundOuter: '#3a2f1e', hemiSky: '#cfe8dd', hemiGround: '#3a4a3a', hemiIntensity: 0.74, sunColor: '#ffe8c0', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // 難破船: 海霧の緑→深緑、木の甲板風の地面
+  102: { skyTop: '#5a6470', skyHorizon: '#2a2e34', groundInner: '#4a5058', groundOuter: '#26292e', hemiSky: '#cfd8e2', hemiGround: '#2a2e34', hemiIntensity: 0.72, sunColor: '#ffe2ae', sunIntensity: 0.46, fogNear: 9, fogFar: 22 }, // 忘れられた倉庫: 灰青→暗灰、倉庫のコンクリ風の地面(光だけ暖色で電灯の感じを出す)
+  103: { skyTop: '#ffd9a0', skyHorizon: '#e08a4a', groundInner: '#f0c47a', groundOuter: '#b8693d', hemiSky: '#fff0d0', hemiGround: '#b8693d', hemiIntensity: 0.78, sunColor: '#fff2c8', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // おかし工房の市場: 甘い黄→焼き色、市場の石畳風の地面
+  104: { skyTop: '#0a1830', skyHorizon: '#2a4a7a', groundInner: '#2c4a6e', groundOuter: '#101f38', hemiSky: '#a8c8ee', hemiGround: '#14263f', hemiIntensity: 0.7, sunColor: '#bfe0ff', sunIntensity: 0.5, fogNear: 9, fogFar: 22 }, // 星くず宇宙ステーション: 濃紺→鋼青、ステーションの床風の地面
   // 2026/12/14 夜間点検: 105だけ専用テーマが無く灰色の既定に落ちていた。魚介のステージ6寄りの青緑にする。
   105: { skyTop: '#8fd0dc', skyHorizon: '#14506e', groundInner: '#bfe0d2', groundOuter: '#1e5a72', hemiSky: '#d8f4f6', hemiGround: '#1a4a5e', hemiIntensity: 0.74, sunColor: '#e8fbff', sunIntensity: 0.51, fogNear: 9, fogFar: 24 }, // 魚のうらみ: 水色→深い海の青、海砂風の地面
   // 2026/12/06 追加: 海上の敵船との戦闘 (船の甲板の上)。青い海と空、木の甲板風の地面。
-  901: { skyTop: '#7ec8ee', skyHorizon: '#cfeef8', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8f6ff', hemiGround: '#2a6a8a', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.5 },
+  901: { skyTop: '#7ec8ee', skyHorizon: '#cfeef8', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8f6ff', hemiGround: '#2a6a8a', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.5, fogNear: 9, fogFar: 22 },
   // 2026/12/16 追加: 裏ボス龍の戦闘だけのマグマ背景(916)。ステージ16通常戦闘(16)は変えない。
   // 地平線は龍の黒い体がシルエットで読める明るさの橙にし、地面は黒い岩盤寄りにする。
   // 光は暖色で味方も沈まない強さにし、霧は龍までの距離で効かせない。

@@ -110,11 +110,26 @@ function buildAltarGateBoss(exIdx: number, revealed: boolean): any | null {
     }
   }
   // どのボスも同じくらいの高さ(1.7)・幅(2.0以内)に収めて、鳥居の中に立たせる
+  // 2026/12/23 最終点検: 素材ボスは実測寸法(measuredSize)を優先する。
+  // bind箱基準だとクラーケン等が鳥居幅を超え、足元も沈む。
   const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+  const measured = mesh.userData && mesh.userData.measuredSize;
+  let centerX = 0;
+  let bottomY: number | null = null;
+  if (measured) {
+    size.set(measured.width, measured.height, measured.depth);
+    centerX = measured.centerX || 0;
+    bottomY = measured.bottom;
+  }
   const k = Math.min(1.7 / Math.max(0.01, size.y), 2.0 / Math.max(0.01, size.x));
   mesh.scale.multiplyScalar(k);
-  const box = new THREE.Box3().setFromObject(mesh);
-  mesh.position.y = 0.1 - box.min.y;
+  if (bottomY !== null) {
+    mesh.position.x = -centerX * k;
+    mesh.position.y = 0.1 - bottomY * k;
+  } else {
+    const box = new THREE.Box3().setFromObject(mesh);
+    mesh.position.y = 0.1 - box.min.y;
+  }
   return mesh;
 }
 

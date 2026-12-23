@@ -13943,7 +13943,11 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
   // (intensity 0.95、正体を隠す)と鮮度・第2形態の状態表示は従来どおり。
   if (respectLibraryAsIs && intensity <= 0.7) {
     const ud = mesh && mesh.userData;
-    if (ud && (ud.isFoodMonster || ud.isFoodGlb || ud.isMintMonster)) return;
+    // 2026/12/23 最終点検: 判定を isLibraryModel へ一元化(ゴーレム・
+    // ポセイドン・龍が将来EXに入っても単色化しない)。
+    if (typeof (window as any).isLibraryModel === 'function'
+      ? (window as any).isLibraryModel(mesh)
+      : (ud && (ud.isFoodMonster || ud.isFoodGlb || ud.isMintMonster))) return;
   }
   const tint = new THREE.Color(colorHex);
   const emissive = new THREE.Color(emissiveHex);

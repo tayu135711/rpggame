@@ -3443,6 +3443,13 @@ function resolveCharacterMotionIdentity(input: any): CharacterMotionIdentity {
       if (color === null && typeof t.color === 'number') color = t.color;
     }
   }
+  // 2026/12/23 最終点検: EXボス「怒りの〜」は素の種族と同じ待機・
+  // 被弾・防御プロファイルにする(表示名・記録名は変えない)。
+  if (!drawn && name.startsWith('怒りの')) {
+    const baseName = name.replace(/^怒りの/, '');
+    const baseIdx = types.findIndex((t: any) => t && t.name === baseName);
+    if (baseIdx >= 0) { name = baseName; if (typeIndex < 0) typeIndex = baseIdx; }
+  }
   if (!name) name = 'なかま';
   // 同名でも色・属性が違えば別プロファイルにする
   const key = drawn ? `drawn:${name}:${element || 'light'}:${color ?? 'none'}` : name;
@@ -10428,7 +10435,7 @@ function updateAttackMotions() {
       // loop54: 対象拡大・溜め拡大は基準大きさ(baseScale)へ寄せて織り込み済み
       const idleProfile: any = mesh.userData.characterMotionProfile
         || (typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null);
-      const bossKind = (!isAllyIdle && mesh.userData.isBoss) ? (BOSS_IDLE_STYLES[mesh.userData.bossName] || null) : null;
+      const bossKind = (!isAllyIdle && mesh.userData.isBoss) ? (BOSS_IDLE_STYLES[String(mesh.userData.bossName || '').replace(/^怒りの/, '')] || null) : null;
       if (bossKind) {
         // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の溜めのポーズ。userData.chargeScale は
         // performBossUltimateCore が 1050ms の待ちの間だけ 1 → 1.20 にする倍率。

@@ -2446,7 +2446,10 @@ function startBattle(enemy: BattleEnemy): void {
               ? (loreBossDefeatCounts[rematchRecordName] || 0) : 0;
             const gateAlreadyShowed = (window as any).__rematchLineShownForStage === stageNo;
             if (gateAlreadyShowed) (window as any).__rematchLineShownForStage = null;
+            // 2026/12/23 最終点検: 裏ボス(龍/ゴーレム)とボスラッシュは
+            // ステージ番号で引く再戦セリフだと別ボスのセリフになるため出さない。
             const rematchLines = defeatCount >= 1 && !gateAlreadyShowed
+              && !isDragonBoss && !isGolemBoss && !(enemy as any).isBossRush
               ? (isExBoss
                 ? (typeof (window as any).getExBossRematchLines === 'function'
                   ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
@@ -5232,13 +5235,15 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
   };
   const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false, chargeRelease: boolean = false, desperateIntensity: number = 0): Promise<void> => {
+    // 全攻撃全体化の通常攻撃だけ、見た目と時間(thrust)を分ける
+    const timingMotion = arenaAllAttacksAoe && !useSkill ? 'thrust' : motionUsed;
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease, desperateIntensity });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease, desperateIntensity, timingMotion });
     }
     const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
-      ? window.getAttackMotionDuration(motionUsed, true) : 1150;
+      ? window.getAttackMotionDuration(timingMotion, true) : 1150;
     const strikeDelayMs = (typeof window.getAttackMotionStrikeDelay === 'function')
-      ? window.getAttackMotionStrikeDelay(motionUsed, true) : Math.round(totalMotionMs * 0.5);
+      ? window.getAttackMotionStrikeDelay(timingMotion, true) : Math.round(totalMotionMs * 0.5);
     await wait(strikeDelayMs);
     if (!battleState) return;
     // 着弾後の残りモーション分は呼び出し側の最後にまとめて待つため、ここでは控えるだけにする
@@ -5265,8 +5270,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         if (coverModel && typeof (window as any).playCoverStepMotion === 'function') (window as any).playCoverStepMotion(coverModel, null);
         if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
       }
-      await strikeMotion('thrust', findModelFor(targets[0] as Fighter), enemyElement);
-      if (typeof window.spawnUltimateWeaponFX === 'function') window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
+      // 2026/12/23 最終点検: 通常攻撃で武器召喚(棘)を出さない。
+      // 見た目は通常の動き、時間・着弾は thrust 保持(strikeMotion内)。
+      await strikeMotion((typeof (window as any).resolveBossActionMotion === 'function'
+        ? (window as any).resolveBossActionMotion(e.type, 'normal') : 'thrust'),
+        findModelFor(targets[0] as Fighter), enemyElement, false, false, 0);
       if (!battleState) return;
       if (typeof window.cineCut === 'function') {
         const allyRow = targets.map((t: Fighter) => findModelFor(t)).filter(Boolean);
@@ -6247,13 +6255,16 @@ async function performAllAttacksAoeEnemyAction(
     if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
   }
 
-  // 触手の薙ぎ払いモーション(必殺と同じ thrust + 棘の武器FX)。
+  // 触手の薙ぎ払いモーション。2026/12/23 最終点検: 武器召喚は必殺だけ
+  // なので通常/とくぎでは棘FXを出さず、見た目は通常/とくぎの動き。
+  // 時間・着弾は従来 thrust を timingMotion で保持。
   const firstModel = findModelFor(targets[0] as Fighter);
+  const aoeVisualMotion = useBodySlam ? 'bodyslam'
+    : (typeof (window as any).resolveBossActionMotion === 'function'
+      ? (window as any).resolveBossActionMotion(e.type, skill ? 'skill' : 'normal')
+      : 'thrust');
   if (typeof window.triggerAttackMotion === 'function') {
-    window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: firstModel, skillCharge: !!skill || useBodySlam });
-  }
-  if (typeof window.spawnUltimateWeaponFX === 'function') {
-    window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
+    window.triggerAttackMotion(mesh, { x: 0, z: 1 }, aoeVisualMotion, { element: enemyElement, targetMesh: firstModel, skillCharge: !!skill || useBodySlam, timingMotion: 'thrust' });
   }
   const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
     ? window.getAttackMotionDuration('thrust', true) : 1150;
@@ -6937,14 +6948,19 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const explosionFlag = !!(skill && (skill as any).explosion);
   let motionUsed: string;
   if (e.type && e.type.spikeAttack) {
+    // 2026/12/23 最終点検: 武器召喚はボス必殺だけ。通常/とくぎでは
+    // 棘の武器FXを出さず、見た目は通常/とくぎの動きへ寄せる。
+    // 攻撃時間・当たる瞬間は従来の thrust を timingMotion で保持。
     motionUsed = 'thrust';
+    const spikeVisualMotion = useBodySlam ? 'bodyslam'
+      : (typeof (window as any).resolveBossActionMotion === 'function'
+        ? (window as any).resolveBossActionMotion(e.type, skill ? 'skill' : 'normal')
+        : 'thrust');
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, spikeVisualMotion, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam, timingMotion: 'thrust' });
     }
-    if (typeof window.spawnUltimateWeaponFX === 'function') {
-      window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
-    }
-  } else if (e.type && e.type.ultimateMotion && e.type.ultimateMotion !== 'breath' && window.ULTIMATE_WEAPON_CONFIGS) {
+    if (useBodySlam) dmg = Math.round(dmg * 1.4);
+  } else if (e.type && e.type.ultimateMotion && window.ULTIMATE_WEAPON_CONFIGS) {
     const ultimateMotionStr = e.type.ultimateMotion as string;
     const wcfg = window.ULTIMATE_WEAPON_CONFIGS[ultimateMotionStr];
     // 2026/12/21 ユーザー要望: ボスの通常・とくぎ・必殺で動きを分ける。
@@ -6952,7 +6968,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     // 動き、とくぎはキャラ別skillMotion、武器召喚は必殺だけにする。
     // 攻撃時間・当たる瞬間は motionUsed(=従来のstyle) のまま保持し、
     // 見た目だけ timingMotion で寄せる。のしかかり(useBodySlam)は従来どおり。
-    motionUsed = wcfg ? wcfg.style : 'normal';
+    motionUsed = wcfg ? wcfg.style : (ultimateMotionStr === 'breath' ? 'breath' : 'normal');
     const bossVisualMotion = useBodySlam ? 'bodyslam'
       : (typeof (window as any).resolveBossActionMotion === 'function'
         ? (window as any).resolveBossActionMotion(e.type, skill ? 'skill' : 'normal')

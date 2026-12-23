@@ -293,7 +293,7 @@ check('追撃は通常攻撃のみ (とくぎ・のしかかり抽選なし)',
   uiSrc.includes('let skill = (followUpMult === null && !isAngry')
   && uiSrc.includes('const useBodySlam = followUpMult === null && !isAngry'));
 check('追撃のログが出る', uiSrc.includes("log(`${e.type.name} の 追撃！`)"));
-check('追撃もボスの通常モーション経路を通る(2026/12/21: 武器召喚は必殺だけ)', uiSrc.indexOf('の 追撃！') < uiSrc.indexOf("e.type.ultimateMotion && e.type.ultimateMotion !== 'breath'") && uiSrc.includes('resolveBossActionMotion(e.type, skill ?'));
+check('追撃もボスの通常モーション経路を通る(2026/12/21: 武器召喚は必殺だけ)', uiSrc.indexOf('の 追撃！') < uiSrc.indexOf('e.type && e.type.ultimateMotion && window.ULTIMATE_WEAPON_CONFIGS') && uiSrc.includes('resolveBossActionMotion(e.type, skill ?'));
 check('威力倍率は1回目にも掛かる', uiSrc.includes('const bossPlanMult = followUpMult !== null ? followUpMult : (bossMultiAttackPlan(e)?.mult ?? null);'));
 check('ため抽選は1回目の行動だけ', (uiSrc.match(/followUpMult === null && typeof maybeChargeBossUltimate/g) || []).length === 4);
 // --- 夜間監査(2026/12/08): ボス級判定と必殺技ゲート ---

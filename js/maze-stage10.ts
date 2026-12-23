@@ -426,7 +426,7 @@ function showAltarGodDialogue() {
   const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
   if (st11 && st11.unlocked) {
     showDialogue([
-      { name: '神様', text: '本殿の扉は、もう ひらいている。おにぎりロードが 待っているよ。' },
+      { name: '神様', text: '本殿の扉は、もう ひらいている。バーガーファイターが 待っているよ。' },
       { name: '神様', text: '強化ボスには なんどでも 挑めるよ。' },
     ]);
   } else if (cleared > 0) {
@@ -448,7 +448,7 @@ const ALTAR_GOD_TRIAL_LINES = [
   '恐れなくて いい。きみは もう、困難を 乗り越えてきた。',
   'いまの力を、見せてごらん。',
   '準備は いいかい？ 相手は 手強いよ。',
-  'この一戦も、おにぎりロードへの備えだよ。',
+  'この一戦も、バーガーファイターへの備えだよ。',
 ];
 function showAltarGodTrialLine() {
   if (typeof showDialogue !== 'function') return;
@@ -587,7 +587,7 @@ function setupStage10() {
       showDialogueOnce('stage10-god-intro', [
         { name: '', text: '本殿の前に、丸い光の球が 浮かんでいた。近づくと、声が 頭の中に 響いてきた。' },
         { name: '神様', text: 'よく来たね。ここは「試練の祭壇」。わたしは「神様」と 呼ばれている。' },
-        { name: '神様', text: 'おにぎりロードが、目覚めようとしている。立ち向かう力を、ここで きたえてほしい。' },
+        { name: '神様', text: 'バーガーファイターが、目覚めようとしている。立ち向かう力を、ここで きたえてほしい。' },
         { name: '神様', text: '「証」は、主たちと 心を 通わせてきた証。鳥居の鍵は、証を ささげれば ひらくよ。' },
         { name: '神様', text: `試練を ${needed}つ 乗り越えると、本殿の扉が ひらき、ステージ11への道が 開ける。` },
       ]);
@@ -610,7 +610,7 @@ function setupStage10() {
       if (st11 && st11.unlocked) {
         showDialogueOnce('stage10-god-stage11-open', [
           { name: '神様', text: '……見てごらん、本殿の扉が 光っている。きみが 試練を 乗り越えた証だよ。' },
-          { name: '神様', text: 'おにぎりロードに 立ち向かう備えは、整った。行く時は、ごはんと仲間を 整えてからね。' },
+          { name: '神様', text: 'バーガーファイターに 立ち向かう備えは、整った。行く時は、ごはんと仲間を 整えてからね。' },
         ]);
       }
     }

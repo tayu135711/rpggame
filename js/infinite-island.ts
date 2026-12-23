@@ -853,7 +853,7 @@ function infiniteIslandUpdate(): void {
     if (Math.hypot(player.position.x - gate.x, player.position.z - gate.z) < 2.4) { near = true; break; }
   }
   if (near) {
-    setInfiniteGuide(`無限の島 ${infiniteRun.floor}F：帰還の門 （Zキーで島へ戻る）`);
+    setInfiniteGuide(`無限の島 ${infiniteRun.floor}F：帰還の門 （${interactKeyDeLabel()}島へ戻る）`);
   } else if (infiniteGateGuideNear) {
     setInfiniteGuide(isInfiniteBossFloor(infiniteRun.floor) && !infiniteRun.bossDefeated
       ? `無限の島 ${infiniteRun.floor}F：奥で強敵が待ち構えている`

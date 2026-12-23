@@ -9942,6 +9942,24 @@ function sailHudGuidance(
   };
 }
 
+/**
+ * 海に港が無い目的のラベル (2026/12/23 追加)。
+ * 試練ゲート中と、港を持たないステージ17が目的のときは、近い島案内へ
+ * 落とさず「島にもどって挑戦しよう」と伝える。解放・クリア判定は
+ * ステージ側の定義をそのまま使い、条件そのものは変えない。
+ */
+function sailIslandObjectiveLabel(): string | null {
+  const trialGate = (typeof getTrialGateObjectiveInfo === 'function')
+    ? getTrialGateObjectiveInfo() : null;
+  if (trialGate) return trialGate.label;
+  const cleared17 = typeof isStageCleared === 'function' && isStageCleared(17);
+  if (sailIsStageUnlocked(17) && !cleared17) {
+    const name = sailStageNameOf(17);
+    return name ? `ステージ17「${name}」` : 'ステージ17';
+  }
+  return null;
+}
+
 /** HUDの行き先表示: 海図の行き先／ゲート／一番近い島を、矢印と距離で出す */
 function sailUpdateHudLabel(bx: number, bz: number): void {
   // 2026/12/08 追加: 船体が傷んでいるときだけHUDに残量を出す
@@ -9959,8 +9977,6 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     stageNo => typeof isStageCleared === 'function' && isStageCleared(stageNo)
   );
   const objective = sailObjectiveTarget(objectiveStageNo, SAIL_PORTS, isSailPortVisited);
-  const trialGate = (typeof getTrialGateObjectiveInfo === 'function')
-    ? getTrialGateObjectiveInfo() : null;
   const guidance = sailHudGuidance(
     bx, bz, sailCamYaw, sailCurrentAreaId, sailChartTarget,
     SAIL_PORTS, SAIL_GATES,
@@ -9970,7 +9986,7 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     SAIL_HOME_DOCK,
     sailIsAreaRevealed,
     objective,
-    trialGate ? trialGate.label : null
+    sailIslandObjectiveLabel()
   );
   if (guidance.arrived) sailChartTarget = null;
   // 敵船が近いときは警告を添える (2026/12/06)。追跡中はその旨を出す (2026/12/07)
@@ -11169,8 +11185,6 @@ function getSailLayout(): any {
     sailIsStageUnlocked,
     stageNo => typeof isStageCleared === 'function' && isStageCleared(stageNo)
   );
-  const trialGate = (typeof getTrialGateObjectiveInfo === 'function')
-    ? getTrialGateObjectiveInfo() : null;
   return sailHudGuidance(
     boat ? boat.position.x : 0, boat ? boat.position.z : 0,
     sailCamYaw, sailCurrentAreaId, sailChartTarget,
@@ -11179,7 +11193,7 @@ function getSailLayout(): any {
     isSailPortVisited, sailIsStage11Visible(), SAIL_HOME_DOCK,
     sailIsAreaRevealed,
     sailObjectiveTarget(objectiveStageNo, SAIL_PORTS, isSailPortVisited),
-    trialGate ? trialGate.label : null
+    sailIslandObjectiveLabel()
   );
 };
 

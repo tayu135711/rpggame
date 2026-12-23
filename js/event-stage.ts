@@ -1317,7 +1317,7 @@ function openNutritionTrialEvent(): void {
         <span class="nt-field-note">${esc(note || '証拠の場所へ歩いて行こう')}</span>
         <span class="nt-field-prompt" data-nt-prompt></span>
       </div>`,
-      `<span class="nt-field-help">移動: WASD / 矢印キー / 十字ボタン / タップ　調べる: Eキー</span>`);
+      `<span class="nt-field-help">移動: WASD / 矢印キー / 十字ボタン / タップ　調べる: 近づいてボタン / E・Enterキー</span>`);
 
     const fieldEl = overlay.querySelector<HTMLElement>('[data-nt-field]');
     const playerEl = overlay.querySelector<HTMLElement>('[data-nt-player]');

@@ -3,8 +3,14 @@
   ・菌王(4形態+覚醒)の報酬は最終形態のHPでなく「戦ったHPの合計」を基準にする
   ・ステージ17: 合計11404 → EXP5702・コイン3423(全体倍率0.6適用後2054)
     (調整前は最終形態3927連動で EXP1964・コイン1180→708)
-  ・ボスラッシュ20戦目: 合計は目標カーブ12102近傍になり、EXP/HP比は他ボスと同じ0.5
-  ・覚醒の復活率が変わっても合計が追随する(復活HPは実値で足す)
+  ・2026/12/24 ステージ17を少しやさしく(HP-10%・覚醒回復70%)しても報酬は
+    下げない。覚醒ぶんは最終形態の最大HPを倍率適用前に戻した量で足し、
+    報酬基準は変更前の13367(EXP6684・コイン4012→2407)を維持する。
+    このハーネスはステージ倍率なし(形態HPは倍率適用前の1170/1848/2495/3927、
+    覚醒は既定50%)で回すため、戦ったHP合計11404より報酬基準が大きくなる。
+  ・ボスラッシュ20戦目: 戦ったHP合計は目標カーブ12102近傍。報酬は従来の
+    割り方(最大HP÷変更前bossHp1.05)を保ち、変更前と同額13986。
+  ・覚醒の復活率が変わっても報酬基準は13367のまま(やさしくした分は減らさない)
   ・他のボスの報酬基準は変わらない(rewardBaseHp を持たないボスは従来どおり baseHp 連動)
   ゲーム本体は起動せず、必要な関数だけ抜き出して作り物(モック)の上で動かす。
 */
@@ -103,7 +109,7 @@ function makeKinKing(boost) {
     spdBuffMult: 1, spdBuffTurns: 0, critBuffPct: 0, critBuffTurns: 0, dotTurns: 0, dotPctPerTurn: 0,
     stunTurns: 0, ultimateCharged: false, ultimateCooldown: 0, isPhase2: false,
   };
-  if (boost !== 1) { e.bossRushHpBoost = boost; e.bossRushAtkBoost = 1; }
+  if (boost !== 1) { e.bossRushHpBoost = boost; e.bossRushAtkBoost = 1; e.isBossRush = true; } // 実ゲームのボスラッシュも isBossRush が付く
   return e;
 }
 
@@ -139,9 +145,9 @@ console.log('\n[1. ステージ17の菌王: 報酬は4形態+覚醒の合計HP�
     `formHps=${JSON.stringify(r.formHps)}`);
   check('最終形態への変化時に rewardBaseHp=9440(4形態合計)が入る', r.rewardBeforeRevive === 9440, `rewardBeforeRevive=${r.rewardBeforeRevive}`);
   check('覚醒の復活HPは1964(3927の50%)', r.reviveHp === 1964, `reviveHp=${r.reviveHp}`);
-  check('覚醒後に rewardBaseHp=11404(戦ったHPの合計と一致)', r.rewardBaseHp === 11404 && r.rewardBaseHp === r.foughtHp,
+  check('覚醒後に rewardBaseHp=13367(2026/12/24 やさしくしても報酬は変更前のまま)', r.rewardBaseHp === 13367,
     `rewardBaseHp=${r.rewardBaseHp} foughtHp=${r.foughtHp}`);
-  check('EXP5702・コイン3423(全体倍率適用後2054)', expOf(r.rewardBaseHp) === 5702 && coinsOf(r.rewardBaseHp) === 3423 && coinsScaled(r.rewardBaseHp) === 2054,
+  check('EXP6684・コイン4012(全体倍率適用後2407)', expOf(r.rewardBaseHp) === 6684 && coinsOf(r.rewardBaseHp) === 4012 && coinsScaled(r.rewardBaseHp) === 2407,
     `EXP=${expOf(r.rewardBaseHp)} coins=${coinsOf(r.rewardBaseHp)} scaled=${coinsScaled(r.rewardBaseHp)}`);
   check('調整前(最終形態3927連動)は EXP1964・コイン1180→708 だった', expOf(r.finalBaseHp) === 1964 && coinsOf(r.finalBaseHp) === 1180 && coinsScaled(r.finalBaseHp) === 708,
     `finalBaseHp=${r.finalBaseHp}`);
@@ -155,7 +161,7 @@ console.log('\n[1. ステージ17の菌王: 報酬は4形態+覚醒の合計HP�
   })());
 }
 
-console.log('\n[2. ボスラッシュ20戦目: 合計は目標カーブ12102近傍で二重に跳ねない]');
+console.log('\n[2. ボスラッシュ20戦目: 戦ったHPは目標カーブ12102近傍・報酬は変更前と同額]');
 {
   const ctx = makeCtx();
   const targetHp = Math.round(4000 * Math.pow(1.06, 19));
@@ -163,20 +169,20 @@ console.log('\n[2. ボスラッシュ20戦目: 合計は目標カーブ12102近�
   const boost = targetHp / pool;
   const r = runKinKingBattle(ctx, makeKinKing(boost));
   check('目標HPは12102', targetHp === 12102, `targetHp=${targetHp}`);
-  check('rewardBaseHp が実際に戦ったHPの合計と一致する', r.rewardBaseHp === r.foughtHp, `rewardBaseHp=${r.rewardBaseHp} foughtHp=${r.foughtHp}`);
-  check('合計が目標12102の±2以内(丸め誤差のみ)', Math.abs(r.rewardBaseHp - targetHp) <= 2, `rewardBaseHp=${r.rewardBaseHp}`);
-  check('EXP/HP比は他ボスと同じ0.5(過大でない)', Math.abs(expOf(r.rewardBaseHp) / r.rewardBaseHp - 0.5) < 0.001,
+  check('実際に戦ったHPの合計が目標12102の±2以内(丸め誤差のみ)', Math.abs(r.foughtHp - targetHp) <= 2, `foughtHp=${r.foughtHp}`);
+  check('報酬基準は13986(従来の割り方=最大HP÷1.05で、やさしくする前と同額)', r.rewardBaseHp === 13986, `rewardBaseHp=${r.rewardBaseHp}`);
+  check('EXP6993(報酬基準の0.5倍)', expOf(r.rewardBaseHp) === 6993,
     `EXP=${expOf(r.rewardBaseHp)}`);
-  check('調整前(最終形態のみ連動)より増えるが合計基準の範囲内', expOf(r.rewardBaseHp) > expOf(r.finalBaseHp) && expOf(r.rewardBaseHp) === 6051,
+  check('調整前(最終形態のみ連動)より増える', expOf(r.rewardBaseHp) > expOf(r.finalBaseHp),
     `before=${expOf(r.finalBaseHp)} after=${expOf(r.rewardBaseHp)}`);
 }
 
-console.log('\n[3. 覚醒の復活率が変わっても合計が追随する]');
+console.log('\n[3. 覚醒の復活率が変わっても報酬基準は下がらない]');
 {
   const ctx = makeCtx(0.9);
   const r = runKinKingBattle(ctx, makeKinKing(1));
-  check('復活率90%なら復活HP3534・合計12974', r.reviveHp === 3534 && r.rewardBaseHp === 12974 && r.rewardBaseHp === r.foughtHp,
-    `reviveHp=${r.reviveHp} rewardBaseHp=${r.rewardBaseHp}`);
+  check('復活率90%なら復活HP3534・報酬基準は13367のまま', r.reviveHp === 3534 && r.rewardBaseHp === 13367,
+    `reviveHp=${r.reviveHp} rewardBaseHp=${r.rewardBaseHp} foughtHp=${r.foughtHp}`);
 }
 
 console.log('\n[4. 他のボスの報酬基準は変わらない]');
@@ -200,7 +206,7 @@ console.log('\n[4. 他のボスの報酬基準は変わらない]');
   })();
   check('S16ボスのEXPは2233のまま(580×7.7×0.5)', s16BaseHp === 580 && Math.round(s16BaseHp * BOSS_HP_MULT * 0.5) === 2233,
     `s16BaseHp=${s16BaseHp}`);
-  check('菌王のEXP5702はS16ボス2233を上回る(最終ボスとして妥当)', 5702 > 2233);
+  check('菌王のEXP6684はS16ボス2233を上回る(最終ボスとして妥当)', 6684 > 2233);
   // 第2形態の発動だけでは rewardBaseHp は生まれない(菌王以外・保留フラグなし)
   const ctx = makeCtx();
   const other = { isBoss: true, isExBoss: false, hp: 0, maxHp: 100, alive: true, enemyTypeIdx: 54, isPhase2: false, type: { name: 'テストボス', atk: 10, baseHp: 100 } };

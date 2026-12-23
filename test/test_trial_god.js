@@ -4,7 +4,7 @@
  *
  * 対象: 2026/12/04 に旧ラインから移植した「試練の神様」。
  *   本殿の扉の前に光る球が浮かび、近づいてZ/Enterで話しかけられる。
- *   初回は神様が「証と試練の意味(おにぎりロードへの備え)」を語り、その後に従来の操作説明が続く。
+ *   初回は神様が「証と試練の意味(バーガーファイターへの備え)」を語り、その後に従来の操作説明が続く。
  *   話しかけた時の会話は進行度(未挑戦/クリア数/ステージ11解放)で出し分ける。
  *   祭壇の鳥居から試練を始めるたびに、神様の短い一言が順番に出る。
  *   ステージ11が開いたあと祭壇に戻ると、一度だけ神様が声をかける。
@@ -91,7 +91,7 @@ test('ステージ11解放後: 扉が開いたことと再挑戦を案内する'
   const lines = speakWith({ clearedCount: 7, stage11Unlocked: true });
   assert.ok(lines && lines.length === 2);
   assert.ok(lines[0].text.includes('本殿の扉は、もう ひらいている'));
-  assert.ok(lines[0].text.includes('おにぎりロード'));
+  assert.ok(lines[0].text.includes('バーガーファイター'));
 });
 
 // ---------------------------------------------------------
@@ -101,9 +101,9 @@ test('初回は神様の説明(stage10-god-intro)が、従来の操作説明(sta
   const introAt = s10.indexOf("showDialogueOnce('stage10-intro-v2'");
   assert.ok(godAt >= 0 && introAt >= 0 && godAt < introAt);
 });
-test('初回説明は「おにぎりロードへの備え」という試練の理由と、証の意味を含む', () => {
+test('初回説明は「バーガーファイターへの備え」という試練の理由と、証の意味を含む', () => {
   const block = s10.slice(s10.indexOf("showDialogueOnce('stage10-god-intro'"), s10.indexOf("showDialogueOnce('stage10-intro-v2'"));
-  assert.ok(block.includes('おにぎりロードが、目覚めようとしている'));
+  assert.ok(block.includes('バーガーファイターが、目覚めようとしている'));
   assert.ok(block.includes('立ち向かう力を、ここで きたえてほしい'));
   assert.ok(block.includes('心を 通わせてきた証'));
   assert.ok(block.includes('ステージ11への道が 開ける'));
@@ -113,7 +113,7 @@ test('ステージ11が開いたあとは、戻ってきた時に一度だけ神
   assert.ok(at >= 0);
   const block = s10.slice(at, at + 700);
   assert.ok(block.includes('本殿の扉が 光っている'));
-  assert.ok(block.includes('おにぎりロードに 立ち向かう備えは、整った'));
+  assert.ok(block.includes('バーガーファイターに 立ち向かう備えは、整った'));
 });
 test('試練の案内は短く保つ(2026/12/11 実機指摘: 言葉が多すぎる)', () => {
   const cfg = read('js/config.ts');

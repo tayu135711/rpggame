@@ -2754,9 +2754,7 @@ async function executeAllAttacksAoeNormalAttack(fighter: Fighter, counterActionI
       // 全体攻撃なので1体の前へは近づかない(targetMesh なし)。
       window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: fighter.element || 'water' });
     }
-    if (typeof window.spawnUltimateWeaponFX === 'function') {
-      window.spawnUltimateWeaponFX(model, 'spikes', { x: 0, z: -1 });
-    }
+    // 2026/12/23 最終点検: 通常攻撃で武器召喚(棘)を出さない(必殺だけ)。
     await wait(motionTiming.strikeDelayMs);
     if (!battleState) return;
     if (typeof window.cineCut === 'function') {

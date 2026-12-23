@@ -653,7 +653,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'バーガーシャイニングバード', ultimateMotion: 'burgerfist',
     ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,
     ultimateDesc: 'バーガーを降らせて全体攻撃。耐えられると本人が1ターンうごけなくなる',
-    allyUltimateDesc: '武器を高々とかかげ、力を解放して 無数のバーガーを 降らせる',
+    allyUltimateDesc: '拳を高々とかかげ、力を解放して 無数のバーガーを 降らせる',
     summonAllyIndices: [18],
     summonMoveName: 'バーガーを よぶ',
     evolvedName: '黄金バーガーファイター', evolvedBuild: buildHamburguerFighter },

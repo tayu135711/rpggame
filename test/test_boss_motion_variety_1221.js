@@ -99,7 +99,7 @@ check('EX(怒りのブリトーファイター)が素の名前と同じ動き',
 
 // ソース固定: 敵の通常/とくぎで武器召喚を出さず、時間は timingMotion 保持
 const uiSrc = read('js/battle-ui.ts');
-const branch = uiSrc.slice(uiSrc.indexOf("e.type.ultimateMotion !== 'breath'"), uiSrc.indexOf('} else if (useBodySlam)'));
+const branch = uiSrc.slice(uiSrc.indexOf('e.type && e.type.spikeAttack'), uiSrc.indexOf('} else if (useBodySlam)'));
 check('敵ボスの通常/とくぎ分岐に武器召喚が無い', !branch.includes('spawnUltimateWeaponFX'));
 check('敵ボスの通常/とくぎは resolveBossActionMotion + timingMotion 保持',
   branch.includes('resolveBossActionMotion') && branch.includes('timingMotion: motionUsed'));

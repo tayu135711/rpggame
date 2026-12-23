@@ -41,7 +41,7 @@ PC・スマートフォンのブラウザで遊べる 3D 冒険 RPG です（PWA
 
 ### 必要環境
 
-- Node.js（CI では Node 20 を使用）
+- Node.js（CI では Node 22 を使用）
 - npm
 
 ### コマンド一覧
@@ -83,8 +83,8 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 部屋コード対戦では WebSocket 中継サーバーを使用します。
 
 - `.env.production` に本番ビルド用の設定が記載されています：
-  - `VITE_PVP_WS_BASE_URL`: 対戦サーバーのベース URL（末尾に `/` や `/ws/room` は付けません）
-- ローカル開発時などで未指定の場合は、フロントエンドと同一ホストへ接続します。
+  - `VITE_PVP_WS_BASE_URL`: バックエンドのベース URL（末尾に `/` や `/ws/room` は付けません）。部屋コード対戦の WebSocket 接続先と、セーブ同期など API の接続先を兼ねます
+- 未指定の場合は、セーブ同期などの API は本番バックエンド（`https://kuutabi-backend.onrender.com`）へ接続します。ローカル開発で本番へつなぎたくない場合は、開発用バックエンドの URL を指定してください。
 
 ---
 
@@ -127,7 +127,7 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 
 ## デプロイ
 
-`main` ブランチへ push すると、GitHub Actions（`.github/workflows/deploy-pages.yml`）が自動で `npm test` と `npm run build` を実行し、`dist/` の内容を GitHub Pages へ公開します。
+`main` ブランチへ push すると、GitHub Actions（`.github/workflows/deploy-pages.yml`）が自動で `npm test` と `npm run build` を実行し、`dist/` の内容だけを公開リポジトリ `tayu135711/kuutabi` へ履歴なし（force_orphan）で公開します。公開URLは https://tayu135711.github.io/kuutabi/ です。
 
 ---
 

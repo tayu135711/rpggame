@@ -2012,6 +2012,13 @@ const ENEMY_ATK_MULT = 0.75;
  * 中間回復なし4%で、回復必須と門前警告の案内はそのまま効く。
  * sim側にもdoubleStrike追撃を入れて今後の測定が実コードとずれないようにした。
  * 雑魚倍率・ボスHP・経験値・コイン・捕獲・解放条件・推奨Lv表示は不変。
+ * 2026/12/24 追加(ステージ17を少しやさしく・ユーザー決定の推奨案):
+ * 実コード照合済みsim(推奨Lv90・中間編成・対策あり4000回)で現行勝率48.8%と
+ * 分かり、菌王HP-10%(bossHp 1.05→0.945)・覚醒回復100%→70%
+ * (第2形態設定の菌王)・必殺倍率2.35→2.0(S17のみ)の3点を分散して下げた。調整後simは
+ * 中間72.4%・通常1.9%・強98.2%。雑魚倍率・bossAtk・報酬・捕獲・解放条件・
+ * 推奨Lv表示(90)は不変。ボスラッシュの菌王はbossHp倍率の対象外
+ * (目標HPへ正規化)だが、覚醒70%と必殺2.0は同じ菌王の性質として波及する。
  */
 const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: number; bossAtk: number }> = {
   1:  { hp: 0.85, atk: 0.85, bossHp: 0.90, bossAtk: 0.90 },
@@ -2027,7 +2034,7 @@ const ENEMY_STAGE_SCALE: Record<number, { hp: number; atk: number; bossHp: numbe
   14: { hp: 3.15, atk: 2.40, bossHp: 1.60, bossAtk: 1.70 },
   15: { hp: 3.25, atk: 2.45, bossHp: 1.60, bossAtk: 1.60 },
   16: { hp: 3.45, atk: 2.55, bossHp: 1.55, bossAtk: 1.75 },
-  17: { hp: 3.40, atk: 2.65, bossHp: 1.05, bossAtk: 1.15 },
+  17: { hp: 3.40, atk: 2.65, bossHp: 0.945, bossAtk: 1.15 }, // 2026/12/24: 菌王HP-10%(1.05→0.945)
 };
 function getEnemyStageScale(stageNo: number | null | undefined): { hp: number; atk: number; bossHp: number; bossAtk: number } {
   if (typeof stageNo === 'number' && ENEMY_STAGE_SCALE[stageNo]) return ENEMY_STAGE_SCALE[stageNo];
@@ -2079,14 +2086,19 @@ const BOSS_ULTIMATE_DMG_MULT = 1.3;
  * S12で素の必殺平均約180・第2形態約230・ぼうぎょで約90〜115)。
  * 2.4まで上げると中間編成・対処ありでもS12勝率58%まで落ちたため2.2に留めた。
  * 2026/12/14 終盤ボス威力引き上げで終盤だけ2.2→2.35にした(bossAtk引き上げと
- * 合わせ、S12素の必殺は約162・第2形態約203)。序盤(S1〜5)・S11
- * おにぎりロード(専用 ultimateDmgMult 1.7 との積2.21を維持)・
- * イベント/試練/ボスラッシュ等のメイン外は従来どおり1.3。
+ * 合わせ、S12素の必殺は約162・第2形態約203)。
+ * 2026/12/24 変更(ステージ17を少しやさしく・ユーザー決定の推奨案):
+ * S17菌王だけ2.35→2.0。S12〜16は2.35のまま。ボスラッシュ20戦目の菌王も
+ * 出身ステージ17として2.0になる(同じ菌王の必殺として波及させる)。
+ * 序盤(S1〜5)・S11おにぎりロード(専用 ultimateDmgMult 1.7 との積2.21を維持)・
+ * イベント/試練等のメイン外は従来どおり1.3。ボスラッシュは出身ステージ番号で
+ * 引くため帯別倍率がそのまま効く(既存挙動)。
  * 種族ごとの ultimateMult(冷凍庫の番人2.0等)は従来どおり総倍率として優先する。
  */
 function bossUltimateDmgMultForStage(stageNo: number | null | undefined): number {
   if (typeof stageNo !== 'number') return BOSS_ULTIMATE_DMG_MULT;
-  if (stageNo >= 12 && stageNo <= 17) return 2.35;
+  if (stageNo === 17) return 2.0; // 2026/12/24: 菌王だけ少しやさしく(推奨案)
+  if (stageNo >= 12 && stageNo <= 16) return 2.35;
   if (stageNo >= 6 && stageNo <= 9) return 1.8;
   return BOSS_ULTIMATE_DMG_MULT;
 }
@@ -2155,6 +2167,10 @@ const ENEMY_LIGHT_REVIVE_PCT = 0.30;
  * 2026/12/10 追加(最終ボスの報酬調整): 報酬(EXP・コイン)はこの合計HPを基準にする
  * (battle-effects.ts が最終形態への変化時に rewardBaseHp へ合計を入れ、覚醒の復活HPを足す)。
  * 合計基準では EXP5702・コイン3423(コイン全体倍率0.6適用後は2054)。
+ * 2026/12/24 現在の実HP(bossHp倍率0.945込み): 仮の姿1106・第1形態1746・
+ * 第2形態2358・第3形態3711、覚醒は最大HPの70%(2598)で復活し総HP11519
+ * (変更前は1229/1940/2620/4123+覚醒4123=14035)。報酬の基準HPは
+ * やさしくした分だけ下げず、変更前の13367のまま(battle-effects.ts)。
  */
 const KIN_KING_FORM_TYPE_IDX: number[] = [68, 52, 53, 54];
 const KIN_KING_FORM_HP_MULT: Record<number, number> = { 68: 0.4, 52: 0.5, 53: 0.6, 54: 0.85 };
@@ -4066,7 +4082,11 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     // 2026/12/10 変更(ユーザー決定): 復活HPは最大HPの100%(従来50%)。総耐久は11404→13367。
     // シミュレーション(scripts/sim-boss-phase2.mjs): Lv90・星4装備・料理+まんたんぐすり等の
     // 準備ありで勝率67%、Lv87では41%。推奨Lv表示は90へ上げて真実に合わせた。
-    reviveHpPct: 1.0,
+    // 2026/12/24 変更(ステージ17を少しやさしく・ユーザー決定の推奨案):
+    // 覚醒回復100%→70%。HP-10%・必殺2.0と合わせて中間編成sim勝率48.8%→72.4%。
+    // ボスラッシュ20戦目の菌王も同じ覚醒として70%になる(波及を意図する)。
+    // マロンライダー(idx41)の復活100%は変えない。
+    reviveHpPct: 0.7,
     displaySuffix: '（完全体）',
     bannerText: 'のこりび菌王 完全体！',
     logText: '<b>のこりび菌王の体が真っ赤に燃え上がり、菌王ビブリオ大王の完全な姿があらわれた……！</b>',

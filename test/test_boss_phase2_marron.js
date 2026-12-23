@@ -68,8 +68,8 @@ console.log('\n[1. 第2形態の設定]');
   const p2block = config.slice(p2start, config.indexOf('\n};', p2start));
   check('BOSS_PHASE2_CONFIGS に 41(マロンライダー)と54(のこりび菌王)がある',
     /^  41: \{/m.test(p2block) && /^  54: \{/m.test(p2block));
-  check('菌王の復活率は100%(reviveHpPct: 1.0)・攻撃×1.35維持',
-    /54: \{[\s\S]*?atkMult: 1\.35,[\s\S]*?reviveHpPct: 1\.0/.test(p2block));
+  check('菌王の覚醒回復は70%(reviveHpPct: 0.7、2026/12/24 推奨案)・攻撃×1.35維持',
+    /54: \{[\s\S]*?atkMult: 1\.35,[\s\S]*?reviveHpPct: 0\.7/.test(p2block));
   check('マロンライダーは復活100%・攻撃×1.1・本戦限定(ステージ12)・専用モデル',
     /41: \{[\s\S]*?atkMult: 1\.1,[\s\S]*?reviveHpPct: 1\.0,[\s\S]*?mainStageOnly: 12,[\s\S]*?phase2BuildName: 'buildChestnutRiderBossPeeled'/.test(p2block));
   check('マロンライダーの専用必殺名とセリフがある',
@@ -98,7 +98,7 @@ console.log('\n[2. 第2形態の発動]');
     currentStageNo: stageNo,
     battleState: null,
     BOSS_PHASE2_CONFIGS: {
-      54: { colorHex: 0x1a0a08, emissiveHex: 0xff5a1a, colorIntensity: 0.5, scaleMult: 1.22, atkMult: 1.35, reviveHpPct: 1.0, bannerText: 'のこりび菌王 完全体！', logText: '覚醒', phase2MoveName: '業火のこりび・大噴火', phase2Line: 'まだだ' },
+      54: { colorHex: 0x1a0a08, emissiveHex: 0xff5a1a, colorIntensity: 0.5, scaleMult: 1.22, atkMult: 1.35, reviveHpPct: 0.7, bannerText: 'のこりび菌王 完全体！', logText: '覚醒', phase2MoveName: '業火のこりび・大噴火', phase2Line: 'まだだ' },
       41: { colorHex: 0x8a5a1e, emissiveHex: 0xffb84d, colorIntensity: 0.35, scaleMult: 1.1, atkMult: 1.1, reviveHpPct: 1.0, mainStageOnly: 12, phase2BuildName: 'buildChestnutRiderBossPeeled', bannerText: 'マロンライダー、殻が剥けた！', logText: '剥けた', phase2MoveName: 'むきぐり閃光ブレス', phase2Line: 'まだまだ' },
     },
     buildChestnutRiderBossPeeled: peeledBuild,
@@ -147,11 +147,15 @@ console.log('\n[2. 第2形態の発動]');
   check('EXボスでは第2形態が出ない', exMarron.isPhase2 === false);
 
   const ctx17 = makeCtx(17);
-  const kinou = boss(54); kinou.maxHp = 3927;
+  const kinou = boss(54); kinou.maxHp = 3711; // 2026/12/24: HP-10%後の第3形態HP
+  kinou.type.rewardBaseHp = 9440; kinou.kinKingRewardRevivePending = true;
   ctx17.battleState = { enemies: [kinou] };
   ctx17.window.battleState = ctx17.battleState;
+  ctx17.window.getEnemyStageScale = (s) => (s === 17 ? { hp: 3.4, atk: 2.65, bossHp: 0.945, bossAtk: 1.15 } : { hp: 1, atk: 1, bossHp: 1, bossAtk: 1 });
   ctx17.maybeTriggerBossPhase2(kinou);
-  check('菌王は最大HPの100%で復活し攻撃×1.35(70→95)', kinou.hp === 3927 && kinou.type.atk === 95, `hp=${kinou.hp} atk=${kinou.type.atk}`);
+  check('菌王は覚醒で最大HPの70%で復活し攻撃×1.35(70→95)', kinou.hp === 2598 && kinou.type.atk === 95, `hp=${kinou.hp} atk=${kinou.type.atk}`);
+  check('報酬基準HPはやさしくしても変更前の13367のまま(9440+3927)',
+    kinou.type.rewardBaseHp === 13367, `rewardBaseHp=${kinou.type.rewardBaseHp}`);
 
   const ctxAlive = makeCtx(12);
   const aliveBoss = boss(41, { hp: 100 });

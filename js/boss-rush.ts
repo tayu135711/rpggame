@@ -91,7 +91,9 @@ function bossRushKinKingPoolHp(): number {
     const t = types[idx];
     if (!t) return;
     let hp = (t.baseHp || 100) * hpMult * (typeof mults[idx] === 'number' ? mults[idx] : 1);
-    // 最終形態は覚醒(第2形態)で最大HPの50%ぶん復帰する
+    // 正規化の基準は「覚醒で最大HPの50%ぶん復帰する」前提の合計(設計時の目標カーブ)。
+    // 実際の覚醒回復は2026/12/10に100%・2026/12/24に70%となり、実総HPはこの
+    // 基準合計より多い(70%現在で約7%上)。基準自体は目標カーブを保つため変えない。
     if (i === forms.length - 1) hp *= 1.5;
     pool += hp;
   });

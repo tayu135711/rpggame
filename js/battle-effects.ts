@@ -10910,13 +10910,21 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   });
   // 2026/12/10 追加(最終ボスの報酬調整): 菌王の覚醒で復活したHPぶんも報酬の基準
   // (rewardBaseHp)に足す。最終形態への変化時に4形態合計を入れてあり、ここで実際の
-  // 復活HPを加えることで「戦ったHPの合計」と一致する(復活率が変わっても追随する)。
+  // 復活HPを加えることで「戦ったHPの合計」と一致する。
+  // 2026/12/24 変更(ステージ17を少しやさしく): HP-10%・覚醒回復70%にしても
+  // 報酬は下げない。覚醒ぶんは実際の復活HPではなく、最終形態の最大HPを
+  // bossHp倍率適用前に戻した量(=変更前の覚醒ぶん3927)で足し、報酬基準は
+  // 変更前の13367のままにする。ボスラッシュはbossHp倍率の対象外で最大HPに
+  // ブーストが乗っているため、従来の割り方(最大HP÷変更前bossHp1.05)を保ち、
+  // ラッシュ側の報酬も変更前と同額にする。
   if ((e as any).kinKingRewardRevivePending && typeof (e.type as any).rewardBaseHp === 'number') {
     (e as any).kinKingRewardRevivePending = false;
     // 2026/12/12 追加(敵バランス調整): 報酬の基準は倍率適用前のHPでそろえる(報酬仕様は不変)
-    const rewardScale = (typeof window.getEnemyStageScale === 'function' && typeof currentStageNo === 'number')
-      ? window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp : 1;
-    e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + Math.round(e.hp / rewardScale) });
+    const rewardScale = (e as any).isBossRush
+      ? 1.05
+      : ((typeof window.getEnemyStageScale === 'function' && typeof currentStageNo === 'number')
+        ? window.getEnemyStageScale((typeof currentStageNo === 'number' ? currentStageNo : null)).bossHp : 1);
+    e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + Math.round(e.maxHp / rewardScale) });
   }
 
   // 2026/12/10 追加: 専用モデルを持つ第2形態(マロンライダーの剥けた姿)は、

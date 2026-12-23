@@ -4,7 +4,7 @@
  *
  * ユーザー指示: ボスの攻撃をもっと上げる(HP500で200ぐらい削れる水準)、
  * ボスの技モーションに溜めを作る、終盤のボスはデバフ無効。
- *  - 必殺倍率は帯別(序盤1.3・中盤1.8・終盤2.35)、S11おにぎりロードは不変
+ *  - 必殺倍率は帯別(序盤1.3・中盤1.8・終盤2.35、S17菌王だけ2.0)、S11おにぎりロードは不変
  *  - bossAtk は中盤以降だけ小幅に上げる(序盤・S11は不変)
  *  - ステージ12以降のメインステージボスは能力低下と阻害が効かない
  *    (協力・アリーナ・ボスラッシュ等は対象外、表示は「デバフ無効」バッジ)
@@ -58,7 +58,8 @@ const { ENEMY_STAGE_SCALE, bossUltimateDmgMultForStage, isDebuffImmuneBoss, HIDD
 check(bossUltimateDmgMultForStage(1) === 1.3 && bossUltimateDmgMultForStage(5) === 1.3, '序盤(S1〜5)の必殺倍率は従来1.3');
 check(bossUltimateDmgMultForStage(6) === 1.8 && bossUltimateDmgMultForStage(9) === 1.8, '中盤(S6〜9)の必殺倍率は1.8');
 check(bossUltimateDmgMultForStage(11) === 1.3, 'S11おにぎりロードの必殺倍率は従来1.3(水準不変)');
-check(bossUltimateDmgMultForStage(12) === 2.35 && bossUltimateDmgMultForStage(17) === 2.35, '終盤(S12〜17)の必殺倍率は2.35(2026/12/14 終盤ボス威力引き上げ)');
+check(bossUltimateDmgMultForStage(12) === 2.35 && bossUltimateDmgMultForStage(16) === 2.35, '終盤(S12〜16)の必殺倍率は2.35(2026/12/14 終盤ボス威力引き上げ)');
+check(bossUltimateDmgMultForStage(17) === 2.0, 'S17菌王の必殺倍率は2.0(2026/12/24 少しやさしく・推奨案)');
 check(bossUltimateDmgMultForStage(101) === 1.3 && bossUltimateDmgMultForStage(null) === 1.3, 'イベント・メイン外は従来1.3');
 
 // S12マロンライダーの必殺がHP500で200前後になること(素の必殺・第2形態)

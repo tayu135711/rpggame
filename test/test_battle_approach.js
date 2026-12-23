@@ -147,7 +147,7 @@ check('巨大ボス自身は対象外(専用モーションがある)', fxSrc.in
 check('updateAttackMotions が移動を上乗せする', fxSrc.includes('attackApproachEnvelope(t,'));
 check('呼び出し: 味方の通常攻撃が対象を渡す', cmdSrc.includes("motionType, { element: element, targetMesh: targetMesh }"));
 check('呼び出し: 味方の単体わざが対象を渡し、全体わざは渡さない', cmdSrc.includes('skill.aoe ? null') && cmdSrc.includes('targetMesh: skillTargetMesh'));
-check('呼び出し: 敵の武器系・とげ攻撃が対象を渡す', uiSrc.includes("'thrust', { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill }") && uiSrc.includes('bossVisualMotion, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam, timingMotion: motionUsed }'));
+check('呼び出し: 敵の武器系・とげ攻撃が対象を渡す', uiSrc.includes('spikeVisualMotion, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam, timingMotion: \'thrust\' }') && uiSrc.includes('bossVisualMotion, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag, skillCharge: !!skill || useBodySlam, timingMotion: motionUsed }'));
 check('呼び出し: 対戦の通常攻撃も対象を渡す(同じ動きになる)', roomSrc.includes('targetMesh: targetModel'));
 
 // ---------- 3. ダメージのタイミングは不変 ----------

@@ -266,10 +266,12 @@ check('読み込み時に可動物の位置を復元する',
 {
   // 往復テスト: 位置を動かす→保存→初期位置に戻す→復元→動かした位置に戻る
   const makePos = (x, z) => ({ x, z, set(nx, _ny, nz) { this.x = nx; this.z = nz; } });
-  const fountain = { position: makePos(0, -4.6) };
-  const lamps = [{ position: makePos(-3.8, 3.4) }, { position: makePos(3.8, 3.4) }];
-  const benches = [{ position: makePos(2.6, 4.2) }];
-  const trees = [{ position: makePos(5.6, 2.4) }];
+  // 2026/12/25 周T: 向き(rotation.y)も保存・復元するようになったためモックにも持たせる
+  const fountain = { position: makePos(0, -4.6), rotation: { y: 0 } };
+  const lamps = [{ position: makePos(-3.8, 3.4), rotation: { y: 0 } }, { position: makePos(3.8, 3.4), rotation: { y: 0 } }];
+  const benches = [{ position: makePos(2.6, 4.2), rotation: { y: 0 } }];
+  const trees = [{ position: makePos(5.6, 2.4), rotation: { y: 0 } }];
+  const rocks = [{ position: makePos(9, 9), rotation: { y: 0 } }];
   let rockAngles = [0, 30, 60];
   let rebuiltRadius = null;
   const shared = {
@@ -277,11 +279,13 @@ check('読み込み時に可動物の位置を復元する',
     islandLamps: lamps,
     islandBenches: benches,
     islandTrees: trees,
+    islandBoundaryRocks: rocks,
     islandBoundaryRockAngles: rockAngles,
     ISLAND_MOVABLE_DEFAULTS: {
-      fountain: { x: 0, z: -4.6 },
+      fountain: { x: 0, z: -4.6, rotationY: 0 },
       boundaryRockAngles: [0, 30, 60],
-      props: { 'lamp-0': { x: -3.8, z: 3.4 }, 'lamp-1': { x: 3.8, z: 3.4 }, 'bench-0': { x: 2.6, z: 4.2 }, 'tree-0': { x: 5.6, z: 2.4 } },
+      boundaryRockRotations: [0],
+      props: { 'lamp-0': { x: -3.8, z: 3.4, rotationY: 0 }, 'lamp-1': { x: 3.8, z: 3.4, rotationY: 0 }, 'bench-0': { x: 2.6, z: 4.2, rotationY: 0 }, 'tree-0': { x: 5.6, z: 2.4, rotationY: 0 } },
     },
     getCurrentIslandRadius: () => 13.4,
     buildBoundaryRocks: (r) => { rebuiltRadius = r; },

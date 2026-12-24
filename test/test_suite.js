@@ -2803,7 +2803,7 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
   const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');
   assert.ok(scene.includes("id: `lamp-${index}`") && scene.includes("id: `bench-${index}`") && scene.includes("id: `tree-${index}`"), '景観物が可動対象として登録される');
-  assert.ok(scene.includes('props: Record<string, { x: number; z: number }>') && scene.includes('props,') && scene.includes('state?.props'), '景観物の位置がセーブ・ロード対象になる');
+  assert.ok(scene.includes('props: Record<string, { x: number; z: number; rotationY: number }>') && scene.includes('props,') && scene.includes('state?.props'), '景観物の位置がセーブ・ロード対象になる');
   assert.ok(scene.includes('island-decoration:${id}') && stage.includes('movableDecorationTargets.forEach'), '移動後の障害物位置も更新される');
   assert.ok(decoration.includes('DECORATION_SLOTS.some') && decoration.includes("target.id.startsWith('boundary-rock-')"), '固定スポットを避け、外周の岩だけ外周に沿って移動する');
   assert.ok(scene.includes('islandShop.position.set(-6.5, 0, -2.6)') && scene.includes('islandHouse.position.set(6.5, 0, -2.6)'), '店や家の建物は移動対象に含めない');

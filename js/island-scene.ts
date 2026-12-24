@@ -626,9 +626,13 @@ function boundaryRockSeededRandom(index: number): () => number {
 }
 
 interface IslandMovableDecorationSaveState {
-  fountain?: { x: number; z: number };
+  // 2026/12/25 修正(周T): 「まわす」で変えた向きも保存する(任意項目。
+  // 向きが無い旧セーブは初期の向きで読む)。位置だけ保存していたため、
+  // 再読み込みで向きが初期へ戻り、控え復元では前の向きが残っていた。
+  fountain?: { x: number; z: number; rotationY?: number };
   boundaryRockAngles?: number[];
-  props?: Record<string, { x: number; z: number }>;
+  boundaryRockRotations?: number[];
+  props?: Record<string, { x: number; z: number; rotationY?: number }>;
 }
 
 function buildBoundaryRocks(radius: number): void {
@@ -701,16 +705,18 @@ function buildBoundaryRocks(radius: number): void {
 }
 buildBoundaryRocks(getCurrentIslandRadius());
 
-function getIslandMovableDecorationTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
+function getIslandMovableDecorationTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number; rotationY: number }> {
   return [
     // 2026/11/18 修正: 衝突半径を20〜30%スリム化し、島の移動ストレスを軽減。
-    { id: 'fountain', label: '噴水', x: islandFountain.position.x, z: islandFountain.position.z, radius: 1.55 },
+    // 2026/12/25 修正(周T): デコの undo が向きも戻せるよう rotationY を返す。
+    { id: 'fountain', label: '噴水', x: islandFountain.position.x, z: islandFountain.position.z, radius: 1.55, rotationY: islandFountain.rotation.y },
     ...islandLamps.map((lamp, index) => ({
       id: `lamp-${index}`,
       label: '街灯',
       x: lamp.position.x,
       z: lamp.position.z,
       radius: 0.32,
+      rotationY: lamp.rotation.y,
     })),
     ...islandBenches.map((bench, index) => ({
       id: `bench-${index}`,
@@ -718,6 +724,7 @@ function getIslandMovableDecorationTargets(): Array<{ id: string; label: string;
       x: bench.position.x,
       z: bench.position.z,
       radius: 0.60,
+      rotationY: bench.rotation.y,
     })),
     ...islandTrees.map((tree, index) => ({
       id: `tree-${index}`,
@@ -725,6 +732,7 @@ function getIslandMovableDecorationTargets(): Array<{ id: string; label: string;
       x: tree.position.x,
       z: tree.position.z,
       radius: 0.52,
+      rotationY: tree.rotation.y,
     })),
     ...islandBoundaryRocks.map((rock, index) => ({
       id: `boundary-rock-${index}`,
@@ -732,6 +740,7 @@ function getIslandMovableDecorationTargets(): Array<{ id: string; label: string;
       x: rock.position.x,
       z: rock.position.z,
       radius: 0.45,
+      rotationY: rock.rotation.y,
     })),
   ];
 }
@@ -793,26 +802,30 @@ function moveIslandDecoration(id: string, x: number, z: number, rotationY?: numb
 // 読み込みや新しい冒険では、前のセーブで動かした位置が残らないよう
 // ここへ戻す(restoreIslandMovableDecorationSaveState が使う)。
 const ISLAND_MOVABLE_DEFAULTS = {
-  fountain: { x: islandFountain.position.x, z: islandFountain.position.z },
+  // 2026/12/25 修正(周T): 初期の向きも控える(向きなし旧セーブ・新しい
+  // 冒険で、前のセーブの向きが残らないようにするため)。
+  fountain: { x: islandFountain.position.x, z: islandFountain.position.z, rotationY: islandFountain.rotation.y },
   boundaryRockAngles: [...islandBoundaryRockAngles],
+  boundaryRockRotations: islandBoundaryRocks.map((rock) => rock.rotation.y),
   props: Object.fromEntries([
-    ...islandLamps.map((o, i) => [`lamp-${i}`, { x: o.position.x, z: o.position.z }]),
-    ...islandBenches.map((o, i) => [`bench-${i}`, { x: o.position.x, z: o.position.z }]),
-    ...islandTrees.map((o, i) => [`tree-${i}`, { x: o.position.x, z: o.position.z }]),
-  ]) as Record<string, { x: number; z: number }>,
+    ...islandLamps.map((o, i) => [`lamp-${i}`, { x: o.position.x, z: o.position.z, rotationY: o.rotation.y }]),
+    ...islandBenches.map((o, i) => [`bench-${i}`, { x: o.position.x, z: o.position.z, rotationY: o.rotation.y }]),
+    ...islandTrees.map((o, i) => [`tree-${i}`, { x: o.position.x, z: o.position.z, rotationY: o.rotation.y }]),
+  ]) as Record<string, { x: number; z: number; rotationY: number }>,
 };
 
 function getIslandMovableDecorationSaveState(): IslandMovableDecorationSaveState {
-  const props: Record<string, { x: number; z: number }> = {};
+  const props: Record<string, { x: number; z: number; rotationY: number }> = {};
   const savePropLocations = (prefix: string, objects: any[]) => objects.forEach((object, index) => {
-    props[`${prefix}-${index}`] = { x: object.position.x, z: object.position.z };
+    props[`${prefix}-${index}`] = { x: object.position.x, z: object.position.z, rotationY: object.rotation.y };
   });
   savePropLocations('lamp', islandLamps);
   savePropLocations('bench', islandBenches);
   savePropLocations('tree', islandTrees);
   return {
-    fountain: { x: islandFountain.position.x, z: islandFountain.position.z },
+    fountain: { x: islandFountain.position.x, z: islandFountain.position.z, rotationY: islandFountain.rotation.y },
     boundaryRockAngles: [...islandBoundaryRockAngles],
+    boundaryRockRotations: islandBoundaryRocks.map((rock) => rock.rotation.y),
     props,
   };
 }
@@ -822,18 +835,26 @@ function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationS
   // 以前は何もしないため、項目の無い旧セーブを読み込んだときや新しい冒険で、
   // 前のセーブで動かした噴水・街灯・ベンチ・木・境界岩の位置が残り、
   // 次のセーブで新しい冒険の記録として書き出されていた。
+  // 2026/12/25 修正(周T): 向きも復元する。保存に向きが無い・壊れている
+  // 場合は初期の向きへ寄せ、前のセーブの向きを残さない。
   const fountain = state?.fountain;
   if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.z)) {
     islandFountain.position.set(fountain.x, 0, fountain.z);
+    islandFountain.rotation.y = Number.isFinite(fountain.rotationY)
+      ? fountain.rotationY! : ISLAND_MOVABLE_DEFAULTS.fountain.rotationY;
   } else {
     islandFountain.position.set(ISLAND_MOVABLE_DEFAULTS.fountain.x, 0, ISLAND_MOVABLE_DEFAULTS.fountain.z);
+    islandFountain.rotation.y = ISLAND_MOVABLE_DEFAULTS.fountain.rotationY;
   }
-  const applyProp = (id: string, position: { x: number; z: number } | undefined) => {
+  const applyProp = (id: string, position: { x: number; z: number; rotationY?: number } | undefined) => {
     const match = id.match(/^(lamp|bench|tree)-(\d+)$/);
     if (!match || !position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const props = match[1] === 'lamp' ? islandLamps : match[1] === 'bench' ? islandBenches : islandTrees;
     const prop = props[Number(match[2])];
-    if (prop) prop.position.set(position.x, 0, position.z);
+    if (!prop) return;
+    prop.position.set(position.x, 0, position.z);
+    // 向きが無い記録(旧セーブ)では、直前に当てた初期の向きを保つ
+    if (Number.isFinite(position.rotationY)) prop.rotation.y = position.rotationY;
   };
   // まず全て初期位置へ戻し、保存されている分だけ上書きする
   Object.entries(ISLAND_MOVABLE_DEFAULTS.props).forEach(([id, position]) => applyProp(id, position));
@@ -851,6 +872,18 @@ function restoreIslandMovableDecorationSaveState(state: IslandMovableDecorationS
     islandBoundaryRockAngles = [...ISLAND_MOVABLE_DEFAULTS.boundaryRockAngles];
     buildBoundaryRocks(getCurrentIslandRadius());
   }
+  // 2026/12/25 修正(周T): 境界岩の向きも復元する。岩の数が合っていると
+  // buildBoundaryRocks は作り直さないため、向きなし復元でも前の向きが
+  // 残っていた。保存が無い・壊れている岩は初期の向きへ寄せる。
+  islandBoundaryRocks.forEach((rock, index) => {
+    const saved = Array.isArray(state?.boundaryRockRotations)
+      ? state.boundaryRockRotations[index] : undefined;
+    if (Number.isFinite(saved)) {
+      rock.rotation.y = saved as number;
+    } else if (Number.isFinite(ISLAND_MOVABLE_DEFAULTS.boundaryRockRotations[index])) {
+      rock.rotation.y = ISLAND_MOVABLE_DEFAULTS.boundaryRockRotations[index]!;
+    }
+  });
   if (typeof window.registerIslandDynamicObstacle === 'function') {
     window.registerIslandDynamicObstacle('island-fountain', islandFountain.position.x, islandFountain.position.z, 1.55);
     getIslandMovableDecorationTargets().filter(target => /^(lamp|bench|tree)-/.test(target.id))

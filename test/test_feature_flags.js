@@ -172,7 +172,8 @@ const mazeSrc = read('js/maze-generate.ts');
 // 2026/12/16 追随: 会話終了後の傾きブレンドのため、従来モデル側は else if (v.mesh) の中で
 // dialogueTalkAnim 中は記録だけして傾きを書かず、非会話時だけ idleTilt を書く形になった
 // 2026/12/16 追随: Kenney Mini Characters 村人も待機クリップを進め、傾きは従来モデルだけ
-check('迷路の村人は、ブロック/Miniのモデルなら待機の動きを進め、従来モデルだけゆらゆら傾ける', /updateVillagerIdle[\s\S]{0,1600}v\.mesh\.userData\.blockyMixer[\s\S]{0,200}updateBlockyHeroMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,400}v\.mesh\.userData\.kenneyMixer[\s\S]{0,200}updateKenneyGlbMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,200}else if \(v\.mesh\) \{[\s\S]{0,900}if \(ud\.dialogueTalkAnim\) \{[\s\S]{0,300}ud\.villagerWasTalking = true;[\s\S]{0,200}\} else \{[\s\S]{0,900}v\.mesh\.rotation\.z = idleTilt;/.test(mazeSrc));
+// 2026/12/24 追随: 仲良し2人組の待機更新が前に増えたため距離上限を広げた
+check('迷路の村人は、ブロック/Miniのモデルなら待機の動きを進め、従来モデルだけゆらゆら傾ける', /updateVillagerIdle[\s\S]{0,2600}v\.mesh\.userData\.blockyMixer[\s\S]{0,200}updateBlockyHeroMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,400}v\.mesh\.userData\.kenneyMixer[\s\S]{0,200}updateKenneyGlbMixer\(v\.mesh, performance\.now\(\)\);[\s\S]{0,200}else if \(v\.mesh\) \{[\s\S]{0,900}if \(ud\.dialogueTalkAnim\) \{[\s\S]{0,300}ud\.villagerWasTalking = true;[\s\S]{0,200}\} else \{[\s\S]{0,900}v\.mesh\.rotation\.z = idleTilt;/.test(mazeSrc));
 check('NPCに使う見た目の絵は、先に読み込まれる(会話の顔アイコンが違う服で撮られない)', /VILLAGER_BLOCKY_SKIN_IDS/.test(read('js/models-blocky-hero.ts')) && /VILLAGER_BLOCKY_SKIN_IDS = /.test(read('js/models-villagers.ts')));
 
 // 2026/12/12 実機指摘: 試練タブ→「もどる」で真っ黒になった。タブ側で

@@ -3248,6 +3248,7 @@ function placeBattleModels(): void {
     profileName: string; bossName: string;
     oldBaseX: number; oldBaseZ: number; oldBaseScale: number;
     supportResume: any;
+    reactionResume: any; // loop10: 受け側反応の尾も引き継ぐ
   }
   const carryByOwner = new Map<any, CarryEntry>();
   [...allyModels, ...enemyBattleModels].forEach((old: any) => {
@@ -3260,7 +3261,7 @@ function placeBattleModels(): void {
       if (typeof old.userData[k] !== 'undefined') resident[k] = old.userData[k];
     });
     if (!Object.keys(anims).length && !Object.keys(resident).length
-      && !old.userData._supportMotionResume) return;
+      && !old.userData._supportMotionResume && !old.userData._supportReactionResume) return;
     carryByOwner.set(owner, {
       anims, resident,
       profileName: String((old.userData.characterMotionProfile || {}).name || ''),
@@ -3270,6 +3271,7 @@ function placeBattleModels(): void {
       oldBaseScale: typeof old.userData.baseScale === 'number' && old.userData.baseScale > 0
         ? old.userData.baseScale : 1,
       supportResume: old.userData._supportMotionResume || null,
+      reactionResume: old.userData._supportReactionResume || null,
     });
   });
   const newModelByOwner = new Map<any, any>();
@@ -3348,6 +3350,18 @@ function placeBattleModels(): void {
         && typeof (window as any).triggerSupportSkillMotion === 'function') {
         (window as any).triggerSupportSkillMotion(m, resume.role || 'buff',
           resume.skillName || undefined, { resumeElapsedMs: elapsed });
+      }
+    }
+    // loop10: 受け側反応(回復・バフ等の跳ね)も経過時間を保って再開する。
+    // 協力同期・ココナッツ解除等の再配置で反応の尾が切れて定位置へ跳んでいた。
+    const reactionResume = carry.reactionResume;
+    if (reactionResume && typeof reactionResume.start === 'number'
+      && typeof reactionResume.duration === 'number') {
+      const reactionElapsed = battleNow() - reactionResume.start;
+      if (reactionElapsed >= 0 && reactionElapsed < reactionResume.duration
+        && typeof (window as any).triggerSupportTargetReaction === 'function') {
+        (window as any).triggerSupportTargetReaction(m, reactionResume.role || 'buff',
+          { resumeElapsedMs: reactionElapsed });
       }
     }
     // 待機へ戻る最初のフレームで、待機復帰ブレンドが新モデルの現在姿勢から

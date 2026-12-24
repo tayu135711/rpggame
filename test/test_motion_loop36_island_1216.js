@@ -56,7 +56,7 @@ const stopBlock = stopAt > 0 ? css.slice(stopAt, stopAt + 1800) : '';
     css.slice(css.indexOf('.golden-chest-fx-ring {'), css.indexOf('.golden-chest-fx-ring {') + 300)
       .includes('opacity: 0;')
     && maze.includes('goldenChestFxTimer = schedulePortraitHeldTimeout(')
-    && maze.includes('}, 1750);'));
+    && maze.includes('}, 1750, typeof chestPresentationHeldByMenu'));
 }
 
 // 2. ステージクリアバナー

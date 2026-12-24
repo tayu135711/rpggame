@@ -7082,6 +7082,20 @@ function showChestLootPopup(entries: ChestLootEntry[], onDone?: () => void): voi
 let goldenChestFxTimer: { cancel: () => void } | null = null;
 
 /**
+ * 2026/12/24修正(周L終了後状態): 宝箱演出は報酬会話中は進めるが、
+ * メニュー・確認・ステージ選択の裏では進めない。周Iで会話と一緒に
+ * メニュー中も進むようになり、開封直後にメニューを開くと金箱の
+ * ショーケース・発表バナー・報酬会話が裏で終わり切り、閉じたときには
+ * 宝箱ごと消えていた。判定・報酬・演出長は不変。
+ */
+function chestPresentationHeldByMenu(): boolean {
+  if (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen()) return true;
+  if (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) return true;
+  return false;
+}
+if (typeof window !== 'undefined') (window as any).chestPresentationHeldByMenu = chestPresentationHeldByMenu;
+
+/**
  * 縦持ち中は待ち時間を消費しない setTimeout 代替(2026/12/16 追加・
  * モーション点検ループ13・横展開)。宝箱の報酬付与・ミミック出現・
  * あほなミミックの逃走・金箱バナーの消去が、縦持ちの裏で実時間だけで
@@ -7162,7 +7176,7 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
     endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
-  }, 1750);
+  }, 1750, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
 }
 if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
 
@@ -7250,8 +7264,10 @@ if (typeof window !== 'undefined') (window as any).goldenChestRingPulse = golden
 
 /**
  * ショーケースをdt積算で進める (2026/12/16 修正・モーション点検ループ12)。
- * 2026/12/24修正(周I): 会話・メニュー中も宝箱の蓋・主人公の喜びと
- * 同じく進める(金箱だけ蓋とお宝が凍結し、会話後に残りが再生されていた)。
+ * 2026/12/24修正(周I): 会話中も宝箱の蓋・主人公の喜びと同じく進める
+ * (金箱だけ蓋とお宝が凍結し、会話後に残りが再生されていた)。
+ * 2026/12/24修正(周L): メニュー・確認・ステージ選択の裏では進めない
+ * (main.ts の停止分岐が chestPresentationHeldByMenu で止める)。
  * 戦闘・縦持ちの間は従来どおり止まる。報酬・抽選・開封条件は不変。
  */
 function updateGoldenChestShowcase(dt: number): void {
@@ -7761,7 +7777,7 @@ function openChest(chest: MazeChest): void {
         if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
         if (window.scene) window.scene.remove(chest.mesh);
         if (typeof window.spawnSillyMimic === 'function') window.spawnSillyMimic(chest.mesh.position.x, chest.mesh.position.z);
-      }, 420);
+      }, 420, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
       return;
     }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
@@ -7772,7 +7788,7 @@ function openChest(chest: MazeChest): void {
       if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
       if (window.scene) window.scene.remove(chest.mesh);
       if (typeof window.spawnMimic === 'function') window.spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
-    }, 420);
+    }, 420, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
     return;
   }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
@@ -8300,7 +8316,8 @@ function openChest(chest: MazeChest): void {
       // ステージを離れた後も報酬は確定させるが、古い画面のモーダルは持ち越さない。
       window.showToast('宝箱の報酬を 手に入れた！');
     }
-  }, (chest.isGolden || chest.isBossReward) ? 720 : 550);
+  }, (chest.isGolden || chest.isBossReward) ? 720 : 550,
+    typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
 }
 
 function spawnMimic(x: number, z: number): void {
@@ -11550,6 +11567,30 @@ function updateVillagerIdle(dt: number): void {
       v.mesh.rotation.y += diff * (1 - Math.exp(-8 * Math.max(0, dt)));
       if (Math.abs(diff) < 0.01) delete v.mesh.userData.faceTargetYaw;
     }
+    // 2026/12/24修正(周L終了後状態): 仲良し2人組の相方も会話中は
+    // 主人公を向き、会話・勝負が終わったら相方同士の向きへ戻す。
+    // 以前は本人だけが主人公を向き、相方は背を向けた本人を見続けて
+    // 掛け合いに参加していない姿のままだった(会話内容・報酬は不変)。
+    const pairPartner = v.mesh?.userData?.friendlyPairPartner;
+    if (pairPartner && pairPartner.userData) {
+      if (typeof pairPartner.userData.friendlyPairHomeYaw === 'number'
+        && !(typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)
+        && !(typeof window.battleState !== 'undefined' && window.battleState)
+        && typeof pairPartner.userData.faceTargetYaw !== 'number') {
+        const partnerHomeDiff = Math.atan2(
+          Math.sin(pairPartner.userData.friendlyPairHomeYaw - pairPartner.rotation.y),
+          Math.cos(pairPartner.userData.friendlyPairHomeYaw - pairPartner.rotation.y));
+        if (Math.abs(partnerHomeDiff) > 0.01) {
+          pairPartner.userData.faceTargetYaw = pairPartner.userData.friendlyPairHomeYaw;
+        }
+      }
+      if (typeof pairPartner.userData.faceTargetYaw === 'number') {
+        let partnerDiff = pairPartner.userData.faceTargetYaw - pairPartner.rotation.y;
+        partnerDiff = Math.atan2(Math.sin(partnerDiff), Math.cos(partnerDiff));
+        pairPartner.rotation.y += partnerDiff * (1 - Math.exp(-8 * Math.max(0, dt)));
+        if (Math.abs(partnerDiff) < 0.01) delete pairPartner.userData.faceTargetYaw;
+      }
+    }
   });
 }
 
@@ -11585,6 +11626,17 @@ function updateVillagerProximity(): void {
           v.mesh.userData.villagerHomeYaw = v.mesh.rotation.y;
         }
         v.mesh.userData.faceTargetYaw = Math.atan2(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
+        // 2026/12/24修正(周L): 仲良し2人組の相方も主人公を向く
+        // (元の向きは配置時の friendlyPairHomeYaw。無ければ今の向きを控える)
+        const talkPartner = v.mesh.userData.friendlyPairPartner;
+        if (talkPartner && talkPartner.userData) {
+          if (typeof talkPartner.userData.friendlyPairHomeYaw !== 'number') {
+            talkPartner.userData.friendlyPairHomeYaw = talkPartner.rotation.y;
+          }
+          talkPartner.userData.faceTargetYaw = Math.atan2(
+            player.position.x - talkPartner.position.x,
+            player.position.z - talkPartner.position.z);
+        }
         // 主人公も即時でなく、向き変数へ寄せて次の移動開始で跳ばないようにする
         const targetYaw = Math.atan2(v.mesh.position.x - player.position.x, v.mesh.position.z - player.position.z);
         player.userData.faceTargetYaw = targetYaw; // playerAngleは回転に追随させる(先に跳ばさない)
@@ -11874,6 +11926,9 @@ function spawnMonsterConvoNPCs(
     meshA.rotation.y = Math.atan2(spot.x - x, spot.z - z);
     meshA.userData.friendlyPairPartner = meshB;
     meshB.userData.friendlyPairPartner = meshA;
+    // 2026/12/24修正(周L): 会話後に向き合う姿へ戻せるよう配置時の向きを控える
+    meshA.userData.friendlyPairHomeYaw = meshA.rotation.y;
+    meshB.userData.friendlyPairHomeYaw = meshB.rotation.y;
     meshB.userData.isFriendlyPairPartner = true;
     // pairBはセリフなし(姿だけ配置)、pairAに話しかけると両者の掛け合いが始まる
     if (window.scene) window.scene.add(meshB);

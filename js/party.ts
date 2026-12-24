@@ -3275,15 +3275,33 @@ let mukimukiChallengeActive = false;
 function isMukimukimanChallengeActive(): boolean { return mukimukiChallengeActive; }
 
 /**
+ * 2026/12/24追加(周J): 勝利が確定したか。勝利会話・リザルトの間に
+ * タブを閉じても加入が消えないよう、確定後は保存を許可する
+ * (save.ts が退避パーティ+加入保留を合成して書く)。
+ * 挑戦の開始・終了で必ず false に戻す。
+ */
+let mukimukiChallengeVictoryConfirmed = false;
+function confirmMukimukiChallengeVictory(): void {
+  if (mukimukiChallengeActive) mukimukiChallengeVictoryConfirmed = true;
+}
+function isMukimukiChallengeVictoryConfirmed(): boolean { return mukimukiChallengeVictoryConfirmed; }
+
+/**
  * 挑戦開始時のパーティ入れ替え。1対1(主人公だけ)にするため、
  * 仲間をいったん退避して party を空にする。戦闘終了時に
  * endMukimukiChallengeParty() で必ず元に戻す。
- * (保存は戦闘中に行われないので、途中でリロードしてもセーブは壊れない)
+ * (勝利確定前の保存は save.ts が止めるので、途中でリロードしても
+ *  退避した仲間が消えたセーブにはならない)
  */
 let savedChallengeParty: Fighter[] | null = null;
+/** 保存用に退避パーティを取り出す(挑戦中でなければ null)。 */
+function getMukimukiChallengeSavedParty(): Fighter[] | null {
+  return savedChallengeParty ? savedChallengeParty.slice() : null;
+}
 function beginMukimukiChallengeParty(): void {
   if (mukimukiChallengeActive) return;
   mukimukiChallengeActive = true;
+  mukimukiChallengeVictoryConfirmed = false;
   savedChallengeParty = party.slice();
   party.length = 0;
   if (typeof window !== 'undefined') window.party = party;
@@ -3291,6 +3309,7 @@ function beginMukimukiChallengeParty(): void {
 function endMukimukiChallengeParty(): void {
   if (!mukimukiChallengeActive && !savedChallengeParty) return;
   mukimukiChallengeActive = false;
+  mukimukiChallengeVictoryConfirmed = false;
   if (savedChallengeParty) {
     party.length = 0;
     savedChallengeParty.forEach((f) => party.push(f));
@@ -3306,6 +3325,9 @@ window.hasMukimukimanCompanion = hasMukimukimanCompanion;
 window.isMukimukimanChallengeActive = isMukimukimanChallengeActive;
 window.beginMukimukiChallengeParty = beginMukimukiChallengeParty;
 window.endMukimukiChallengeParty = endMukimukiChallengeParty;
+window.confirmMukimukiChallengeVictory = confirmMukimukiChallengeVictory;
+window.isMukimukiChallengeVictoryConfirmed = isMukimukiChallengeVictoryConfirmed;
+window.getMukimukiChallengeSavedParty = getMukimukiChallengeSavedParty;
 
 /* =========================================================
    編成ボーナス (2026/12/03 追加: 栄養を学べる要素)

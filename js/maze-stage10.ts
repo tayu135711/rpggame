@@ -223,7 +223,7 @@ function buildAltarExGate(exIdx: number): any {
   const mini = buildAltarGateBoss(exIdx, unlocked);
   if (mini) {
     g.add(mini); g.userData.mini = mini;
-    // EXボスに素材キャラ(バースデーケーキ王・マスクメロン将軍)がいる。
+    // EXボスに素材キャラ(バースデーケーキ王・ココナッツ大将軍)がいる。
     // 読み込み前に鳥居を作ると手組み姿のまま残るため、到着後に作り直す。
     if (typeof (window as any).registerAssetPendingModel === 'function') {
       (window as any).registerAssetPendingModel(mini, (model: any) => {

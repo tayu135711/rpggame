@@ -95,7 +95,7 @@ check('村人の会話は今まで通り文章のまま', villageSrc.includes("r
 check('おまつりの掲示板(ステージ1・未クリア時)は文章のまま', villageSrc.includes("vtFestivalDialogue('かんばん', ['ステージ1をクリアしたら、収穫祭の準備が始まるみたい。', vtNextBoardTip()]);"));
 
 // ---------- 案C: 死んだ quizQuestion 8件を出題プールに入れる ----------
-const deadEight = ['choco-bloom', 'grape-bloom', 'strawberry-slime-no-ripening', 'melon-ripening',
+const deadEight = ['choco-bloom', 'grape-bloom', 'strawberry-slime-no-ripening', 'coconut-shell',
   'pineapple-ripening', 'dango-starch-aging', 'dango-starch-aging-2', 'yokan-survival'];
 const pool = KNOWLEDGE_BANK.filter((e) => e.format === 'クイズ' && e.quizQuestion && e.quizAnswer && e.quizDistractors);
 check('出題プールが85件ある', pool.length === 85, `件数=${pool.length}`);
@@ -155,8 +155,8 @@ check('タケオの確認クイズが現実の食べ物の栄養の話', storySr
 // ---------- 2026/12/09 難しさ点検: 紛らわしすぎ・簡単すぎの是正 ----------
 const byAnswer = (a) => pool.find((e) => e.quizAnswer === a);
 check('ぶどうの選択肢にりんごが無い(りんごも果粉があり紛らわしい)', !byAnswer('ぶどう').quizDistractors.includes('りんご'));
-check('メロンとパイナップルの問題文が同じ書き出しでない(答えが透けない)',
-  byAnswer('メロン').quizQuestion.split('。')[0] !== byAnswer('パイナップル').quizQuestion.split('。')[0]);
+check('ココナッツとパイナップルの問題文が同じ書き出しでない(答えが透けない)',
+  byAnswer('ココナッツ').quizQuestion.split('。')[0] !== byAnswer('パイナップル').quizQuestion.split('。')[0]);
 check('はなみ団子の問題文に三色の手がかりがある', byAnswer('はなみ団子').quizQuestion.includes('三色'));
 check('冷蔵庫の選択肢が冷やす家電でそろっている(電子レンジ・オーブンを含まない)',
   !byAnswer('冷蔵庫').quizDistractors.some((d) => d === '電子レンジ' || d === 'オーブン'));

@@ -42,6 +42,9 @@ const FOOD_GLB_DEFS: Record<string, FoodGlbDef> = {
   // とうもろこし約23MB→約0.54MB、ニワトリ約0.26MBへ軽量化済み(modified)。
   corn:        { url: 'images/models/food-glb/corn.glb',        height: 1.45, maxWidth: 1.0, rotZ: Math.PI / 2 },
   chickenEgg:  { url: 'images/models/food-glb/chicken-egg.glb', height: 1.15, maxWidth: 1.5 },
+  // 2026/12/24 ユーザー決定: ココナッツ大将軍。Poly by Google "Coconut"(CC BY 3.0)の
+  // 丸ごとの実だけを取り出し正規化したもの(半分に割れた実は除去、modified)。
+  coconut:     { url: 'images/models/food-glb/coconut.glb',     height: 1.7, maxWidth: 1.7 },
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形も同じ素材の姿のまま使う(2026/12/21) */
@@ -62,6 +65,8 @@ const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }
   // 2026/12/19 追加: とうもろこし新規+ニワトリ番長の見た目置き換え(進化形も素材のまま)
   'ぷちぷちとうもろこし': { build: 'corn' },
   'ニワトリ番長':       { build: 'chickenEgg', evolvedBuild: 'chickenEgg' },
+  // 2026/12/24: ステージ3ボス。進化形も素材の姿のまま(オーラ輪・記号は足さない)
+  'ココナッツ大将軍':   { build: 'coconut', evolvedBuild: 'coconut' },
 };
 
 const foodGlbAssets: Record<string, { scene: any; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
@@ -218,6 +223,25 @@ function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): a
   } else if (key === 'corn') {
     // とうもろこしの粒の面に顔。皮は下に残す
     face(0.07, w * 0.2, h * 0.62, d * 0.5, h * 0.48, d * 0.52, 0x7a4a1e);
+  } else if (key === 'coconut') {
+    // 2026/12/24 ユーザー指示で顔を付ける。ボスらしく大きめの目と口だけ
+    // (頬・眉・決意顔・肩あて等の記号は付けない。手足も付けない)。
+    [-1, 1].forEach((side) => {
+      eyes.push(put(makeFoodGlbEye(0.105), side * w * 0.19, h * 0.56, d * 0.46));
+    });
+    // 口は笑顔ではなく真一文字(大将軍らしく、決意顔の眉は付けない)
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.04),
+      new THREE.MeshBasicMaterial({ color: 0x2a1a10 }));
+    mouth.userData.skipCharacterPolish = true;
+    put(mouth, 0, h * 0.38, d * 0.5);
+    // ココナッツの3つの斑点(素材に無い実の特徴。顔の上に置く)
+    const spotMat = new THREE.MeshBasicMaterial({ color: 0x2a1a10 });
+    [[-0.13, 0.8, 0.42], [0.13, 0.8, 0.42], [0, 0.72, 0.47]].forEach(([fx, fy, fz]) => {
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), spotMat);
+      spot.scale.set(1, 1, 0.45);
+      spot.userData.skipCharacterPolish = true;
+      put(spot, w * fx, h * fy, d * fz);
+    });
   } else if (key === 'castella') {
     // 大きいカステラの長辺側面に顔。切り分けた小さい方と台はそのまま見せる
     face(0.075, w * 0.11, h * 0.55, d * 0.48, h * 0.36, d * 0.5, 0x7a4a1e);

@@ -96,7 +96,7 @@ const expectedUlt = {
   'バースデーケーキ王': 'selfBuff', 'ムキムキマン': 'selfBuff',
   '毒きのこ': 'bind', 'ベタベタ菌王': 'bind',
   '羊羹将軍': 'crit', 'カニロード': 'crit',
-  'マスクメロン将軍': 'spdDown', 'キーンとひめ': 'spdDown',
+  'ココナッツ大将軍': 'spdDown', 'キーンとひめ': 'spdDown',
   'カニ衛兵隊長・弐': 'defDown',
   'カニ衛兵隊長・壱': 'guardUp', 'ぷくぷく菌王': 'guardUp',
   'カニ衛兵隊長・参': 'doubleStrike', '龍のひげ飴の精': 'doubleStrike',

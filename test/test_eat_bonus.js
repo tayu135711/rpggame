@@ -360,12 +360,12 @@ check('賞味期限型の賞味期限切れ: こうげき-10%・食べる力は�
 qa = q('ハンバーグ小僧', 100);
 check('消費期限切れ: 強化も回復も無し(食べる力0)・食中毒の症状は従来どおり', qa.phase === 'spoiled' && qa.eatMult === 0 && ev(`getFreshnessEffects(${mk('ハンバーグ小僧', 100)}).turnFailChance`) > 0, JSON.stringify(qa));
 
-// 追熟: マスクメロン将軍だけ「まだ固い → 食べ頃 → 熟しすぎ → 賞味期限切れ」
-const melon = (min) => q('マスクメロン将軍', min);
-check('マスクメロン将軍: 捕まえた直後は「まだ固い」(食べる力7割・ボーナスなし)', melon(0).phase === 'unripe' && melon(0).eatMult === 0.7 && melon(0).atkMult === 1);
-check('マスクメロン将軍: 1時間半〜3時間半が「食べ頃」(こうげき+15%・食べる力1.5倍)', melon(120).phase === 'peak' && melon(120).atkMult === 1.15 && melon(120).eatMult === 1.5 && atkMultOf('マスクメロン将軍', 120) === 1.15);
-check('マスクメロン将軍: 食べ頃を過ぎると「熟しすぎ」(新鮮ボーナスだけ・食べる力は満額止まり)', melon(225).phase === 'overripe' && melon(225).atkMult === 1.05 && melon(225).eatMult === 1);
-check('マスクメロン将軍: 4時間を過ぎれば賞味期限切れ(ここから下がる)', melon(241).phase === 'stale');
+// 追熟: ココナッツ大将軍だけ「まだ固い → 食べ頃 → 熟しすぎ → 賞味期限切れ」
+const melon = (min) => q('ココナッツ大将軍', min);
+check('ココナッツ大将軍: 捕まえた直後は「まだ固い」(食べる力7割・ボーナスなし)', melon(0).phase === 'unripe' && melon(0).eatMult === 0.7 && melon(0).atkMult === 1);
+check('ココナッツ大将軍: 1時間半〜3時間半が「食べ頃」(こうげき+15%・食べる力1.5倍)', melon(120).phase === 'peak' && melon(120).atkMult === 1.15 && melon(120).eatMult === 1.5 && atkMultOf('ココナッツ大将軍', 120) === 1.15);
+check('ココナッツ大将軍: 食べ頃を過ぎると「熟しすぎ」(新鮮ボーナスだけ・食べる力は満額止まり)', melon(225).phase === 'overripe' && melon(225).atkMult === 1.05 && melon(225).eatMult === 1);
+check('ココナッツ大将軍: 4時間を過ぎれば賞味期限切れ(ここから下がる)', melon(241).phase === 'stale');
 check('食べ頃はいちばん強い(待つ価値がある)', melon(120).eatMult > melon(0).eatMult && melon(120).atkMult > q('ハンバーグ小僧', 0).atkMult);
 const noRipen = ['パイナップル鎧武者', 'いちごスライム', 'ぶどう妖精トリオ'].every(n => [0, 10, 30, 50].every(m => ['fresh', 'aging', 'spoiled'].includes(q(n, m).phase)));
 check('追熟しない果物(パイナップル・いちご・ぶどう)は食べ頃が無く、新鮮なときが最高', noRipen);
@@ -373,8 +373,8 @@ check('追熟しない果物(パイナップル・いちご・ぶどう)は食�
 // 食べたときの永続強化の量(最低でも+1。魚介のHPは基本+3)
 const gainOf = (name, min, lv) => { ev('restoreEatenBonus({}); TRAINER.maxHp = 50; TRAINER.hp = 50; TRAINER.maxMp = 30; TRAINER.mp = 30;'); return JSON.parse(ev(`JSON.stringify(grantEatenStatBonus(${mk(name, min, lv)}))`)).gain; };
 check('魚介(ケガ二マン)のHP強化: 新鮮=+3 / 賞味期限切れ=+2(減る)', gainOf('ケガ二マン', 0) === 3 && gainOf('ケガ二マン', 5 * 60 + 1) === 2, `${gainOf('ケガ二マン', 0)} / ${gainOf('ケガ二マン', 5 * 60 + 1)}`);
-check('果物(マスクメロン将軍)のすばやさ強化: まだ固い=+1 / 食べ頃=+2', gainOf('マスクメロン将軍', 0) === 1 && gainOf('マスクメロン将軍', 120) === 2, `${gainOf('マスクメロン将軍', 0)} / ${gainOf('マスクメロン将軍', 120)}`);
-check('食べ頃を食べると胃袋の回復が+1おまけ(整数なので差はここで出す)', ev(`getEatStomachRestore(${mk('マスクメロン将軍', 120)})`) === 2 && ev(`getEatStomachRestore(${mk('マスクメロン将軍', 0)})`) === 1 && ev(`getEatStomachRestore(${mk('ハンバーグ小僧', 0)})`) === 1);
+check('果物(ココナッツ大将軍)のすばやさ強化: まだ固い=+1 / 食べ頃=+2', gainOf('ココナッツ大将軍', 0) === 1 && gainOf('ココナッツ大将軍', 120) === 2, `${gainOf('ココナッツ大将軍', 0)} / ${gainOf('ココナッツ大将軍', 120)}`);
+check('食べ頃を食べると胃袋の回復が+1おまけ(整数なので差はここで出す)', ev(`getEatStomachRestore(${mk('ココナッツ大将軍', 120)})`) === 2 && ev(`getEatStomachRestore(${mk('ココナッツ大将軍', 0)})`) === 1 && ev(`getEatStomachRestore(${mk('ハンバーグ小僧', 0)})`) === 1);
 
 // 食べたときの全員HP回復の強さ(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
 const healAfterEating = (name, min) => {
@@ -387,7 +387,7 @@ const healAfterEating = (name, min) => {
   ev('restoreEatenBonus({}); performEat(0)');
   return ev('TRAINER.hp');
 };
-const hpFresh = healAfterEating('ハンバーグ小僧', 0), hpPeak = healAfterEating('マスクメロン将軍', 120), hpStale = healAfterEating('溶岩ステーキ王', 7 * 60 + 1); // 肉(賞味期限型)は最大HPが変わらないので、回復量だけを比べられる
+const hpFresh = healAfterEating('ハンバーグ小僧', 0), hpPeak = healAfterEating('ココナッツ大将軍', 120), hpStale = healAfterEating('溶岩ステーキ王', 7 * 60 + 1); // 肉(賞味期限型)は最大HPが変わらないので、回復量だけを比べられる
 check('食べたあとの全員HP回復: 新鮮=+50 / 食べ頃=+75 / 賞味期限切れ=+25', hpFresh === 60 && hpPeak === 85 && hpStale === 35, `fresh=${hpFresh} peak=${hpPeak} stale=${hpStale}`);
 
 out.forEach(line => console.log('  [' + line.slice(0, 4) + '] ' + line.slice(5)));

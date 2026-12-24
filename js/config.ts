@@ -1733,7 +1733,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   '羊羹将軍':           { role: 'debuff', name: '羊羹の重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: 'てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
   'おにぎりロード':     { role: 'attack', name: 'おにぎり大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.2, angerTurns: 2, desc: 'てき全員に おにぎりの大行進。おこらせる' },
   '溶岩ステーキ王':     { role: 'attack', name: '溶岩ステーキ・グリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.25, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。やけどさせる' },
-  'マスクメロン将軍':   { role: 'buff', name: 'メロンの王命', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
+  'ココナッツ大将軍':   { role: 'buff', name: 'ココナッツの王命', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
   // 2026/12/11 追加(キャラ強さ調整): ムキムキマンの専用とくぎ(第2のとくぎ)。筋肉で全員を鼓舞する。
   'ムキムキマン': { role: 'buff', name: 'ムキムキ筋肉増強', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン あげる。筋肉は裏切らない' },
   'カニ衛兵隊長・参':   { role: 'buff', name: '衛兵の進軍号令', defBuffMult: 0.7, spdBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、すばやさも少し上げる' },
@@ -1978,7 +1978,7 @@ const ENEMY_ATK_MULT = 0.75;
  * 敵をもう少しやわらかくしてほしい」。種族定義は変えず、S1〜3だけ
  * 雑魚HP・こうげき×0.85、ボスHP・こうげき×0.90にする(ボスは専用HP倍率
  * S1=3.3・S2=5.0・S3=5.5への上乗せ。例: ケーキ王231→208、
- * 羊羹将軍475→428、マスクメロン将軍633→569)。S4・5は現行維持で、
+ * 羊羹将軍475→428、ココナッツ大将軍633→569)。S4・5は現行維持で、
  * S3→S4の段差は従来どおり橋渡し倍率(6.5)の範囲に収まる。
  * 経験値・コインの基準は倍率適用前で固定する(ボスはspawnBossの
  * rewardBaseHp、ミミック・板チョコ・悪夢ピエロは下の各statsの
@@ -2689,7 +2689,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'いちごスライム':       { deadlineType: 'use', bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS }, // 元: 8時間/20時間
   'パイナップル鎧武者':   { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'ぶどう妖精トリオ':     { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
-  'マスクメロン将軍':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
+  'ココナッツ大将軍':     { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   'カニマン':             { deadlineType: 'use', bestBeforeMs: 60 * MINUTE_MS, useByMs: 3 * HOUR_MS }, // 元: 1日/3日
   'ケガ二マン':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS }, // 元: 4日/10日
   // 水しぶきの分身・海の精霊(ステージ5)はそもそも捕獲不可のため未掲載(=鮮度対象外のまま)
@@ -2807,7 +2807,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
    「食中毒を避けること」しか無かった。新鮮なうちに得をする仕組みを足す:
      ・戦闘: 新鮮なうちは こうげき+5%(もうすぐ期限になると消える / 賞味期限切れは-10%)
      ・食べる: 食べたときの永続強化・全員HP回復の強さが鮮度で変わる(新鮮=満額 / もうすぐ期限=85% / 賞味期限切れ=50%)
-     ・食べ頃: 追熟する食材(RIPENING_TABLE。いまはマスクメロン将軍だけ)は、
+     ・食べ頃: 追熟する食材(RIPENING_TABLE。いまはココナッツ大将軍だけ)は、
        「まだ固い → 食べ頃(最高) → 熟しすぎ」と変わる。ほかは新鮮なときが最高。
        → 「待つか、今食べるか」を選ぶ理由になる。パイナップル・いちごは追熟しない(豆知識と同じ)
    数値は下の定数だけ書き換えれば調整できる。
@@ -2826,7 +2826,7 @@ const FRESHNESS_EAT_MULT = {
 } as const;
 /** 追熟する食材。peakStartMs〜peakEndMs が「食べ頃」(鮮度の経過時間。賞味期限より前に収める) */
 const RIPENING_TABLE: Record<string, { peakStartMs: number; peakEndMs: number }> = {
-  'マスクメロン将軍': { peakStartMs: 90 * MINUTE_MS, peakEndMs: 210 * MINUTE_MS }, // 賞味期限(4時間)の手前に食べ頃がある
+  'ココナッツ大将軍': { peakStartMs: 90 * MINUTE_MS, peakEndMs: 210 * MINUTE_MS }, // 賞味期限(4時間)の手前に食べ頃がある
 };
 
 /**
@@ -2921,7 +2921,7 @@ const BGM_PATHS: Record<string, string> = {
   battle:     'audio/battle.bin',        // 通常戦闘 (ボス以外)
   boss1:      'audio/punipuni.bin',      // ステージ1ボス(バースデーケーキ王) (2026/12/16 音楽の卵「ぷにぷに警報」へ。序盤ボス)
   boss2:      'audio/tatami.bin',        // ステージ2ボス(羊羹将軍) (2026/12/16 音楽の卵「畳の上の死闘」へ。羊羹将軍だけ。EXの怒りの羊羹将軍はboss10のまま)
-  boss3:      'audio/punipuni.bin',      // ステージ3ボス(マスクメロン将軍) (2026/12/16 音楽の卵「ぷにぷに警報」へ。序盤ボス)
+  boss3:      'audio/punipuni.bin',      // ステージ3ボス(ココナッツ大将軍) (2026/12/16 音楽の卵「ぷにぷに警報」へ。序盤ボス)
   boss4:      'audio/boss_alt3.bin',     // ステージ4ボス(ケガ二マン)
   boss5:      'audio/sea.bin',           // ステージ5ボス(海の精霊) (2026/12/14 ボス曲の種類を増やすため海の曲へ)
   stage4:     'audio/sea.bin',           // ステージ4 (カニ軍団のしま) イカダ探索中
@@ -3416,7 +3416,7 @@ window.validateStageVisualProfiles = validateStageVisualProfiles;
  * 実測は料理未使用・序盤は連携未使用のドライバーのため、突破Lvから少し割り引いた。
  */
 const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
-  3: 15,  // 式11: 平均12.3でマスクメロン将軍に4回全滅、平均17で突破
+  3: 15,  // 式11: 平均12.3でココナッツ大将軍に4回全滅、平均17で突破
   6: 28,  // 式26: 推奨どおりでもうに大王に4回全滅、平均31+復活薬で突破
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
   // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
@@ -3594,7 +3594,7 @@ const BOSS_HP_MULT_STAGE1 = 3.3;
  * 主人公・なかまのレベルが低い(captureLevelはステージ2到達時点でLv.6、
  * ステージ3到達時点でLv.11ほど)ため、ステージ1(3倍)→ステージ4以降(7倍)の
  * 間をなめらかにつなぐ形で、ステージ2は4.5倍・ステージ3は5倍とする。
- * (EXステージ版の羊羹将軍・マスクメロン将軍はステージ10側から挑む扱いになる
+ * (EXステージ版の羊羹将軍・ココナッツ大将軍はステージ10側から挑む扱いになる
  *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
  */
 const BOSS_HP_MULT_STAGE2 = 5.0;
@@ -3631,7 +3631,7 @@ const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 90, 3: 13, 4: 15,
 const EX_STAGES: ExStageDef[] = [
   { baseStage: 1, bossTypeIdx: 1,  name: '怒りのバースデーケーキ王' },
   { baseStage: 2, bossTypeIdx: 90, name: '怒りのジンジャーブレッド将軍' },
-  { baseStage: 3, bossTypeIdx: 13, name: '怒りのマスクメロン将軍' },
+  { baseStage: 3, bossTypeIdx: 13, name: '怒りのココナッツ大将軍' },
   { baseStage: 4, bossTypeIdx: 15, name: '怒りのケガ二マン' },
   { baseStage: 5, bossTypeIdx: 91, name: '怒りのぷかぷかいか' }, // 2026/12/19: 海の精霊は出現停止。EXも本線ボスぷかぷかいかへ差し替え(種族記録・セーブ互換は残す),
   { baseStage: 6, bossTypeIdx: 92, name: '怒りのクラーケン大王' },
@@ -3648,7 +3648,7 @@ const EX_STAGES: ExStageDef[] = [
 const EX_STAGE_COLOR_THEMES: Array<[number, number]> = [
   [0x8a1f1f, 0xff5a3d], // 1: バースデーケーキ王 → 燃えるような赤
   [0x9b1fd6, 0xff2d6b], // 2: ジンジャーブレッド将軍 → 紫〜赤(元の色違い)
-  [0x1f7a3d, 0x7dff6b], // 3: マスクメロン将軍 → どぎつい緑
+  [0x6a3a1a, 0xd88a4a], // 3: ココナッツ大将軍 → 茶色
   [0xb3540d, 0xffb03d], // 4: ケガ二マン → 濃いオレンジ
   [0x0d3fb3, 0x6bd0ff], // 5: ぷかぷかいか → 深い青
   [0x7a1f5a, 0xff6bd6], // 6: クラーケン大王 → マゼンタ
@@ -3677,10 +3677,10 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     skill: ['ねっとり かたまって もらおう！'],
     ultimate: ['ぜんぐん とつげき！ ひとり のこらず かためてやる！！'],
   },
-  'マスクメロン将軍': {
-    attack: ['みよ！ この あみめの かがやきを！', 'ひゃくまんえんの いちげきだ！'],
-    skill: ['たかい メロンの いかりを うけよ！'],
-    ultimate: ['さいこうきゅうの あまさで ひれふせ！！'],
+  'ココナッツ大将軍': {
+    attack: ['みよ！ この かたい からを！', 'ずっしり おもい いちげきだ！'],
+    skill: ['ころがって すすむぞ！ どけどけ！'],
+    ultimate: ['そらから ココナッツを おとすぞ！！'],
   },
   'ケガ二マン': {
     attack: ['チョキチョキ きりきざんでやる！', 'カニの ハサミは にがさんぞ！'],
@@ -4140,7 +4140,7 @@ window.FEATURE_FLAGS = FEATURE_FLAGS;
  */
 const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
   // 2026/12/08 変更: 道中のボスの第2形態は廃止し、最終ボス(のこりび菌王)だけに残した。
-  // 旧設定(羊羹将軍・マスクメロン将軍・うに大王・カニロード・おにぎりロード・
+  // 旧設定(羊羹将軍・ココナッツ大将軍・うに大王・カニロード・おにぎりロード・
   // マロンライダー・龍のひげ飴の精)はここから外したため発動しない。
   54: { // のこりび菌王(最終ボス・菌王ビブリオ大王の第3形態)。2026/12/04 追加(eb): 最終形態の覚醒。
     colorHex: 0x1a0a08,
@@ -4233,7 +4233,7 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
 /**
  * ステージ番号→そのステージに出現する「雑魚」のENEMY_TYPESインデックス一覧 (2026/08/03 追加)
  * バトル中の増援(buildEncounterGroup)が全ステージ共通のENEMY_TYPESから完全ランダムに
- * 選ばれていたため、ステージ3で海の精霊やマスクメロン将軍(自分のステージのボス)が
+ * 選ばれていたため、ステージ3で海の精霊やココナッツ大将軍(自分のステージのボス)が
  * 雑魚として紛れ込むバグがあった。増援も必ず「今いるステージの雑魚」から選ぶようにする。
  */
 const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
@@ -4350,7 +4350,7 @@ function getRecommendedLevelForMonster(enemyTypeIdx: number): number | null {
 const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = {
   1: { id: 'holecake-fragment', name: 'バースデーケーキ王のかけら', desc: 'バースデーケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: 'ジンジャーブレッド将軍のしるし', desc: '焼きたての香りがする、ジンジャーブレッド将軍からの証。' },
-  3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
+  3: { id: 'melon-crest',       name: 'ココナッツ大将軍の紋章', desc: '南の海をわたってきた大将軍が背負っていた、硬い殻の紋章。' }, // idは旧セーブ互換のため据え置き
   4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない……」その言葉とともに残された、硬いハサミの欠片。' },
   5: { id: 'spirit-droplet',    name: 'ぷかぷかいかのすみつぼ', desc: '修行を終えたあなたに、ぷかぷかいかがそっと分けてくれたすみのつぼ。' },
   6: { id: 'uni-crown-spike',   name: 'クラーケン大王の触手の吸盤', desc: '「よくぞ この触手を くぐり抜けたな……」と唸った、クラーケン大王の吸盤。' },

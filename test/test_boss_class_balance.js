@@ -299,7 +299,7 @@ function scoreSpecies(t, coopMini) {
     '羊羹将軍': '羊羹の重圧',
     'おにぎりロード': 'おにぎり大行進',
     '溶岩ステーキ王': '溶岩ステーキ・グリル',
-    'マスクメロン将軍': 'メロンの王命',
+    'ココナッツ大将軍': 'ココナッツの王命',
     'ムキムキマン': 'ムキムキ筋肉増強',
   };
   for (const [species, skillName] of Object.entries(dedicated)) {

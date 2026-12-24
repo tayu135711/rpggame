@@ -14628,6 +14628,26 @@ function clearStageObjects(): void {
   // を呼ぶ場所が無く、一度表示されると島マップ等に戻っても最後の表示("満潮"等)が
   // 残り続けてしまうバグがあったため、ステージ離脱の共通処理であるここで必ず片付ける。
   if (typeof window.stopStage6TideCycle === 'function') window.stopStage6TideCycle();
+
+  // 2026/12/24 修正(周A・ギミックの終わったあと): わなは配置台帳を使う
+  // ステージでしか作り直されず、ここでは見た目(stageDecorations)だけが
+  // 消えていた。そのため、わなのあるステージから台帳を使わないステージ
+  // (4・9・11・12・17・イベント101〜105等)へ移ると、前のステージの
+  // わなが見えないまま残り、とげ・杵のダメージと吹き飛び、炭酸の
+  // 吹き飛び、はちみつの減速が発動していた。場面切替で判定・吹き飛び・
+  // 硬直・無敵・時計まで解く(台帳のあるステージはこの後に置き直される)。
+  clearMazeTraps();
+  // 同系統: 飛行・落下の途中状態も場面を跨いで残さない。残ると別場面で
+  // 接地補正が止まったり、落下が完了して位置が跳んだりする。
+  // 熟れた床の着地予約(stage3FallLandingPending)は落下完了→1階セット
+  // アップの中で読まれるため、ここでは消さない。
+  if (typeof resetStage7Gimmicks === 'function') resetStage7Gimmicks();
+  if (typeof clearStage12PitfallTimer === 'function') clearStage12PitfallTimer();
+  if (typeof stage3RipeFall !== 'undefined') stage3RipeFall = null;
+  if (typeof stage3RipeFloors !== 'undefined') stage3RipeFloors = [];
+  // 渦ワープのクールダウンとトロッコ乗車フラグも次の場面へ持ち越さない
+  mazeWarpCooldownUntil = 0;
+  (window as any).stage16TrolleyRiding = false;
 }
 
 let stageSecretHintUntil: number       = 0;

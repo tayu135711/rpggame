@@ -51,7 +51,7 @@ const checks = [
   ['音量スライダーはタップできる高さ40px以上', /\.audio-setting-row input \{[^}]*min-height: 40px/.test(css)],
   /* 実りのオアシスは2026/12/07に完全削除済み。クエストHUDの要素・同期コード・CSSが残っていないこと */
   ['削除済みオアシスのクエストHUDが残っていない', !html.includes('event-garden-quest-hud') && !islandStage.includes('syncEventGardenQuestHudForStageSelect') && !css.includes('#event-garden-quest-hud')],
-  ['試練出発時はステージ選択画面を閉じてから遷移する', islandStage.includes('closeExStageSelectScreen();\n      closeStageSelectScreen();') && islandStage.indexOf('closeStageSelectScreen();') < islandStage.indexOf('enterExArena(selectedExIdx)')],
+  ['試練出発時はステージ選択画面を閉じてから遷移する', islandStage.includes('closeExStageSelectScreen();') && islandStage.indexOf('closeStageSelectScreen();') < islandStage.indexOf('enterExArena(exIdx)')],
   ['屋台モーダルはセーフエリアとdvhに収まってスクロールする', mazeLate.includes('env(safe-area-inset-top)') && mazeLate.includes('max-height:min(86dvh, calc(100dvh - 24px))') && mazeLate.includes('overscroll-behavior:contain')],
   ['ミニマップ拡大ボタンは高さ40px以上', /#btn-minimap-zoom \{[^}]*min-height: 40px/.test(css)],
   ['戦闘の味方カードは5人でも1行に収まる幅', /body \.ally-card \{ width: 100px; min-width: 100px; padding: 4px 5px; gap: 4px; box-sizing: border-box/.test(css)],

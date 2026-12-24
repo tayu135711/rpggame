@@ -29,8 +29,8 @@ check('spawnBossGateがbossAheadを保持', gen.includes('bossAhead: !!opts.boss
 check('食中毒・準備警告ともbossAhead門を対象にする',
   main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;")
   && main.includes('if (bossAheadGate && !altarUnlockOnly && !(gate as any).foodPoisonWarned')
-  && main.includes("if (bossAheadGate && gate.kind !== 'altar' && !(gate as any).prepWarned)"));
-check('通常の階段・試練の鳥居では出ないまま',
+  && main.includes("if (bossAheadGate && (gate.kind !== 'altar' || altarChallenge) && !(gate as any).prepWarned)"));
+check('通常の階段・試練の解放だけでは出ないまま(挑戦では出す)',
   main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;")
   && main.includes("gate.kind !== 'altar'"));
 
@@ -39,7 +39,7 @@ check('S12タケオ支援参戦を戦闘側と同じ条件で数える',
   main.includes('w.isStage12TakeoGuestAllowed({ isBoss: true }, 12,')
   && main.includes("companions.push({ name: 'タケオ', isTakeoAlly: true, guestSupport: true,"));
 check('S13桜餅ゲスト参戦を数える(バフ役で回復役にはしない)',
-  main.includes("if (currentStageNo === 13 && !companions.some((f: any) => f.isSweetPotatoAlly))")
+  main.includes("if (prepStageNo === 13 && !companions.some((f: any) => f.isSweetPotatoAlly))")
   && main.includes("skillProfile: { role: 'buff', name: 'みんな応援！' }"));
 
 console.log('--- 3. 薬不足の伝え方 ---');
@@ -63,7 +63,7 @@ check('所持6こ上限は価格によらず不変', room(-100, 6, 8) === 0);
 check('屋台: きずぐすり単品だけツケ可・残り上限とツケ明示',
   late.includes("item.id === 'potion' && coins < price")
   && late.includes('（ツケあと${creditRoom}こ）')
-  && late.includes("${creditRoom > 0 ? '（ツケ）' : ''}"));
+  && late.includes("creditRoom > 0 ? '（ツケ）' : creditExhausted ? '（ツケ上限）' : ''"));
 check('屋台: 購入時にも上限を再判定する',
   late.includes('const canCredit = item.id === \'potion\' && onCredit')
   && late.includes("item.grant() + (canCredit ? '（ツケ）' : '')"));

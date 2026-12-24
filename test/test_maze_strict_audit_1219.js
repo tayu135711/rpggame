@@ -43,7 +43,7 @@ check('回復のくすりなしを伝える', main.includes('回復のくすり�
 check('かびた仲間を名前で伝える', main.includes('が かびて弱い')); // 2026/12/20 短縮(スマホ折り返し対策)
 check('推奨Lvとの差を伝える', main.includes('パーティ平均Lv.'));
 check('初期選択は引き返す側', main.includes("initialFocus: 'no'"));
-check('通常の階段では出さない(ボス門の階段見た目bossAheadだけ対象)', main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;") && main.includes("if (bossAheadGate && gate.kind !== 'altar' && !(gate as any).prepWarned)"));
+check('通常の階段では出さない(ボス門の階段見た目bossAheadだけ対象)', main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;") && main.includes("if (bossAheadGate && (gate.kind !== 'altar' || altarChallenge) && !(gate as any).prepWarned)"));
 check('試練の鳥居(解放確認)では出さない', main.includes("gate.kind !== 'altar'"));
 
 console.log('--- 非常食ツケ時の案内 ---');

@@ -4864,8 +4864,8 @@ function reconcileLateStageUnlocks(): void {
   }
   // 2026/12/24修正(周B): 補いで解放したときも解放演出の見張りを始める
   // (始めないと島へ戻っても発表が出ず、再読み込みまで遅れる)
-  if (newlyUnlocked && typeof (window as any).sailOnStageUnlocked === 'function') {
-    (window as any).sailOnStageUnlocked();
+  if (newlyUnlocked && typeof window['sailOnStageUnlocked'] === 'function') {
+    window['sailOnStageUnlocked']();
   }
 }
 window.reconcileLateStageUnlocks = reconcileLateStageUnlocks;

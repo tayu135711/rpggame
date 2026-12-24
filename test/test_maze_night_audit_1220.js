@@ -35,14 +35,14 @@ for (const id of ['boss-gate-food-poison-warning', 'boss-gate-prep-warning']) {
 console.log('--- 2. 試練の鳥居は解放だけのとき食中毒警告なし ---');
 check('鳥居ゲートに挑戦/解放の区別を持たせる',
   stage10.includes("const altarAction = st.unlocked ? 'challenge' : 'unlock';")
-  && stage10.includes("kind: 'altar', altarAction, label, desc, nextAction: action,"));
+  && stage10.includes("kind: 'altar', altarAction, altarBaseStage: ex.baseStage, label, desc, nextAction: action,"));
 check('食中毒警告は解放だけの鳥居を除外する',
   main.includes("const altarUnlockOnly = gate.kind === 'altar' && (gate as any).altarAction === 'unlock';")
   && main.includes('if (bossAheadGate && !altarUnlockOnly && !(gate as any).foodPoisonWarned'));
 check('挑戦時の鳥居は警告対象のまま(除外は unlock のみ)',
   !main.includes("gate.kind !== 'altar' && !(gate as any).foodPoisonWarned"));
-check('準備不足警告の鳥居除外は従来どおり',
-  main.includes("if (bossAheadGate && gate.kind !== 'altar' && !(gate as any).prepWarned)"));
+check('準備不足警告は鳥居の挑戦時だけ出す(解放だけは除外。2026/12/24周B)',
+  main.includes("if (bossAheadGate && (gate.kind !== 'altar' || altarChallenge) && !(gate as any).prepWarned)"));
 check('通常階段(非戦闘ゲート)は bossAheadGate=false で対象外のまま',
   main.includes("const bossAheadGate = gate.kind !== 'stairs' || !!(gate as any).bossAhead;"));
 

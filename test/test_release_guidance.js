@@ -99,7 +99,8 @@ check('F7 会話中にオンライン入口を押すと案内トーストが出�
   (onlineHub.match(/会話が終わってから開いてね/g) || []).length >= 5
   && coop.includes('会話が終わってから開いてね'));
 check('F8 協力ロビーで参加キャラがいないとき次の一手がある',
-  coop.includes('島に戻って仲間を回復させてから来てね'));
+  // 周N: 参加キャラは全快で戦うため、回復ではなく仲間を増やす案内が次の一手
+  coop.includes('仲間を増やしてから来てね'));
 check('F9 通信失敗トーストに次の一手がある',
   !onlineHub.includes("showToast('通信に失敗しました');")
   && onlineHub.includes('通信に失敗しました。少し待ってから試してね'));

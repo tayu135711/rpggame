@@ -1743,11 +1743,13 @@ function getDiamondShopChatQuizLines(): any[] {
       onChoose: () => {
         // 挑戦回数は豆知識クイズと共用(答えた時点で1回消費)。「また今度」は消費しない
         dailyQuizCount++;
-        if (typeof saveGame === 'function') saveGame(false);
+        // 2026/12/25 修正(周T): 報酬を足してから保存する。先に保存すると、
+        // 正解直後に閉じたとき回数だけ消費して えさが消えていた。
         if (isCorrect) {
           baitCount += 1;
           (window as any).baitCount = baitCount;
         }
+        if (typeof saveGame === 'function') saveGame(false);
       },
       lines: isCorrect
         ? [

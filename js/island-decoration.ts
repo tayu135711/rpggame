@@ -603,7 +603,7 @@ function setDecorationEditorSelection(slotId: string | null): void {
   updateDecorationEditorUI();
 }
 
-function getDecorationMovableTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
+function getDecorationMovableTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number; rotationY?: number }> {
   const getTargets = window.getIslandMovableDecorationTargets;
   return typeof getTargets === 'function' ? getTargets() : [];
 }
@@ -974,7 +974,7 @@ interface DecorationUndoSnapshot {
   placed: Record<string, string>;
   rotations: Record<string, number>;
   free: FreeDecorationPlacement[];
-  movable: Array<{ id: string; x: number; z: number }>;
+  movable: Array<{ id: string; x: number; z: number; rotationY?: number }>;
 }
 
 function captureDecorationUndoSnapshot(): DecorationUndoSnapshot {
@@ -983,7 +983,8 @@ function captureDecorationUndoSnapshot(): DecorationUndoSnapshot {
     placed: { ...placedDecorations },
     rotations: { ...placedDecorationRotations },
     free: freeDecorations.map(rec => ({ ...rec })),
-    movable: getDecorationMovableTargets().map(target => ({ id: target.id, x: target.x, z: target.z })),
+    // 2026/12/25 修正(周T): 向きだけ変えた操作も undo で戻せるよう向きも控える
+    movable: getDecorationMovableTargets().map(target => ({ id: target.id, x: target.x, z: target.z, rotationY: target.rotationY })),
   };
 }
 
@@ -1006,8 +1007,9 @@ function restoreDecorationUndoSnapshot(snapshot: DecorationUndoSnapshot): void {
   if (typeof move === 'function') {
     snapshot.movable.forEach(saved => {
       const current = getDecorationMovableTargets().find(target => target.id === saved.id);
-      if (current && (Math.abs(current.x - saved.x) > 0.001 || Math.abs(current.z - saved.z) > 0.001)) {
-        move(saved.id, saved.x, saved.z);
+      if (current && (Math.abs(current.x - saved.x) > 0.001 || Math.abs(current.z - saved.z) > 0.001
+        || Math.abs((current.rotationY ?? 0) - (saved.rotationY ?? 0)) > 0.001)) {
+        move(saved.id, saved.x, saved.z, saved.rotationY);
       }
     });
   }

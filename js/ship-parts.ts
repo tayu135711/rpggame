@@ -891,7 +891,7 @@ function shipPreviewFrameCamera(st: ShipPreviewState): void {
   const aspect = Math.max(0.3, st.camera.aspect);
   const distV = (size.y / 2) / Math.tan(fov / 2);
   const distH = (size.x / 2) / (Math.tan(fov / 2) * aspect);
-  const dist = Math.max(distV, distH, size.z * 0.9) * 0.92;
+  const dist = Math.max(distV, distH, size.z * 0.9) * 1.05; // loop11: 0.92は収まる距離より寄り旗の上部が切れていた
   const ang = st.angle;
   st.camera.position.set(
     center.x + Math.sin(ang) * dist,

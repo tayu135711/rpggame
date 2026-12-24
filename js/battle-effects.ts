@@ -2473,6 +2473,19 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   105: { caption: 'うらみの海溝から、あおカニ大王が迫る', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 1.0, turn: 0.3, motion: 'surge', flash: '#2c637c', flashPeak: 0.28, shake: 0.09 },
 };
 
+/** loop11: 出身ステージと実ボスが違う場合(ボスラッシュ衛兵隊長/ムキムキマン、
+ *  裏ボス龍/ゴーレム)は、captionだけでなく動き・カメラ・属性も実ボス側を使う。
+ *  従来はcaptionだけ実名で、衛兵隊長がカニロードの深海登場・遠いカメラ等だった。 */
+const BOSS_ENTRANCE_PROFILES_BY_NAME: Record<string, BossEntranceProfile> = {
+  'カニ衛兵隊長・壱': { caption: '玉座を守る衛兵隊長・壱が、はさみを構える', element: 'dark', duration: 1750, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.12, startX: -0.7, startY: -0.25, startZ: 0.7, turn: 0.35, motion: 'sweep', flash: '#3a2848', flashPeak: 0.26, shake: 0.08 },
+  'カニ衛兵隊長・弐': { caption: '玉座を守る衛兵隊長・弐が、はさみを構える', element: 'water', duration: 1750, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.12, startX: 0.7, startY: -0.25, startZ: 0.7, turn: -0.35, motion: 'sweep', flash: '#1e4a6a', flashPeak: 0.26, shake: 0.08 },
+  'カニ衛兵隊長・参': { caption: '玉座を守る衛兵隊長・参が、はさみを構える', element: 'nature', duration: 1750, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.35, startZ: 0.8, turn: 0.2, motion: 'surge', flash: '#1e4a2c', flashPeak: 0.26, shake: 0.08 },
+  'ムキムキマン': { caption: '筋肉の店主、ムキムキマンが腕を組んで立つ', element: 'fire', duration: 1800, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.2, startZ: 0.5, turn: -0.25, motion: 'wake', flash: '#a03a2a', flashPeak: 0.28, shake: 0.09 },
+  'おこげ龍': { caption: '焦げた翼を広げ、おこげ龍が舞い降りる', element: 'fire', duration: 2400, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.05, startX: 0, startY: 0.7, startZ: 0.9, turn: 0.35, motion: 'burst', flash: '#7a2410', flashPeak: 0.4, shake: 0.15 },
+  'ロックゴーレム': { caption: '岩の巨体、ロックゴーレムがゆっくり立ち上がる', element: 'nature', duration: 2200, cameraDistance: 6.2, cameraHeight: 1.4, startScale: 0.06, startX: 0, startY: -0.8, startZ: 0.7, turn: 0.15, motion: 'deep', flash: '#4a4a42', flashPeak: 0.3, shake: 0.14 },
+};
+(window as any).BOSS_ENTRANCE_PROFILES_BY_NAME = BOSS_ENTRANCE_PROFILES_BY_NAME;
+
 /** ステージ4以降のボス登場カット。登場方向・動き・着地エフェクトを舞台別にする。 */
 function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: number, onDone: () => void): void {
   const overlay = document.getElementById('boss-entrance-cinematic');
@@ -2502,7 +2515,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   // 裏ボス(龍/ゴーレム)・ボスラッシュ(衛兵隊長/ムキムキマン)では別ボス名が出ていた。
   // 実際の敵名と合わない場合は実名の汎用文面へ、EXは「怒りの〜」名へ差し替える。
   const entranceBossName = String(mesh.userData.bossName || mesh.userData.fighter?.name || '');
-  const stageProfile = BOSS_ENTRANCE_PROFILES[stageNo];
+  const stageProfile = (typeof BOSS_ENTRANCE_PROFILES_BY_NAME !== 'undefined' ? BOSS_ENTRANCE_PROFILES_BY_NAME[entranceBossName] : undefined) || BOSS_ENTRANCE_PROFILES[stageNo];
   const profile = stageProfile ? {
     ...stageProfile,
     caption: !entranceBossName || stageProfile.caption.includes(entranceBossName)
@@ -4355,7 +4368,7 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
     const entity = chargeGlowEntityFor(mesh);
     const skill = entity && (entity.chargingSkill || entity.chargingSkillId);
     const bScene0 = window.battleScene;
-    if (skill && bScene0 && bScene0.children.includes(mesh) && !(mesh.userData && mesh.userData.fainted)) {
+    if (skill && mesh.visible !== false && !(entity.coconutTaken || entity.coopRetired) && bScene0 && bScene0.children.includes(mesh) && !(mesh.userData && mesh.userData.fainted)) {
       setChargeGlow(mesh, true, (entity.chargingSkill && entity.chargingSkill.element) || null);
       g = mesh.userData.chargeGlow;
     }
@@ -4363,6 +4376,8 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   }
   const bScene = window.battleScene;
   if (!bScene || !bScene.children.includes(mesh)) { setChargeGlow(mesh, false); return; }
+  // loop11: 離脱/リタイアで体が隠れたら、ため光だけ残さない(ため状態は不変)
+  if (mesh.visible === false || (g.entity && (g.entity.coconutTaken || g.entity.coopRetired))) { setChargeGlow(mesh, false); return; }
   const now = battleNow();
   // loop7: ため中断フェード。場に残る(hp>0)個体の中断だけ220msで消し、
   // ひんし・撃破・戦闘終了・モデル除去は従来どおり即時削除する。
@@ -4955,6 +4970,9 @@ type StanceGlowKind = 'cover' | 'counter';
 
 function stanceGlowDesiredKind(entity: any): StanceGlowKind | null {
   if (!entity) return null;
+  // loop11: ココナッツ離脱/協力リタイア中は体が消えているのに、シーン直下の
+  // 構え盾だけ浮いていた。残りターンは消さず、戻れば盾も戻る。
+  if (entity.coconutTaken || entity.coopRetired) return null;
   // loop20: 気絶中は構えの盾を出さない(頭上アイコン・ぼうぎょ盾は
   // hp で消えるのに、かばう/反撃の盾だけ倒れた体に残っていた)。
   // 構えの残りターン自体は消さないので、復活すれば盾も戻る。
@@ -5077,7 +5095,7 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   const existing = mesh.userData.stanceGlow;
   if (!bScene || !bScene.children.includes(mesh)) { if (existing) setStanceGlow(mesh, null); return; }
   const entity = chargeGlowEntityFor(mesh) || (existing ? existing.entity : null);
-  const desired = stanceGlowDesiredKind(entity);
+  const desired = mesh.visible === false ? null : stanceGlowDesiredKind(entity); // loop11: 隠れた体に盾を付けない
   // loop53: 構え終了で盾(縁0.6〜0.8)が二値で消えていた。希望が無くなったら
   // 180msだけ薄れて消える(ひんし・撃破側の即時消去は従来どおり)。
   if (!desired) {
@@ -8368,6 +8386,7 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   if (mesh.userData.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') (window as any).playFoodMonsterClip(mesh, 'idle');
   if (mesh.userData.golemMixer && typeof (window as any).playStoneGolemClip === 'function') (window as any).playStoneGolemClip(mesh, 'idle');
   if (mesh.userData.dragonMixer && typeof (window as any).playDragonClip === 'function') (window as any).playDragonClip(mesh, 'Flying_loop', true);
+  if (mesh.userData.behemothMixer && typeof (window as any).playBehemothClip === 'function') (window as any).playBehemothClip(mesh, 'idle'); // loop11: 他素材とそろえる
   mesh.userData.golemSkillReleaseAt = null;
   mesh.userData.dragonQueue = null;
   mesh.userData.dragonCharging = false;
@@ -8565,6 +8584,13 @@ function settleBattleEndPoses(keepCurrentMotion?: boolean): void {
     if (ud.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') (window as any).playFoodMonsterClip(mesh, 'idle');
     if (ud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') (window as any).playStoneGolemClip(mesh, 'idle');
     if (ud.dragonMixer && typeof (window as any).playDragonClip === 'function') (window as any).playDragonClip(mesh, 'Flying_loop', true);
+    if (ud.behemothMixer && typeof (window as any).playBehemothClip === 'function') (window as any).playBehemothClip(mesh, 'idle');
+    // loop11: 決着後に龍キュー/ゴーレム解放予約が発火して攻撃クリップが
+    // 結果画面の裏で再生されていた。復活側と同じ破棄を決着側にも入れる。
+    ud.golemSkillReleaseAt = null;
+    ud.dragonQueue = null;
+    ud.dragonCharging = false;
+    delete ud.dragonRoarUntil;
   });
 }
 window.settleBattleEndPoses = settleBattleEndPoses;

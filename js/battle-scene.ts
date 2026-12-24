@@ -2322,7 +2322,7 @@ function updateDefendFrontShield(entity: any, model: any): void {
   const existing = (model.userData && model.userData.defendFrontShield) || null;
   // 2026/12/16 修正: 盾マークは守る実行中だけ出す。コマンド選択中は
   // defending が残っていても出さない(防御効果・カードのバッジは不変)。
-  const show = !!entity.defending && (entity.hp ?? 1) > 0
+  const show = !!entity.defending && (entity.hp ?? 1) > 0 && model.visible !== false && !entity.coconutTaken && !entity.coopRetired // loop11: 隠れた体に盾だけ浮かせない
     && !(model.userData && model.userData.battleEndSettled) // 2026/12/25 修正(周V): 決着後は出さない
     && !!(window as any).isBattleResolving;
   const applyShieldEnv = (shield: any) => (v: number) => {

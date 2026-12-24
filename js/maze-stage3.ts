@@ -515,7 +515,7 @@ function setupStage3Floor1(): void {
       chestSpawned++;
     }
 
-    // 隠し(浅): メロンの木をゆらすと銀の宝箱が落ちる
+    // 隠し(浅): ヤシの木をゆらすと銀の宝箱が落ちる
     {
       const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
       if (spot) {
@@ -526,7 +526,7 @@ function setupStage3Floor1(): void {
           id: 'stage3-f1-melon-tree',
           kind: 'tree',
           soundText: '……木の上で ゴソゴソと音がする',
-          nearText: 'メロンの木をゆらす',
+          nearText: 'ヤシの木をゆらす',
           onOpen: () => {
             spawnChest(cellToWorldX(c), cellToWorldZ(r), false, 'stage3-f1-secret-melon', false, true); // 途中出現はせり上がり(ループ22)
             if (typeof window.showToast === 'function') window.showToast('宝箱が落ちてきた！');

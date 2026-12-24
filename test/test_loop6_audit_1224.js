@@ -43,9 +43,9 @@ for (const name of ['カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カ
 ok(fx.includes("bossIdleName.replace(/^(真紅の|黄金|虹色|深海の|よるの|大将軍|怒り)/, '')"),
   'B2 進化形は素の種族名でも引く');
 
-// B3: 衛兵隊長・中ボスで通常戦闘BGMへ切り替わらない
-ok(ui.includes('!((enemy as any).isGuardBoss && isBossSpeciesForCapture(enemy))'),
-  'B3 ボスの種の守り配置はボスBGMのまま');
+// B3: 旧ボス中ボスで通常戦闘BGMへ切り替わらない(loop7で衛兵隊長は切り替えへ変更)
+ok(ui.includes('&& !(enemy as any).isOldBossMidboss) {'),
+  'B3 旧ボス中ボスはボスBGMのまま');
 
 // B4: 通常種の守り配置はボスセリフをしゃべらない
 ok(scene.includes('const guardBossSpeech = !!e?.isGuardBoss'), 'B4 セリフ判定を種で絞る');

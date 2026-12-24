@@ -2806,7 +2806,9 @@ function animate() {
     if (typeof updateStage12Room5Pitfall === 'function') updateStage12Room5Pitfall(dt);
     if (typeof updateStage12BogAnimations === 'function') updateStage12BogAnimations(dt);
     // 2026/08/16 追加: 装飾の人魂(will-o-wisp)を漂わせる
-    if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {
+    // 2026/12/24 修正(周O): ステージ12を離れた後は破棄済みの人魂を動かさない
+    if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length
+      && typeof currentStageNo !== 'undefined' && currentStageNo === 12) {
       updateWillOWisps(stage12Wisps, dt);
     }
     updateExploration();

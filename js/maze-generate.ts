@@ -10967,6 +10967,7 @@ let nightmareChaseElapsed = 0;
 let clownTagKind: 'miss' | 'nightmare' = 'nightmare';
 let clownTagTimeLimit = 75;
 let clownTagStartFloorIdx = 0; // おにごっこ開始時の階。次の階へ行けば逃げ切り
+let clownTagStartStageNo: number | null = null; // 開始時のステージ。別ステージへ移ったら追跡は終わる(周O)
 const NIGHTMARE_CHASE_TIME_LIMIT = 75;
 const CLOWN_TAG_TIME_LIMIT = 45;
 
@@ -11059,6 +11060,7 @@ function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): 
   clownTagKind = kind;
   clownTagTimeLimit = kind === 'nightmare' ? NIGHTMARE_CHASE_TIME_LIMIT : CLOWN_TAG_TIME_LIMIT;
   clownTagStartFloorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : 0;
+  clownTagStartStageNo = (typeof currentStageNo === 'number') ? currentStageNo : null;
   let type: any;
   let hp: number;
   if (kind === 'nightmare') {
@@ -11168,6 +11170,7 @@ function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): 
 function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void {
   const kind = clownTagKind;
   nightmareChaseActive = false;
+  clownTagStartStageNo = null;
   nightmareChaseSetVignette(false);
   if (nightmareChaseEnemy) {
     if (clearedBy !== 'defeat') {
@@ -11198,17 +11201,49 @@ function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void 
   }
 }
 
+/**
+ * 2026/12/24 修正(周O): おにごっこの途中で場面が変わったら、ピエロの姿は
+ * 場面片付けで消えているのに追跡フラグだけ残り、別ステージで見えない
+ * 追跡が時間切れ・逃げ切りのトーストを遅れて出していた。姿のフェードは
+ * せず(破棄済み)、次の階への逃げ切りだけ従来どおり知らせる。
+ */
+function resetNightmareChaseAfterSceneChange(escaped: boolean): void {
+  const kind = clownTagKind;
+  nightmareChaseActive = false;
+  nightmareChaseEnemy = null;
+  nightmareChaseElapsed = 0;
+  clownTagStartStageNo = null;
+  nightmareChaseSetVignette(false);
+  if (escaped && typeof window.showToast === 'function') {
+    window.showToast(kind === 'nightmare'
+      ? '逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……'
+      : '逃げ切った！ ピエロは幕の向こうへ消えた……', { duration: 4200 });
+  }
+}
+
 /** 悪夢ピエロ追跡の進行(毎フレーム)。ゴール到達・時間切れ・撃破を判定する。 */
 function updateNightmareClownChase(dt: number): void {
   if (!nightmareChaseActive) return;
-  if (currentMapMode !== 'stage') { finishNightmareChase('timeout'); return; }
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
   // 2026/12/18 ユーザー決定: 次の階へ行って逃げ切れたらピエロはいなくなる。
   // 階移動で敵一覧が作り直されても「倒した」扱いにしないよう先に判定する。
   const floorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : clownTagStartFloorIdx;
+  // 別ステージへ移ったら追跡は終わる(周O。時間切れ扱いのトーストは出さない)
+  if (clownTagStartStageNo !== null && typeof currentStageNo === 'number'
+    && currentStageNo !== clownTagStartStageNo) {
+    resetNightmareChaseAfterSceneChange(false);
+    return;
+  }
+  // 場面が作り直されてピエロが敵一覧から消えていたら、見えない追跡を残さない。
+  // 同じステージで階が変わっていた場合だけ「逃げ切り」として知らせる。
+  if (!nightmareChaseEnemy || !enemies.includes(nightmareChaseEnemy)) {
+    resetNightmareChaseAfterSceneChange(floorIdx !== clownTagStartFloorIdx);
+    return;
+  }
+  if (currentMapMode !== 'stage') { resetNightmareChaseAfterSceneChange(false); return; }
   if (floorIdx !== clownTagStartFloorIdx) { finishNightmareChase('escape'); return; }
-  if (!nightmareChaseEnemy || !nightmareChaseEnemy.alive) { finishNightmareChase('defeat'); return; }
+  if (!nightmareChaseEnemy.alive) { finishNightmareChase('defeat'); return; }
   nightmareChaseElapsed += dt;
   if (nightmareChaseElapsed >= clownTagTimeLimit) { finishNightmareChase('timeout'); return; }
 }
@@ -14757,6 +14792,30 @@ function clearStageObjects(): void {
   // 渦ワープのクールダウンとトロッコ乗車フラグも次の場面へ持ち越さない
   mazeWarpCooldownUntil = 0;
   (window as any).stage16TrolleyRiding = false;
+  // 2026/12/24 修正(周O・ギミックの終わったあと): ステージ12の松明・人魂・
+  // 沼地は部屋セットアップでしか作り直されず、別ステージへ移ると見えない
+  // まま判定だけ残っていた。場面切替で参照を捨てる(部屋セットアップは
+  // この後に置き直す。stage12ActiveRoom は部屋側が先に立てるため触らない)。
+  if (typeof stage12Torches !== 'undefined') stage12Torches = [];
+  if (typeof stage12Room4Torches !== 'undefined') stage12Room4Torches = [];
+  if (typeof stage12Wisps !== 'undefined') stage12Wisps = [];
+  if (typeof stage12BogZones !== 'undefined') stage12BogZones = [];
+  // 同系統: ステージ11の暗転・残り時間バッジと追跡の赤い縁は、島帰還と
+  // ボスの間以外(学びの回廊・別ステージ直接遷移)で残っていた。場面切替で
+  // 必ず消す(ステージ11入場は片付けの後に表示し直す)。
+  const stage11VignetteEl = document.getElementById('stage11-vignette');
+  if (stage11VignetteEl) stage11VignetteEl.style.display = 'none';
+  const stage11TimerBadgeEl = document.getElementById('stage11-timer-badge');
+  if (stage11TimerBadgeEl) stage11TimerBadgeEl.style.display = 'none';
+  const chaseVignetteEl = document.getElementById('chase-vignette');
+  if (chaseVignetteEl && chaseVignetteEl.style.display !== 'none') {
+    chaseVignetteEl.style.filter = 'opacity(0)';
+  }
+  // 悪夢ピエロ登場の幕と停止旗も場面を跨いで残さない
+  // (遅延タイマーの世代不一致でも解除されるが、幕が開いたままの間を作らない)。
+  (window as any).nightmareStagingActive = false;
+  const nightmareCurtainEl = document.getElementById('nightmare-curtain');
+  if (nightmareCurtainEl) nightmareCurtainEl.classList.remove('open');
 }
 
 let stageSecretHintUntil: number       = 0;

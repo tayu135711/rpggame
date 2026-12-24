@@ -449,6 +449,14 @@ function stage5HealSpringGone(): boolean {
 
 /** 暗転・石像の表示だけを目標へ寄せる(会話中も main.ts から呼べる) */
 function updateStage5SpiritLightVisuals(dt: number): void {
+  // 2026/12/24 修正(周O): 暗転の霧目標が残ったまま別ステージへ移ると、
+  // 次の場面の霧までステージ5の値へ引かれていた。目標を捨てて終わる。
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 5) {
+    spiritFogFarTarget = null;
+    spiritHealLightTarget = null;
+    spiritStatueGlowTarget = null;
+    return;
+  }
   const step = 1 - Math.exp(-8 * Math.max(0, dt)); // 約0.4秒でほぼ到達
   const scene = window.scene;
   // 2026/12/16 修正(ステージ1〜6点検): 泉を使ったら泉そのものが消えるのに、

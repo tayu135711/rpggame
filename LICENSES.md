@@ -60,7 +60,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 素材：Hard Boiled Egg Half（期限切れ卵兵・ゆでたまご兄弟）、
   Cheesecake Slice（バースデーケーキ王・チーズケーキの精）、
   Butter Croissant（くるくるクロワッサン・バタークロワッサンぼうや）、
-  Avocado Half（マスクメロン将軍・アボカドの精）。
+  Avocado Half（アボカドの精。旧マスクメロン将軍にも使っていたが2026-12-24にココナッツへ置き換え）。
   配置は `images/models/mint/`（2026-12-14に新種4体を追加。
   素材自体は同じ4点で、新種は飾りで差別化）
 - ライセンス：CC0 1.0 Universal（Public Domain Dedication）
@@ -153,6 +153,14 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：頂点クラスタリングによる軽量化（約1.9MB→約0.19MB）、
   目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記："Takoyaki" by sugamo (https://poly.pizza/m/dKZ84zp5T6O), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- ヤシの木：作者 Polyfork、素材 "Palm Tree"（ココナッツ大将軍、
+  `images/models/boss-library/palm-tree.glb`）。
+  ライセンス CC BY 4.0（https://creativecommons.org/licenses/by/4.0/）。
+  入手元URL https://polyfork.dev/asset/palm-tree-a307da 。確認日 2026-12-24
+  （素材ページとGLB内メタデータで作者・CC BY 4.0表記を確認）。
+  改変：原型の幹・葉はそのまま使い、大きな実3個と目を追加し、
+  大きさ・位置を調整（modified）。第2形態では実の目だけを差し替える。
+  クレジット表記："Palm Tree" by Polyfork (https://polyfork.dev/asset/palm-tree-a307da), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（実・目の追加、大きさ調整などの改変）
 - えびにぎり・にぎり・パン：作者 Quaternius
   （えびにぎり坊や・さけにぎり坊や・カビパン海賊、
   `images/models/food-glb/ebi-nigiri.glb` ほか）。

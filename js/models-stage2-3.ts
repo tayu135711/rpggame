@@ -734,98 +734,76 @@ function buildGrapeFairyTrioEvolved() {
   return g;
 }
 
-/** マスクメロン将軍 (ステージ3ボス。自然属性) */
-function buildMelonGeneral(opts: { ally?: boolean } = {}) {
+/** ココナッツ大将軍 (ステージ3ボス。GLB読み込み失敗時の手組みヤシ姿) */
+function buildCoconutGeneral(opts: { ally?: boolean; phase2?: boolean } = {}) {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x8fbf5a, flatShading: true, roughness: 0.5 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 14), bodyMat);
-  body.position.y = 0.85;
-  body.castShadow = true;
-  g.add(body);
-
-  // 網目模様 (トーラスを何本も交差させる。2026/12/17 修正・夜間点検:
-  // 管径0.02・淡色でほぼ見えず無地の緑玉に見えたため、管を太く・色を濃くし、
-  // 縦環を増やした。横環は球面に沿う半径へ直し、体の中に埋もれないようにした)
-  const netMat = new THREE.MeshStandardMaterial({ color: 0xdce8ae, flatShading: true });
-  for (let i = 0; i < 8; i++) {
-    // 縦環(経線)。旧rotation.x+rotation.zは全て同じ水平環に重なっていた
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.035, 6, 24), netMat);
-    ring.position.y = 0.85;
-    ring.rotation.y = ((i + 0.5) / 8) * Math.PI;
-    g.add(ring);
+  // 承認姿の代替: 幹・葉には顔を付けず、手も付けない。大きな実3個だけに目を置く。
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8a5a34, flatShading: true, roughness: 0.9 });
+  const bandMat = new THREE.MeshStandardMaterial({ color: 0x6f4426, flatShading: true, roughness: 0.9 });
+  for (let i = 0; i < 6; i++) {
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.15 - i * 0.008, 0.17 - i * 0.008, 0.38, 9), i % 2 ? bandMat : trunkMat);
+    seg.position.set(Math.sin(i * 0.42) * 0.08, 0.2 + i * 0.34, 0);
+    seg.rotation.z = -0.07;
+    seg.castShadow = true; seg.receiveShadow = true;
+    seg.userData.skipCharacterPolish = true;
+    g.add(seg);
   }
-  [[0.52, 0.45], [0.66, 0.85], [0.52, 1.25]].forEach(([radius, y]) => {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.035, 6, 24), netMat);
-    ring.position.y = y;
-    ring.rotation.x = Math.PI / 2;
-    g.add(ring);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f9a4a, flatShading: true, roughness: 0.85, side: THREE.DoubleSide });
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2 + 0.25;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), leafMat);
+    leaf.scale.set(0.78, 0.10, 0.24);
+    leaf.position.set(Math.cos(angle) * 0.62, 2.28 - Math.abs(Math.sin(angle)) * 0.08, Math.sin(angle) * 0.62);
+    leaf.rotation.y = -angle;
+    leaf.rotation.z = Math.cos(angle) * -0.38;
+    leaf.rotation.x = Math.sin(angle) * 0.38;
+    leaf.castShadow = true;
+    leaf.userData.skipCharacterPolish = true;
+    g.add(leaf);
+  }
+  const colors = [0xc4742e, 0xcd8038, 0xbc6c2c];
+  const positions = [[-0.24, 1.82, 0.15], [0, 1.92, 0.19], [0.25, 1.81, 0.15]];
+  const eyes: any[] = [];
+  positions.forEach((pos, i) => {
+    let nut: any = null;
+    if (typeof (window as any).makeCoconutNutModel === 'function') {
+      nut = (window as any).makeCoconutNutModel(0.17, colors[i], !!opts.phase2);
+    } else {
+      nut = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14),
+        new THREE.MeshStandardMaterial({ color: colors[i], flatShading: true, roughness: 0.85 }));
+      body.scale.set(1, 0.9, 0.92); body.castShadow = true;
+      nut.add(body);
+      [-1, 1].forEach((side) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8),
+          new THREE.MeshBasicMaterial({ color: opts.phase2 ? 0xc20010 : 0x20140e }));
+        eye.scale.set(opts.phase2 ? 2.4 : 0.85, opts.phase2 ? 0.55 : 1.15, 0.45);
+        eye.position.set(side * 0.063, 0.004, 0.145);
+        eye.rotation.z = opts.phase2 ? side * 0.5 : 0;
+        nut.add(eye); eyes.push(eye);
+      });
+    }
+    nut.position.set(pos[0], pos[1], pos[2]);
+    g.add(nut);
+    (nut.userData?.coconutEyes || []).forEach((eye: any) => eyes.push(eye));
   });
-
-  // へた(将軍の兜がわり)
-  const stemMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true });
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.3, 8), stemMat);
-  stem.position.y = 1.55;
-  g.add(stem);
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a838, metalness: 0.4, roughness: 0.4, flatShading: true });
-  const crown = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 6, 14, Math.PI), goldMat);
-  crown.position.set(0, 1.42, 0.02);
-  crown.rotation.x = Math.PI / 2;
-  g.add(crown);
-
-  // 肩あて
-  [-0.6, 0.6].forEach(ex => {
-    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.15, 0.3), goldMat);
-    shoulder.position.set(ex, 1.05, 0);
-    g.add(shoulder);
-  });
-
-  // 眉+目 (いかつい表情)
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x2a3a18 });
-  [-0.2, 0.2].forEach((ex, idx) => {
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.06), browMat);
-    brow.position.set(ex, 1.05, 0.58);
-    brow.rotation.z = idx === 0 ? 0.35 : -0.35;
-    g.add(brow);
-  });
-  // 2026/12/16 委任判断: 敵ボスの目は金色。味方表示(opts.ally)は落ち着いた色のまま
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a3a18 : 0xffc94d });
-  eyeMat.userData = { preserveBossEyeColor: !opts.ally };
-  [-0.2, 0.2].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
-    eye.position.set(ex, 0.92, 0.6);
-    g.add(eye);
-  });
-  const mouth = new THREE.Mesh(
-    new THREE.BoxGeometry(0.3, 0.05, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x2a3a18 })
-  );
-  mouth.position.set(0, 0.72, 0.62);
-  g.add(mouth);
-
-  // 脚
-  const builtInLegs: any[] = [];
-  [-0.28, 0.28].forEach(ex => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.3, 8), stemMat);
-    leg.position.set(ex, 0.15, 0);
-    g.add(leg);
-    builtInLegs.push(leg);
-  });
-  // 2026/12/03 追加(dg): この脚はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
-  // もう1組の脚を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
-  g.userData.legL = builtInLegs[0];
-  g.userData.legR = builtInLegs[1];
-
+  g.userData.coconutPhase2 = !!opts.phase2;
+  // 葉の広がりで戦闘表示が潰れないよう、GLB版と近い実寸で正規化する。
+  g.userData.measuredSize = { width: 2.2, height: 2.38, depth: 2.2, bottom: 0, centerX: 0 };
+  g.userData.foodGlbEyes = eyes;
+  g.userData.setBlink = (blink: boolean | number) => {
+    const squash = typeof blink === 'number' ? blink : blink ? 0.12 : 1;
+    eyes.forEach((eye: any) => { eye.scale.y = squash; });
+  };
+  const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };
+  g.userData.armL = dummy(); g.userData.armR = dummy();
+  g.userData.legL = dummy(); g.userData.legR = dummy();
+  const head = new THREE.Object3D(); head.position.set(0, 1.9, 0); g.add(head);
+  g.userData.head = head; g.userData.headGroup = head;
   return g;
 }
 
-function buildMelonGeneralEvolved(opts: { ally?: boolean } = {}) {
-  const g = buildMelonGeneral(opts);
-  addAuraRing(g, 0x4fae4f, 0.02, 1.0);
-  const cape = new THREE.Mesh(
-    new THREE.BoxGeometry(0.9, 0.9, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0x3f6a2f, flatShading: true, side: THREE.DoubleSide })
-  );
-  cape.position.set(0, 0.85, -0.6);
-  g.add(cape);
-  return g;
+function buildCoconutGeneralEvolved(opts: { ally?: boolean; phase2?: boolean } = {}) {
+  // 進化形も素材姿とそろえ、オーラ輪・マント等の後付け記号は付けない。
+  return buildCoconutGeneral(opts);
 }

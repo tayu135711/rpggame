@@ -397,7 +397,7 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
   });
   const exSpecOwned = bossFnsOwned.getBossFixedDropSpec({ id: `stage10-ex${exIdx3}-boss-reward-chest` });
   check('試練 (土台3) で効果品所持済みなら通常の固定品に戻る',
-    exSpecOwned && exSpecOwned.name === '完熟メロンの兜' && !exSpecOwned.effectEquipKey, JSON.stringify(exSpecOwned));
+    exSpecOwned && exSpecOwned.name === 'ココナッツの兜' && !exSpecOwned.effectEquipKey, JSON.stringify(exSpecOwned));
   // 全品に2経路以上あること (目玉プール + 試練 or ボス再戦)
   const star5EffectKeys = new Set(Object.values(star5Table).map(s => s.effectEquipKey).filter(Boolean));
   const exEffectKeys = new Set(Object.values(exEffectDrops));

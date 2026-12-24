@@ -96,7 +96,7 @@ const expectedUlt = {
   'バースデーケーキ王': 'selfBuff', 'ムキムキマン': 'selfBuff',
   '毒きのこ': 'bind', 'ベタベタ菌王': 'bind',
   '羊羹将軍': 'crit', 'カニロード': 'crit',
-  'マスクメロン将軍': 'spdDown', 'キーンとひめ': 'spdDown',
+  'ココナッツ大将軍': 'spdDown', 'キーンとひめ': 'spdDown',
   'カニ衛兵隊長・弐': 'defDown',
   'カニ衛兵隊長・壱': 'guardUp', 'ぷくぷく菌王': 'guardUp',
   'カニ衛兵隊長・参': 'doubleStrike', '龍のひげ飴の精': 'doubleStrike',
@@ -198,8 +198,8 @@ console.log('\n--- 4-6. 第2形態を増やす ---');
 const phase2BlockStart = configSrc.indexOf('BOSS_PHASE2_CONFIGS');
 const phase2Block = configSrc.slice(phase2BlockStart, configSrc.indexOf('\n};', phase2BlockStart));
 const phase2Keys = [...phase2Block.matchAll(/^  (\d+): \{/gm)].map(m => m[1]);
-check(`第2形態は最終ボス・マロンライダー・裏ボス2体の4体だけ(実際: ${phase2Keys.join(',')})`,
-  phase2Keys.length === 4 && ['54','41','82','81'].every(k => phase2Keys.includes(k)));
+check(`第2形態は最終ボス・マロンライダー・裏ボス2体・ココナッツ大将軍の5体だけ(実際: ${phase2Keys.join(',')})`,
+  phase2Keys.length === 5 && ['54','41','82','81','13'].every(k => phase2Keys.includes(k))); // 2026/12/24 ユーザー決定でココナッツ大将軍を追加
 function phase2Entry(idx) {
   const m = phase2Block.match(new RegExp(`^  ${idx}: \\{([^}]*)\\},`, 'ms'));
   return m ? m[1] : null;

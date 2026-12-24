@@ -1122,7 +1122,7 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
     '抹茶ロール': 'carb', '大福おばけ': 'carb', 'たい焼き忍者': 'carb',
     'はなみ団子三兄弟': 'carb', '羊羹将軍': 'carb',
     'いちごスライム': 'vitamin', 'パイナップル鎧武者': 'vitamin',
-    'ぶどう妖精トリオ': 'vitamin', 'マスクメロン将軍': 'vitamin',
+    'ぶどう妖精トリオ': 'vitamin', 'ココナッツ大将軍': 'vitamin',
     'カニマン': 'protein', 'さけにぎり坊や': 'protein', 'たこやき一舟ボンバー': 'protein',
     'まぐろ一太刀': 'protein', 'ケガ二マン': 'mineral', 'えびフライ兵士': 'mineral',
     'いくらの大群': 'mineral', 'うに大王': 'mineral',

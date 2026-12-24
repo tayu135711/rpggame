@@ -87,7 +87,7 @@ check('両者とも同じ卵素材を使う(置き換え対応)',
 
 console.log('== 素材ライブラリ全キャラ横展開 ==');
 const mintNames = ['期限切れ卵兵','ゆでたまご兄弟','バースデーケーキ王','チーズケーキの精','くるくるクロワッサン','バタークロワッサンぼうや','アボカドの精'];
-check('Mint全7種が置き換え表にある(マスクメロン将軍は2026/12/17に手組み網目メロンへ戻した)', mintNames.every(n => mint.includes(`'${n}'`)), mintNames.filter(n=>!mint.includes(`'${n}'`)).join(','));
+check('Mint全7種が置き換え表にある(ココナッツ大将軍はMint素材ではない)', mintNames.every(n => mint.includes(`'${n}'`)), mintNames.filter(n=>!mint.includes(`'${n}'`)).join(','));
 const foodNames = ['毒きのこ','カビきのこ航海士','もりもりブロッコリー','ねこバナナ','にんじんナイト'];
 check('Food全5種が置き換え表にある(ニワトリ番長は2026/12/19にChickenAndEggへ置き換え)', foodNames.every(n => food.includes(`'${n}'`)));
 check('Mint/Food進化形も素材側で作る', mint.includes('evolvedBuild') && food.includes('evolvedBuild'));

@@ -6799,11 +6799,20 @@ window.grantSpecificFurniture = grantSpecificFurniture;
  */
 function ownsEquipNamed(name: string): boolean {
   if (!name) return false;
+  // 2026/12/24 改名: ココナッツ大将軍の固定品は旧名で所持していても所持扱いにする
+  // (報酬の二重取得を防ぐ。旧名の装備自体は取り上げない)。
+  const EQUIP_NAME_ALIASES: Record<string, string[]> = {
+    'ココナッツの兜': ['完熟メロンの兜'],
+    '南国の王冠': ['完熟の王冠'],
+  };
+  const names = [name, ...(EQUIP_NAME_ALIASES[name] || [])];
+  name = names.find(n => (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+    && playerEquipInventory.some(it => it && it.name === n))) || name;
   if (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
     && playerEquipInventory.some(it => it && it.name === name)) return true;
   const g: any = (typeof window !== 'undefined') ? window : globalThis;
   const fighters: any[] = (typeof g.getPlayerFighters === 'function') ? g.getPlayerFighters() : (Array.isArray(g.party) ? g.party : []);
-  return fighters.some(f => f && f.equips && ['頭', '服', '足'].some(part => f.equips[part] && f.equips[part].name === name));
+  return fighters.some(f => f && f.equips && ['頭', '服', '足'].some(part => f.equips[part] && names.includes(f.equips[part].name)));
 }
 window.ownsEquipNamed = ownsEquipNamed;
 
@@ -7510,7 +7519,7 @@ interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; 
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 2 },
   '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 2 },
-  'マスクメロン将軍':         { name: '完熟メロンの兜',       part: '頭', rarity: 3 },
+  'ココナッツ大将軍':         { name: 'ココナッツの兜',       part: '頭', rarity: 3 },
   'ケガ二マン':               { name: '再生のほうたい',       part: '服', rarity: 3 },
   '海の精霊':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
   'うに大王':                 { name: 'ウニの王冠',           part: '頭', rarity: 3 },
@@ -7632,7 +7641,7 @@ interface BossStar5DropSpec extends BossFixedDropSpec {
 const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'バースデーケーキ王':       { name: '金色のろうそく冠',   part: '頭', rarity: 5 },
   '羊羹将軍':                 { name: '金箔の陣羽織',       part: '服', rarity: 5 },
-  'マスクメロン将軍':         { name: '完熟の王冠',         part: '頭', rarity: 5 },
+  'ココナッツ大将軍':         { name: '南国の王冠',         part: '頭', rarity: 5 },
   'ケガ二マン':               { name: '再生のマント',       part: '服', rarity: 5 },
   '海の精霊':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
   'うに大王':                 { name: 'ウニの黄金冠',       part: '頭', rarity: 5 },
@@ -7704,7 +7713,7 @@ window.getBossStar5DropSpec = getBossStar5DropSpec;
  * EX_SKILL_CHANGE_DROP_BY_BASE_STAGE と同じ「予約枠」の考え方で、縁のあるボスの
  * EX 箱では未所持の効果つき装備を出す。優先順位は 特技変更装備 → 効果つき装備 →
  * 船パーツ → 通常の固定ドロップ。キーは EX_STAGES の baseStage:
- * 3=マスクメロン将軍 (はげましのマント) / 6=うに大王 (はやてのくつした) /
+ * 3=ココナッツ大将軍 (はげましのマント) / 6=うに大王 (はやてのくつした) /
  * 8=大あくびフランスパン将軍 (まんぷくの帽子)。
  * うるおいの首飾り・ねばねばエプロンは EX 対象ボスが無いため、目玉プールと
  * ボス再戦宝箱 (海の精霊・カニロード) が入手経路になる。
@@ -14625,7 +14634,12 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     baseTypeName: baseType.name,
     assetEnhanceOpts: { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 },
     assetNormalize: { height: effectiveFieldTargetHeight, span: effectiveFieldMaxSpan, markerScale: 2.3 },
-    hp: bossType.baseHp, maxHp: bossType.baseHp,
+    // 2026/12/24: ココナッツ大将軍は第1形態HPを最大HPの80%から始める。
+    // 最大HP自体は現行569のままにし、HP0後の25%復帰と合わせて総HP約105%にする。
+    // boost付き(ボスラッシュ・無限の島)やステージ3以外では第2形態を出さないため満タン。
+    hp: (enemyTypeIdx === 13 && currentStageNo === 3 && !boost)
+      ? Math.max(1, Math.round(bossType.baseHp * 0.8)) : bossType.baseHp,
+    maxHp: bossType.baseHp,
     alive: true, isBoss: true, isGuardBoss: true,
     enemyTypeIdx,
     wasChasing: false,

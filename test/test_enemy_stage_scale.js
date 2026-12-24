@@ -177,7 +177,7 @@ check(marronUltAvg > 148 && marronUltAvg < 164, `マロンライダーの必殺�
 const bossHpOf = (stage, mult) => Math.round(types[CFG.STAGE_BOSS_TYPE_IDX[stage]].baseHp * mult * getScale(stage).bossHp);
 check(bossHpOf(1, 3.3) === 208, `ステージ1ケーキ王の出現HPは208(変更前231): ${bossHpOf(1, 3.3)}`);
 check(bossHpOf(2, 5.0) === 428, `ステージ2羊羹将軍の出現HPは428(変更前475): ${bossHpOf(2, 5.0)}`);
-check(bossHpOf(3, 5.5) === 569, `ステージ3マスクメロン将軍の出現HPは569(変更前633): ${bossHpOf(3, 5.5)}`);
+check(bossHpOf(3, 5.5) === 569, `ステージ3ココナッツ大将軍の出現HPは569(変更前633): ${bossHpOf(3, 5.5)}`);
 check(maze.includes('rewardBaseHp: mimicStats.rewardHp'),
   'ミミック・板チョコの報酬基準はやわらかくする前のHPで固定');
 check(read('js/config.ts').includes('Math.max(1, stageScale.bossHp)'),

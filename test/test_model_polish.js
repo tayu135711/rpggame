@@ -227,11 +227,11 @@ console.log('--- 5) 内蔵の手足に重ねて付けない ---');
   check('パイナップル鎧武者の脚は内蔵のまま(付け直さない)',
     !!pineapple.userData.legL && !!pineapple.userData.legR);
 
-  const melon = ctx.buildMelonGeneral();
+  const melon = ctx.buildCoconutGeneral();
   const beforeM = melon.children.length;
-  ensureModelArmNodes(melon, { name: 'マスクメロン将軍' });
-  check('マスクメロン将軍は脚が内蔵なので腕だけ2本付く',
-    melon.children.length === beforeM + 2);
+  ensureModelArmNodes(melon, { name: 'ココナッツ大将軍' });
+  check('ココナッツ大将軍は丸い実なので手足が付かない',
+    melon.children.length === beforeM);
 
   const guard = ctx.buildCrabGuardOne();
   const beforeG = guard.children.length;

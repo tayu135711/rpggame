@@ -42,6 +42,9 @@ const FOOD_GLB_DEFS: Record<string, FoodGlbDef> = {
   // とうもろこし約23MB→約0.54MB、ニワトリ約0.26MBへ軽量化済み(modified)。
   corn:        { url: 'images/models/food-glb/corn.glb',        height: 1.45, maxWidth: 1.0, rotZ: Math.PI / 2 },
   chickenEgg:  { url: 'images/models/food-glb/chicken-egg.glb', height: 1.15, maxWidth: 1.5 },
+  // 2026/12/24 ユーザー決定: ココナッツ大将軍はヤシの木原型。
+  // Polyfork "Palm Tree"(CC BY 4.0)。大きな実3個と目は承認姿に合わせて追加(modified)。
+  coconutPalm: { url: 'images/models/boss-library/palm-tree.glb', height: 2.6, maxWidth: 2.2 },
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形も同じ素材の姿のまま使う(2026/12/21) */
@@ -62,6 +65,8 @@ const FOOD_GLB_BY_NAME: Record<string, { build?: string; evolvedBuild?: string }
   // 2026/12/19 追加: とうもろこし新規+ニワトリ番長の見た目置き換え(進化形も素材のまま)
   'ぷちぷちとうもろこし': { build: 'corn' },
   'ニワトリ番長':       { build: 'chickenEgg', evolvedBuild: 'chickenEgg' },
+  // 2026/12/24: ステージ3ボス。進化形も素材の姿のまま(オーラ輪・記号は足さない)
+  'ココナッツ大将軍':   { build: 'coconutPalm', evolvedBuild: 'coconutPalm' },
 };
 
 const foodGlbAssets: Record<string, { scene: any; loading: boolean; failed: boolean; promise: Promise<boolean> | null }> = {};
@@ -147,11 +152,136 @@ function makeFoodGlbCheek(r: number): any {
   return cheek;
 }
 
+
+let coconutSocketTexture: any = null;
+let coconutGlowTexture: any = null;
+function makeCoconutSocketTexture(): any {
+  if (coconutSocketTexture) return coconutSocketTexture;
+  const cv = document.createElement('canvas'); cv.width = 320; cv.height = 192;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    ctx.translate(160, 96); ctx.scale(1, 0.58);
+    let gr = ctx.createRadialGradient(0, -14, 8, 0, 0, 152);
+    gr.addColorStop(0, 'rgba(96,50,20,0.92)');
+    gr.addColorStop(0.45, 'rgba(120,68,32,0.78)');
+    gr.addColorStop(0.72, 'rgba(132,78,38,0.45)');
+    gr.addColorStop(0.92, 'rgba(140,86,42,0.18)');
+    gr.addColorStop(1, 'rgba(140,86,42,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, 152, 0, Math.PI * 2); ctx.fill();
+    gr = ctx.createRadialGradient(0, -58, 4, 0, -30, 120);
+    gr.addColorStop(0, 'rgba(68,34,13,0.82)');
+    gr.addColorStop(0.6, 'rgba(76,40,17,0.42)');
+    gr.addColorStop(1, 'rgba(76,40,17,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, -26, 118, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,176,102,0.45)'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, -6, 128, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,214,150,0.5)'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, -2, 134, Math.PI * 0.24, Math.PI * 0.76); ctx.stroke();
+  }
+  coconutSocketTexture = new THREE.CanvasTexture(cv);
+  return coconutSocketTexture;
+}
+function makeCoconutGlowTexture(): any {
+  if (coconutGlowTexture) return coconutGlowTexture;
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    ctx.translate(128, 64); ctx.scale(1, 0.5);
+    const gr = ctx.createRadialGradient(0, 0, 4, 0, 0, 124);
+    gr.addColorStop(0, 'rgba(198,0,18,0.62)');
+    gr.addColorStop(0.55, 'rgba(178,0,16,0.26)');
+    gr.addColorStop(1, 'rgba(178,0,16,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(0, 0, 124, 0, Math.PI * 2); ctx.fill();
+  }
+  coconutGlowTexture = new THREE.CanvasTexture(cv);
+  return coconutGlowTexture;
+}
+function coconutEllipsoid(rx: number, ry: number, rz: number, color: number, basic = false): any {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20),
+    basic ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85 }));
+  m.scale.set(rx, ry, rz);
+  m.userData.skipCharacterPolish = true;
+  return m;
+}
+function coconutAlmond(length: number, thickness: number, color: number): any {
+  const shape = new THREE.Shape();
+  shape.moveTo(-length / 2, 0);
+  shape.quadraticCurveTo(-length * 0.12, thickness / 2, length / 2, 0);
+  shape.quadraticCurveTo(length * 0.12, -thickness / 2, -length / 2, 0);
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(shape, 24),
+    new THREE.MeshBasicMaterial({ color, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  m.userData.skipCharacterPolish = true;
+  return m;
+}
+/**
+ * 承認済みココナッツの実。第1形態は黒丸の目だけ、第2形態は茶色い
+ * くぼみの中に濃い赤の斜め睨み目だけを置く。口・眉・頬・手は付けない。
+ * 斑点と小さな芽は実そのものの特徴としてプレビューどおり残す。
+ */
+function makeCoconutNutModel(radius: number, color: number, phase2 = false): any {
+  const g = new THREE.Group();
+  const body = coconutEllipsoid(radius, radius * 0.90, radius * 0.92, color);
+  body.castShadow = true; body.receiveShadow = true;
+  g.add(body);
+  [[-0.20, 0.62], [0.02, 0.70], [0.22, 0.60]].forEach(([dx, dy]) => {
+    const zz = radius * 0.92 * Math.sqrt(Math.max(0.05, 1 - dx * dx - (dy / 0.90) * (dy / 0.90)));
+    const spot = coconutEllipsoid(radius * 0.075, radius * 0.075, radius * 0.04, 0x6b3d1c);
+    spot.position.set(dx * radius, dy * radius, zz);
+    g.add(spot);
+  });
+  [-1, 1].forEach((side) => {
+    const leaf = coconutEllipsoid(radius * 0.34, radius * 0.13, radius * 0.06, 0x35b558);
+    leaf.position.set(side * radius * 0.30, radius * 1.02, 0);
+    leaf.rotation.z = side * 0.55;
+    g.add(leaf);
+  });
+  const eyes: any[] = [];
+  const ey = radius * 0.02;
+  [-1, 1].forEach((side) => {
+    const ex = side * radius * 0.37;
+    const surfZ = radius * 0.92 * Math.sqrt(Math.max(0.05, 1 - 0.37 * 0.37 - (ey / (radius * 0.90)) ** 2));
+    if (!phase2) {
+      const eye = new THREE.Group();
+      const ball = coconutEllipsoid(radius * 0.105, radius * 0.125, radius * 0.06, 0x20140e, true);
+      eye.add(ball);
+      const hi = coconutEllipsoid(radius * 0.032, radius * 0.04, radius * 0.03, 0xffffff, true);
+      hi.position.set(-radius * 0.035, radius * 0.045, radius * 0.045);
+      eye.add(hi);
+      eye.position.set(ex, ey, surfZ);
+      eye.userData.foodGlbEye = true;
+      g.add(eye); eyes.push(eye);
+    } else {
+      const length = radius * 0.62, thickness = radius * 0.17, angle = side * 0.50;
+      const socket = new THREE.Mesh(new THREE.PlaneGeometry(length * 1.48, thickness * 2.75),
+        new THREE.MeshBasicMaterial({ map: makeCoconutSocketTexture(), transparent: true, depthWrite: false }));
+      socket.position.set(ex, ey + radius * 0.01, surfZ + radius * 0.055);
+      socket.rotation.z = angle; socket.renderOrder = 2; socket.userData.skipCharacterPolish = true;
+      g.add(socket);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(length * 1.55, thickness * 3.0),
+        new THREE.MeshBasicMaterial({ map: makeCoconutGlowTexture(), transparent: true, depthWrite: false }));
+      glow.position.set(ex, ey, surfZ + radius * 0.07);
+      glow.rotation.z = angle; glow.renderOrder = 3; glow.userData.skipCharacterPolish = true;
+      g.add(glow);
+      const eye = coconutAlmond(length, thickness, 0xc20010);
+      eye.position.set(ex, ey, surfZ + radius * 0.085);
+      eye.rotation.z = angle; eye.renderOrder = 4;
+      g.add(eye);
+      const core = coconutAlmond(length * 0.58, thickness * 0.5, 0xe81c0c);
+      core.position.set(ex, ey, surfZ + radius * 0.095);
+      core.rotation.z = angle; core.renderOrder = 5;
+      g.add(core);
+    }
+  });
+  g.userData.coconutEyes = eyes;
+  g.userData.coconutPhase2 = !!phase2;
+  return g;
+}
+
 /**
  * 素材ごとに目・口・頬(と目印の飾り)を付ける。座標は正規化後
  * (足元 y=0、正面 +z、中心 x/z=0)のモデル座標。手足は付けない。
  */
-function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): any[] {
+function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number, phase2 = false): any[] {
   const eyes: any[] = [];
   const put = (obj: any, x: number, y: number, z: number) => { obj.position.set(x, y, z); g.add(obj); return obj; };
   const face = (eyeR: number, ex: number, ey: number, ez: number, my: number, mz: number, mouthColor: number, cheekFactor: number = 1.55) => {
@@ -218,6 +348,17 @@ function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): a
   } else if (key === 'corn') {
     // とうもろこしの粒の面に顔。皮は下に残す
     face(0.07, w * 0.2, h * 0.62, d * 0.5, h * 0.48, d * 0.52, 0x7a4a1e);
+  } else if (key === 'coconutPalm') {
+    // 承認姿: ヤシ原型の冠に大きな実3個。幹・葉には顔を付けず、手も付けない。
+    // プレビュー座標(原型高さ約5.969)を正規化後の高さへ比例させる。
+    const scale = h / 5.969;
+    const colors = [0xc4742e, 0xcd8038, 0xbc6c2c];
+    [[-0.54, 4.04, 0.34], [0, 4.26, 0.42], [0.56, 4.02, 0.34]].forEach((pos, i) => {
+      const nut = makeCoconutNutModel(0.36 * scale, colors[i], phase2);
+      nut.position.set(pos[0] * scale, pos[1] * scale, pos[2] * scale);
+      g.add(nut);
+      (nut.userData.coconutEyes || []).forEach((eye: any) => eyes.push(eye));
+    });
   } else if (key === 'castella') {
     // 大きいカステラの長辺側面に顔。切り分けた小さい方と台はそのまま見せる
     face(0.075, w * 0.11, h * 0.55, d * 0.48, h * 0.36, d * 0.5, 0x7a4a1e);
@@ -226,7 +367,7 @@ function addFoodGlbFace(g: any, key: string, w: number, h: number, d: number): a
   return eyes;
 }
 
-function buildFoodGlbModel(key: string): any | null {
+function buildFoodGlbModel(key: string, opts: { phase2?: boolean } = {}): any | null {
   const def = FOOD_GLB_DEFS[key];
   if (!def) return null;
   const slot = foodGlbAssets[key];
@@ -304,8 +445,10 @@ function buildFoodGlbModel(key: string): any | null {
   g.add(inner);
   g.userData.isFoodGlb = true;
   g.userData.foodGlbKey = key;
-  const eyes = addFoodGlbFace(g, key, w, h, d);
+  const eyes = addFoodGlbFace(g, key, w, h, d, !!opts.phase2);
   g.userData.foodGlbEyes = eyes;
+  g.userData.coconutPhase2 = key === 'coconutPalm' && !!opts.phase2;
+  if (key === 'coconutPalm') g.userData.measuredSize = { width: w, height: h, depth: d, bottom: 0, centerX: 0 };
   g.userData.setBlink = (blink: boolean | number) => {
     const squash = typeof blink === 'number' ? blink : blink ? 0.12 : 1;
     eyes.forEach((eye: any) => { eye.scale.y = squash; });
@@ -366,5 +509,13 @@ function installFoodGlbModels(): void {
 (window as any).loadFoodGlbAsset = loadFoodGlbAsset;
 (window as any).isFoodGlbAssetReady = isFoodGlbAssetReady;
 (window as any).buildFoodGlbModel = buildFoodGlbModel;
+(window as any).makeCoconutNutModel = makeCoconutNutModel;
+(window as any).buildCoconutGeneralPhase2 = () => {
+  const model = buildFoodGlbModel('coconutPalm', { phase2: true });
+  if (model) return model;
+  const fallback = typeof buildCoconutGeneral === 'function' ? buildCoconutGeneral({ phase2: true }) : null;
+  if (fallback && fallback.userData) fallback.userData.assetFallbackPending = 'foodGlb:coconutPalm';
+  return fallback;
+};
 (window as any).installFoodGlbModels = installFoodGlbModels;
 installFoodGlbModels();

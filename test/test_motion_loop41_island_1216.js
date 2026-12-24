@@ -113,7 +113,7 @@ function mockModel() {
     && catchBlock.includes('unregisterWebglContext(dioramaCanvas)'));
   // 成功経路の解放は従来どおり(撮影結果・キャッシュは不変)
   check('2 成功経路の解放とキャッシュは不変',
-    fn.includes('stageDioramaUrlCache[stageNo] = dataUrl;')
+    fn.includes('stageDioramaUrlCache[cacheKey] = dataUrl;')
     && fn.includes('renderer.forceContextLoss()')
     && fn.includes("canvas.toDataURL('image/jpeg', 0.9)"));
 }

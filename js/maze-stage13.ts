@@ -224,6 +224,9 @@ function buildStage13Scent(segments: Array<{ ax: number; az: number; bx: number;
 /** 香りの粒子を流す(main.ts から毎フレーム呼ぶ) */
 function updateStage13Scent(dt: number): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 13) return;
+  // 2026/12/25 修正(周U・ギミック持ち越し): 村も currentMapMode='stage' のため、
+  // 村で破棄済みの香り粒子・記憶の扉板を書き続けていた。迷宮内だけ進める。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   updateStage13MemoryDoorPanelAnim(dt);
   if (!stage13ScentPoints || !stage13ScentParticles.length) return;
   stage13ScentTime += dt;

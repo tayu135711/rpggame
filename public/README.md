@@ -28,7 +28,7 @@ https://github.com/tayu135711/rpggame
 - 3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal
 - 3Dキャラクター素材：Mini Characters / Cube Pets by Kenney (www.kenney.nl)、CC0 1.0 Universal（使わない動きなどを除いて改変、modified）
 - 効果音：Kenney（https://www.kenney.nl/）
-- 3D models by Quaternius (CC0) — Ultimate Platformer Pack 同梱 Food_Monsters（大きさなどを改変、modified）
+- 3D models by Quaternius (CC0) — Ultimate Platformer Pack 同梱 Food_Monsters、えびにぎり・にぎり・パン（大きさなどを改変、modified）
 - 3D models by Mint (CC0) — ゆで卵・チーズケーキ・クロワッサン・アボカド（目・口の追加と大きさなどを改変、modified）
 - "Stone Golem" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0（大きさなどを改変）
 - "The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0（大きさなどを改変）
@@ -58,6 +58,7 @@ https://github.com/tayu135711/rpggame
 - "ChickenAndEgg" by KeitoToto (https://sketchfab.com/3d-models/chickenandegg-3e40ef02e3eb4e4faf41671a37190a63), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), modified（改変あり）
 - 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人
+- 整備士モデル: "Low poly Worker - Rigged" by AquaMea（https://aquamea.itch.io/low-poly-worker）。作者の説明は「Free to use. No credits needed.」。正式なライセンス名は未確認。動き・目の追加・大きさなどを改変（modified）
 - Three.js は MIT ライセンスです
 
 曲ごとの出どころはソースリポジトリの `docs/music-credits.md`、効果音は `docs/se-credits.md` にまとめています。

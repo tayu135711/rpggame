@@ -224,6 +224,7 @@ function clearCompetingAnimsForDown(mesh: any): void {
     delete mesh.userData[k];
   }
   delete mesh.userData._supportMotionResume;
+  delete mesh.userData._supportReactionResume; // loop10: 反応の再開情報も決着で残さない
 }
 
 /* 総攻撃は同じ形の粒子を短時間に大量生成するため、形状だけは属性ごとに共有する。
@@ -1797,18 +1798,22 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
  *  技の使い手のモーションとは別に、受ける側にも動きを付ける。
  *  位置・回転は戦闘の待機ループが毎フレーム決め直すため、rAF の最後の書き込みで
  *  上書きする形(既存の triggerSupportSkillMotion と同じ)で動かす。終わったら元に戻す。 */
-function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = 'buff'): void {
+function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = 'buff', opts?: { resumeElapsedMs?: number }): void {
   if (!mesh) return;
   // 自分対象の支援モーション実行中は、同じ体へ反応を重ねない(基準捕捉のずれ防止)
   if ((mesh.userData.supportMotionCount || 0) > 0) return;
+  // loop10: 全モデル再配置で反応の尾が切れていたため、支援技本体と同じく
+  // 経過時間を保って残りだけ再開できるようにする(音は二度鳴らさない)。
+  const resumeElapsedMs = (opts && typeof opts.resumeElapsedMs === 'number' && opts.resumeElapsedMs > 0)
+    ? Math.min(opts.resumeElapsedMs, 1099) : 0;
   // 2026/12/16 追加(効果音補完): バフ/デバフ/挑発は専用音が無かったため、
   // 効果が届く受け側の反応開始に上昇/下降音を付ける。回復・復活は既存音がある。
   // 全体対象でも同じ実音源の奪い合いで1回だけ鳴る。数値・判定・時間は不変。
-  if (typeof window !== 'undefined' && (window as any).SFX) {
+  if (resumeElapsedMs === 0 && typeof window !== 'undefined' && (window as any).SFX) {
     if (role === 'buff' || role === 'taunt') (window as any).SFX.buffUp?.();
     else if (role === 'debuff') (window as any).SFX.debuffDown?.();
   }
-  const start = battleNow();
+  const start = battleNow() - resumeElapsedMs;
   const startY = mesh.position.y;
   const baseY = 0;
   const baseRotZ = 0;
@@ -1823,6 +1828,7 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   const reactMotionAmp = (typeof supportReducedMotionAmp === 'function') ? supportReducedMotionAmp() : 1;
   const hop = (role === 'revive' ? 0.22 : role === 'heal' ? 0.18 : 0.14) * reactAmp * reactMotionAmp;
   const duration = 1100; // 2026/12/16 変更: 効果が広がる余韻まで読める長さに(900→1100ms。開始は発動点)
+  mesh.userData._supportReactionResume = { role, start, duration }; // loop10: 再配置引き継ぎ用
   // 2026/12/16 モーション点検loop12: 反応中にひんしになると、終了時の
   // 定位置戻しで起き上がって見えた。キャンセル時は姿勢を戻さない。
   let reactionCleaned = false;
@@ -1837,6 +1843,10 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
         const bs = (typeof mesh.userData.baseScale === 'number' ? mesh.userData.baseScale : 1) * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1);
         mesh.scale.set(bs, bs, bs);
       }
+    }
+    if (mesh.userData._supportReactionResume
+      && mesh.userData._supportReactionResume.start === start) {
+      delete mesh.userData._supportReactionResume;
     }
     overlayHandle.complete();
   };
@@ -8719,6 +8729,17 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   '海苔塩ポセイドン': 'turn',
 };
 
+// 2026/12/25 修正(リリース前チェック10周目): 接頭辞除去では素名へ戻らない
+// アリーナ進化形4体(大将軍ジンジャーブレッド等)がボス待機表を引けず、
+// 大きさはボス級なのに待機だけ通常キャラになっていた。高さ表
+// (battle-scene.ts libraryBossBaseName)と同じ対応で素名へ戻す。
+const BOSS_IDLE_EVOLVED_ALIASES: Record<string, string> = {
+  '大将軍ジンジャーブレッド': 'ジンジャーブレッド将軍',
+  '炎のブリトーファイター': 'ブリトーファイター',
+  '目覚めのまるパンファイター': 'まるパンファイター',
+  '大将軍ココナッツ': 'ココナッツ大将軍',
+};
+
 function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, kind: string): void {
   const cycle = breathPhase * (kind === 'flare' ? 13 : kind === 'snap' ? 6 : kind === 'gallop' ? 5 : kind === 'stomp' ? 1.8 : kind === 'float' ? 1.6 : kind === 'lord' ? 0.85 : 2.4) + mesh.id;
   const s = Math.sin(cycle);
@@ -11156,6 +11177,8 @@ function updateAttackMotions() {
           // 2026/12/24 追加: アリーナの進化形素材ボス(真紅のカニロード等)は
           // 進化名が表に無く通常待機になっていた。素の種族名でも引く。
           || BOSS_IDLE_STYLES[bossIdleName.replace(/^(真紅の|黄金|虹色|深海の|よるの|大将軍|怒り)/, '')]
+          // loop10: 接頭辞除去で戻らない進化名は対応表で素名へ戻す
+          || BOSS_IDLE_STYLES[BOSS_IDLE_EVOLVED_ALIASES[bossIdleName] || '']
           || null) : null;
       if (bossKind) {
         if (typeof beginIdleReturnBlend === 'function') beginIdleReturnBlend(mesh); // loop7: 書き換え前の姿勢を控える

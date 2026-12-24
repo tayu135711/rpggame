@@ -2659,7 +2659,11 @@ if (myIndex >= 0) {
 const mine = ranking[myIndex];
 mineLine.textContent = `あなたは ${myIndex + 1}位です（勝ち${mine.wins ?? 0}／負け${mine.losses ?? 0}）`;
 } else if (onlineArenaMeCache && (onlineArenaMeCache.wins || onlineArenaMeCache.losses)) {
-mineLine.textContent = `あなたの順位は上位${ranking.length}位の外です（${onlineArenaRecordText(onlineArenaMeCache)}）`;
+// 2026/12/25 修正(周AC点検): 取得上限(100件)に届いていないのに
+// 「上位○位の外」と出すと実態と違う。その場合は未掲載として出す。
+mineLine.textContent = ranking.length >= 100
+? `あなたの順位は上位${ranking.length}位の外です（${onlineArenaRecordText(onlineArenaMeCache)}）`
+: `あなたの順位はまだランキングに載っていません（${onlineArenaRecordText(onlineArenaMeCache)}）`;
 } else {
 mineLine.textContent = '対戦すると、ここに順位が載ります';
 }

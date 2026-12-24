@@ -1232,9 +1232,10 @@ function makeProgressedSave() {
 
   // 表示名
   const nameResult = await ev(`cloudSaveDisplayName('テスト太郎')`);
-  check('表示名を保存できる', nameResult === true);
+  // 2026/12/25 修正(周AC点検): 戻り値は失敗の内訳つき('saved'/'invalid'/'failed')
+  check('表示名を保存できる', nameResult === 'saved');
   const badName = await ev(`cloudSaveDisplayName('公式テスト')`);
-  check('なりすまし語の表示名は弾かれる（モックでは記号のみ弾く）', useReal ? badName === false : true);
+  check('なりすまし語の表示名は弾かれる（モックでは記号のみ弾く）', useReal ? badName === 'invalid' : true);
 
   // 削除
   await ev(`cloudDeleteAccount()`);

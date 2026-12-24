@@ -730,19 +730,19 @@ const EXP_BOOST_GOLD_BATTLES = 5;
 const DIAMOND_CATCH_INSURANCE_GOLD_PRICE = 5;
 const CATCH_INSURANCE_GOLD_BONUS = 0.15;
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
-  nutritionEcho: '栄養の余韻：最初の1回は栄養が減らない',
+  nutritionEcho: '栄養の余韻：最初の1回は栄養が減らない（協力・みんなと対戦・部屋コード対戦では効かない）', // 2026/12/24修正(周K): 栄養総攻撃が使えない協力・みんなと対戦・部屋コード対戦では発動しない
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
   // 装備画面・宝箱の表示はこの表を引くので、効果の説明はここに書く。
   // 2026/12/09 変更(星5は最強格): 星5効果品の数値に合わせて文言を更新。
-  nutrientBoost: '戦闘開始時、ランダムで栄養素が3つ増える',
-  startAtkBuff: '戦闘開始時、こうげきりょくが2ターン15%上がる',
-  startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
-  regen: 'ラウンド終了時、最大HPの15%とMP8を回復する',
+  nutrientBoost: '戦闘開始時、ランダムで栄養素が3つ増える（協力・みんなと対戦・部屋コード対戦では効かない）',
+  startAtkBuff: '戦闘開始時、こうげきりょくが2ターン15%上がる（協力・みんなと対戦・部屋コード対戦では効かない）',
+  startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる（協力・みんなと対戦・部屋コード対戦では効かない）',
+  regen: 'ラウンド終了時、最大HPの15%とMP8を回復する（協力・部屋コード対戦では効かない）',
   // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復
   // (2026/12/14 星5異次元強化: 星5服の固有回復15%+MP6より一段上のHP18%+MP6。
   //  名前つき星5「のこりびのマント」(20%+MP10)よりは下。合算上限HP25%/MP12の内側)
-  gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する',
-  atkDownOnHit: 'こうげき時65%で、てきのこうげきりょくを3ターン50%下げる',
+  gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する（協力・部屋コード対戦では効かない）',
+  atkDownOnHit: 'こうげき時65%で、てきのこうげきりょくを3ターン50%下げる（協力・部屋コード対戦では効かない）',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
@@ -875,7 +875,7 @@ window.SKILL_CHANGE_EQUIP_DEFS = SKILL_CHANGE_EQUIP_DEFS;
 /** 装備アイテムの「とくぎ変更」ラベル (装備画面などの特殊効果ラベルと同じ枠に出す) */
 function getEquipSkillChangeLabel(item: { skillChangeKey?: string } | null | undefined): string {
   const def = getSkillChangeEquipDef(item ? item.skillChangeKey : undefined);
-  return def ? `とくぎ変更：${def.skill.name}（${def.charaName}専用）` : '';
+  return def ? `とくぎ変更：${def.skill.name}（${def.charaName}専用・部屋コード対戦では効かない）` : ''; // 2026/12/24修正(周K): 協力スナップショット技・アリーナ自編成では効くため例外は部屋コード対戦だけ
 }
 window.getEquipSkillChangeLabel = getEquipSkillChangeLabel;
 
@@ -1053,14 +1053,14 @@ window.getPlainEquipEffects = getPlainEquipEffects;
 /** 固有効果1つ分の表示文 (数値入り)。装備画面・宝箱表示が使う */
 function plainEquipEffectLabel(eff: PlainEquipEffect): string {
   switch (eff.effectId) {
-    case 'weaknessUp': return '弱点ダメージが15%上がる';
-    case 'weaknessUpStrong': return `弱点ダメージが${Math.round(((eff.weaknessMult || 1) - 1) * 100)}%上がる`;
-    case 'regenPlain': return 'ラウンド終了時、最大HPの5%回復する';
-    case 'regenStrong': return `ラウンド終了時、最大HPの${Math.round((eff.regenPct || 0) * 100)}%とMP${eff.mpRegen || 0}を回復する`;
-    case 'mpRegen': return `ラウンド終了時、MPが${eff.mpRegen || 0}回復する`;
-    case 'reviveOnce': return `戦闘中1回だけ、倒れたときに最大HPの${Math.round((eff.revivePct || 0) * 100)}%で復活する`;
-    case 'statusGuardCounter': return `状態異常を受けず、攻撃されたとき${Math.round((eff.counterChance || 0) * 100)}%でこうげきりょく${Math.round((eff.counterMult || 0) * 100)}%ぶん反撃する（協力・対戦では効かない）`; // 2026/12/24修正(周H): 協力・対戦のスナップショットは装備を持ち込まないため例外を明記
-    case 'partyStartBuff': return `戦闘開始時、みかた全員のこうげきりょくが${eff.buffTurns || 3}ターン${Math.round(((eff.buffMult || 1) - 1) * 100)}%上がる`;
+    case 'weaknessUp': return '弱点ダメージが15%上がる（協力・部屋コード対戦では効かない）'; // 2026/12/24修正(周K): みんなと対戦の自編成では効くため例外は協力・部屋コード対戦
+    case 'weaknessUpStrong': return `弱点ダメージが${Math.round(((eff.weaknessMult || 1) - 1) * 100)}%上がる（協力・部屋コード対戦では効かない）`;
+    case 'regenPlain': return 'ラウンド終了時、最大HPの5%回復する（協力・部屋コード対戦では効かない）';
+    case 'regenStrong': return `ラウンド終了時、最大HPの${Math.round((eff.regenPct || 0) * 100)}%とMP${eff.mpRegen || 0}を回復する（協力・部屋コード対戦では効かない）`;
+    case 'mpRegen': return `ラウンド終了時、MPが${eff.mpRegen || 0}回復する（協力・部屋コード対戦では効かない）`;
+    case 'reviveOnce': return `戦闘中1回だけ、倒れたときに最大HPの${Math.round((eff.revivePct || 0) * 100)}%で復活する（協力・部屋コード対戦では効かない）`;
+    case 'statusGuardCounter': return `状態異常を受けず、攻撃されたとき${Math.round((eff.counterChance || 0) * 100)}%でこうげきりょく${Math.round((eff.counterMult || 0) * 100)}%ぶん反撃する（協力・部屋コード対戦では効かない）`; // 2026/12/24修正(周K): みんなと対戦の自編成では効くため、周Hの「対戦」を部屋コード対戦に特定
+    case 'partyStartBuff': return `戦闘開始時、みかた全員のこうげきりょくが${eff.buffTurns || 3}ターン${Math.round(((eff.buffMult || 1) - 1) * 100)}%上がる（協力・みんなと対戦・部屋コード対戦では効かない）`; // 戦闘開始効果は協力・アリーナで適用されない(battle-ui)
     default: return '特別な効果';
   }
 }
@@ -1070,16 +1070,16 @@ window.plainEquipEffectLabel = plainEquipEffectLabel;
 function effectEquipDefLabel(def: EffectEquipDef): string {
   switch (def.effectId) {
     case 'nutrientBoost':
-      return `戦闘開始時、ランダムで栄養素が${def.nutrientCount || 1}つ増える`;
+      return `戦闘開始時、ランダムで栄養素が${def.nutrientCount || 1}つ増える（協力・みんなと対戦・部屋コード対戦では効かない）`;
     case 'startAtkBuff':
-      return `戦闘開始時、こうげきりょくが${def.buffTurns || 2}ターン${Math.round(((def.buffMult || 1) - 1) * 100)}%上がる`;
+      return `戦闘開始時、こうげきりょくが${def.buffTurns || 2}ターン${Math.round(((def.buffMult || 1) - 1) * 100)}%上がる（協力・みんなと対戦・部屋コード対戦では効かない）`;
     case 'startSpdBuff':
-      return `戦闘開始時、すばやさが${def.buffTurns || 3}ターン${Math.round(((def.buffMult || 1) - 1) * 100)}%上がる`;
+      return `戦闘開始時、すばやさが${def.buffTurns || 3}ターン${Math.round(((def.buffMult || 1) - 1) * 100)}%上がる（協力・みんなと対戦・部屋コード対戦では効かない）`;
     case 'regen':
     case 'gateRegen':
-      return `ラウンド終了時、最大HPの${Math.round((def.regenPct || 0) * 100)}%とMP${def.mpRegen || 0}を回復する`;
+      return `ラウンド終了時、最大HPの${Math.round((def.regenPct || 0) * 100)}%とMP${def.mpRegen || 0}を回復する（協力・部屋コード対戦では効かない）`;
     case 'atkDownOnHit':
-      return `こうげき時${Math.round((def.debuffChance || 0) * 100)}%で、てきのこうげきりょくを${def.debuffTurns || 3}ターン${Math.round((1 - (def.debuffMult || 1)) * 100)}%下げる`;
+      return `こうげき時${Math.round((def.debuffChance || 0) * 100)}%で、てきのこうげきりょくを${def.debuffTurns || 3}ターン${Math.round((1 - (def.debuffMult || 1)) * 100)}%下げる（協力・部屋コード対戦では効かない）`;
     default:
       return getEquipSpecialEffectLabel(def.effectId);
   }
@@ -1106,9 +1106,9 @@ function getEquipEffectLabels(item: { rarity?: number; part?: string; name?: str
   // 2026/12/09 追加(星5は最強格): 星5の部位ごとの既存効果も表示する
   // 2026/12/13 変更(確率標準B): 各25%→15%。判定側 (battle-commands.ts /
   // battle-ui.ts) と同じ定数 STAR5_PART_PROC_CHANCE から作る
-  if (item.rarity === 5 && item.part === '頭') labels.push(`通常攻撃時${Math.round(STAR5_PART_PROC_CHANCE * 100)}%でもう1回こうげきする`);
-  if (item.rarity === 5 && item.part === '服') labels.push(`攻撃されたとき${Math.round(STAR5_PART_PROC_CHANCE * 100)}%でダメージが半分になる`);
-  if (item.rarity === 5 && item.part === '足') labels.push(`${Math.round(STAR5_PART_PROC_CHANCE * 100)}%で先制こうどうになる`);
+  if (item.rarity === 5 && item.part === '頭') labels.push(`通常攻撃時${Math.round(STAR5_PART_PROC_CHANCE * 100)}%でもう1回こうげきする（協力・部屋コード対戦では効かない）`);
+  if (item.rarity === 5 && item.part === '服') labels.push(`攻撃されたとき${Math.round(STAR5_PART_PROC_CHANCE * 100)}%でダメージが半分になる（協力・部屋コード対戦では効かない）`);
+  if (item.rarity === 5 && item.part === '足') labels.push(`${Math.round(STAR5_PART_PROC_CHANCE * 100)}%で先制こうどうになる（協力・部屋コード対戦では効かない）`);
   return labels;
 }
 window.getEquipEffectLabels = getEquipEffectLabels;
@@ -1141,12 +1141,12 @@ interface SignatureEquipDef {
   captureHoldRate: number;
 }
 const SIGNATURE_EQUIP_DEFS: SignatureEquipDef[] = [
-  { key: 'cacaoFragment', speciesName: 'チョコドロップ',   name: 'カカオのかけら',   icon: '🍫', effectId: 'darkSkillUp', effectDesc: '闇のとくぎの威力が 少し上がる',           dropRate: 0.12, captureHoldRate: 0.15 },
-  { key: 'mochiCharm',    speciesName: '大福おばけ',       name: 'もちもちお守り',   icon: '🍡', effectId: 'bindSticky',  effectDesc: '足止め・こうげきダウンの命中率+25%。足止めが長く効くことも',       dropRate: 0.12, captureHoldRate: 0.15 },
-  { key: 'berryTiara',    speciesName: 'いちごタルト姫',   name: 'ベリーのティアラ', icon: '👑', effectId: 'healUp',      effectDesc: '回復のとくぎの回復量が 少し上がる',         dropRate: 0.12, captureHoldRate: 0.15 },
-  { key: 'crabMedal',     speciesName: 'カニマン',         name: 'ハサミの勲章',     icon: '🏅', effectId: 'tauntGuard',  effectDesc: '挑発している間、受けるダメージが 少し減る', dropRate: 0.12, captureHoldRate: 0.15 },
-  { key: 'sauceManual',   speciesName: 'たこやき一舟ボンバー', name: 'ソースの極意書',   icon: '📖', effectId: 'aoeSkillUp',  effectDesc: '全体攻撃のとくぎの威力が 少し上がる',       dropRate: 0.12, captureHoldRate: 0.15 },
-  { key: 'ankoShuriken',  speciesName: 'たい焼き忍者',     name: 'あんこの手裏剣',   icon: '🥷', effectId: 'confuseUp',   effectDesc: 'こんらんを付ける確率が 少し上がる',         dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'cacaoFragment', speciesName: 'チョコドロップ',   name: 'カカオのかけら',   icon: '🍫', effectId: 'darkSkillUp', effectDesc: '闇のとくぎの威力が 少し上がる（協力・部屋コード対戦では効かない）',           dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'mochiCharm',    speciesName: '大福おばけ',       name: 'もちもちお守り',   icon: '🍡', effectId: 'bindSticky',  effectDesc: '足止め・こうげきダウンの命中率+25%。足止めが長く効くことも（協力・部屋コード対戦では効かない）',       dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'berryTiara',    speciesName: 'いちごタルト姫',   name: 'ベリーのティアラ', icon: '👑', effectId: 'healUp',      effectDesc: '回復のとくぎの回復量が 少し上がる（協力・部屋コード対戦では効かない）',         dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'crabMedal',     speciesName: 'カニマン',         name: 'ハサミの勲章',     icon: '🏅', effectId: 'tauntGuard',  effectDesc: '挑発している間、受けるダメージが 少し減る（協力・部屋コード対戦では効かない）', dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'sauceManual',   speciesName: 'たこやき一舟ボンバー', name: 'ソースの極意書',   icon: '📖', effectId: 'aoeSkillUp',  effectDesc: '全体攻撃のとくぎの威力が 少し上がる（協力・部屋コード対戦では効かない）',       dropRate: 0.12, captureHoldRate: 0.15 },
+  { key: 'ankoShuriken',  speciesName: 'たい焼き忍者',     name: 'あんこの手裏剣',   icon: '🥷', effectId: 'confuseUp',   effectDesc: 'こんらんを付ける確率が 少し上がる（協力・部屋コード対戦では効かない）',         dropRate: 0.12, captureHoldRate: 0.15 },
 ];
 function getSignatureEquipDef(key: string | null | undefined): SignatureEquipDef | null {
   if (!key) return null;
@@ -1442,7 +1442,7 @@ const SKILL_ATTACK_POWER_BONUS = 1.3;
  */
 const ALL_ATTACKS_AOE_NORMAL_MULT = 0.55;
 const ALL_ATTACKS_AOE_SKILL_MULT = 0.8;
-const ALL_ATTACKS_AOE_DESC = 'とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（対戦では単体）';
+const ALL_ATTACKS_AOE_DESC = 'とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（部屋コード対戦では単体）'; // 2026/12/24修正(周K): 協力・みんなと対戦でも全体のため例外を特定
 function isAllAttacksAoeType(type: any, typeName?: string): boolean {
   if (type && type.allAttacksAoe) return true;
   const name = typeName || (type && type.name);

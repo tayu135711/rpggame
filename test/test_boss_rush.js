@@ -399,7 +399,7 @@ check('ゲートマントの継続回復は効果つき装備の中で最上位 
 check('ゲートマントは宝箱の目玉プールに入っていない', !mazeGenerate.includes('gateMantle'));
 check('継続回復の発動は効果つき装備の regenPct/mpRegen を合算する経路に乗る',
   party.includes('function applyEquipRegenTick') && party.includes('getFighterEquipEffects(fighter).forEach'));
-check('効果文が18%+MP6と一致する', config.includes("gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する'"));
+check('効果文が18%+MP6と一致する', config.includes("gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する"));
 
 // ---- 読み込み一覧 ----
 console.log('\n[読み込み一覧]');

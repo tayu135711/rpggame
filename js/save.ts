@@ -1683,6 +1683,13 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/15 修正(セーブ夜間点検): 部位が引けない装備は読み飛ばし、レア度は
     // 1〜5の整数、ボーナスは有限数へ丸める。範囲外レア度で全体が読めなくなったり、
     // ボーナスNaNで能力値がNaN化したりする経路を塞ぐ。id重複も読み飛ばす。
+    // 2026/12/24修正(周F境界値): 旧版で文字列IDで付与された「旅人の守り」だけは
+    // 数値IDへ変換して救済する(それ以外の文字列IDは従来どおり読み飛ばす)。
+    if (it && typeof it === 'object' && typeof (it as any).id === 'string'
+      && (it as any).id.startsWith('equip-traveler-charm-') && (it as any).name === '旅人の守り') {
+      const rescued = Number((it as any).id.slice('equip-traveler-charm-'.length));
+      (it as any).id = Number.isFinite(rescued) && rescued > 0 ? rescued : Date.now() + Math.random();
+    }
     if (!it || typeof it !== 'object' || typeof (it as any).id !== 'number' || !Number.isFinite((it as any).id)) return;
     if (!(['頭', '服', '足'] as string[]).includes((it as any).part)) return;
     const equipId = Math.floor((it as any).id);

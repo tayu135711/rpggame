@@ -5048,7 +5048,14 @@ if (btnRun) {
       }
 
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.fleeSuccess === 'function') window.SFX.fleeSuccess();
+      // 2026/12/24修正(周P): 増援(meshなし)をねらって逃げると、フィールドの
+      // 種敵だけが主人公のそばに追跡状態で残っていた。戦闘に参加した
+      // フィールド敵は全員引き離す(逃走成功率・距離は不変)。
       const fledEnemy = e;
+      const fledFieldEnemies = Array.from(new Set([
+        ...(battleState.enemies || []).filter((en: any) => en?.mesh),
+        ...(fledEnemy && fledEnemy.mesh ? [fledEnemy] : []),
+      ]));
       // 2026/12/16 修正(loop13): 終了は実時間固定1200msではなく仮想時計基準。
       // 逃走モーション長(FLEE_MOTION_MS)を wait の換算(/1.15)で待つと、
       // 倍速・スローでもモーションの終わりに合わせて戦闘が終わる。
@@ -5056,7 +5063,9 @@ if (btnRun) {
         ? (window as any).FLEE_MOTION_MS : 1100;
       await wait(fleeMotionMs / 1.15);
       if (!battleState) return;
-      if (typeof window.pushEnemyAway === 'function') window.pushEnemyAway(fledEnemy);
+      if (typeof window.pushEnemyAway === 'function') {
+        fledFieldEnemies.forEach((en: any) => window.pushEnemyAway(en));
+      }
       battleActionVariant = 'default';
       battleCameraActionLocked = false;
       // 2026/12/02 追加(技ログ): 逃げたことを控えてから戦闘を終える。OFFなら何もしない。

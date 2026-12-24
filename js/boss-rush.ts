@@ -371,6 +371,11 @@ function finishBossRushRun(reason: 'clear' | 'wipe' | 'interrupt'): void {
  */
 function onBossRushVictory(e: any): void {
   if (!bossRushRun.active) return;
+  // 2026/12/24修正(周P): 同じ戦いの勝利が重なって届いても、連勝・節目・
+  // 制覇報酬を二度数えない。次の戦いが出現すると wins と fightIndex がそろう。
+  if (bossRushRun.wins !== bossRushRun.fightIndex) return;
+  if (e && typeof e.bossRushFight === 'number'
+    && e.bossRushFight !== bossRushRun.fightIndex + 1) return;
   bossRushRun.wins += 1;
   const wins = bossRushRun.wins;
   if (wins > bossRushRecord.bestStreak) bossRushRecord.bestStreak = wins;

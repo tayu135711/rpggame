@@ -2806,7 +2806,9 @@ function animate() {
     if (typeof updateStage12Room5Pitfall === 'function') updateStage12Room5Pitfall(dt);
     if (typeof updateStage12BogAnimations === 'function') updateStage12BogAnimations(dt);
     // 2026/08/16 追加: 装飾の人魂(will-o-wisp)を漂わせる
-    if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {
+    // 2026/12/24 修正(周O): ステージ12を離れた後は破棄済みの人魂を動かさない
+    if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length
+      && typeof currentStageNo !== 'undefined' && currentStageNo === 12) {
       updateWillOWisps(stage12Wisps, dt);
     }
     updateExploration();
@@ -2904,7 +2906,8 @@ function animate() {
       const weatherVisionMult = (typeof window.getWeatherVisionMult === 'function') ? window.getWeatherVisionMult() : 1;
       // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5で精霊の光を持つと敵の感知範囲が少し広がる
       const spiritVisionMult = (typeof (window as any).getStage5SpiritVisionMult === 'function') ? (window as any).getStage5SpiritVisionMult() : 1;
-      const canSeePlayer = !e.isGuardBoss && !(e as any).onStage6Plate && dirLen <= (e.visionRange ?? 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
+      const inFleeGrace = typeof e.fleeGraceUntil === 'number' && performance.now() < e.fleeGraceUntil;
+      const canSeePlayer = !e.isGuardBoss && !inFleeGrace && !(e as any).onStage6Plate && dirLen <= (e.visionRange ?? 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。
@@ -2924,7 +2927,7 @@ function animate() {
             { duration: 5200 });
         }
       }
-      const isChasing = !isFleeing && (canSeePlayer || (e.wasChasing && dirLen < 3.6 && isLineOfSightClear(
+      const isChasing = !inFleeGrace && !isFleeing && (canSeePlayer || (e.wasChasing && dirLen < 3.6 && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       )));
 
@@ -3933,8 +3936,21 @@ function pushEnemyAway(enemy: any) {
     enemy.mesh.position.x = nx;
     enemy.mesh.position.z = nz;
   }
+  // 2026/12/24修正(周P): 引き離しても主人公を向いたままだと、視界内なので
+  // 次のフレームで即追跡へ戻っていた。背を向けて待機姿勢へ戻し、徘徊先も
+  // 現在地に置く。戦闘終了直後のエンカウント猶予と同じ間だけ再追跡しない。
+  enemy.mesh.rotation.y = Math.atan2(dx, dz);
   enemy.wasChasing  = false;
+  enemy.returningHome = false;
   enemy.wanderTimer = 1.5 + Math.random(); // すぐには新しい徘徊行動を始めない
+  if (enemy.wanderTarget && typeof enemy.wanderTarget.set === 'function') {
+    enemy.wanderTarget.set(enemy.mesh.position.x, 0, enemy.mesh.position.z);
+  } else if (enemy.wanderTarget) {
+    enemy.wanderTarget.x = enemy.mesh.position.x;
+    enemy.wanderTarget.z = enemy.mesh.position.z;
+  }
+  const fleeGraceMs = typeof window.ENCOUNTER_GRACE_MS === 'number' ? window.ENCOUNTER_GRACE_MS : 1400;
+  enemy.fleeGraceUntil = performance.now() + fleeGraceMs;
   enemy.alertMarkerOn = false;
   // ループ31: 「！」は即時に隠さず、探索再開後の包絡で薄める
 }

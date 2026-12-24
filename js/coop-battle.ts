@@ -2483,7 +2483,10 @@ function coopTrimBotsToSlots(): boolean {
   const s = coopSession;
   if (!s || !coopIsHost()) return false;
   let trimmed = false;
-  while (coopBotSlotsAvailable(s.members.length, s.bots.length) < 0 && s.bots.length) {
+  // 2026/12/24 修正(周N): coopBotSlotsAvailable は0で止まるため <0 は
+  // 永遠に成立せず、人が増えてもボットが外れなかった(ホスト5体・ゲストは
+  // 枠外ボットを捨てるため人数がずれ、結果が受け付けられず止まる)。
+  while (s.members.length + s.bots.length > COOP_MAX_SLOTS && s.bots.length) {
     s.bots.pop();
     trimmed = true;
   }
@@ -3596,7 +3599,9 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     codeInput.addEventListener('focus', () => codeInput.select());
     codeRow.append(codeInput, coopBtn('コピー', () => coopCopyRoomCode(codeInput), 'btn coop-copy-btn'));
     roomPanel.append(codeRow);
-    roomPanel.append(coopP(`${s.members.length}/4人${isHost ? '・あなたはホスト' : ''}。コードを友達に教えて呼ぼう。`, 'coop-room-note'));
+    // 2026/12/24 修正(周N): ここは接続メンバー数、メンバー欄はボット込みの
+    // 人数。同じ「/4人」だと食い違って見えるため、こちらはメンバーと明記。
+    roomPanel.append(coopP(`メンバー${s.members.length}/4人${isHost ? '・あなたはホスト' : ''}。コードを友達に教えて呼ぼう。`, 'coop-room-note'));
   }
   body.append(roomPanel);
 
@@ -3744,10 +3749,11 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
 
   // 自分の参加キャラ選択
   const pickSection = coopDiv('coop-lobby-section');
-  pickSection.append(coopStepTitle(0, s.format === 'single' ? 'あなたの参加キャラ（1体選ぶ）' : 'あなたの参加キャラ'));
+  // 全快の案内は行を増やさず見出しに入れる(スマホ横持ちでカードが隠れないため)
+  pickSection.append(coopStepTitle(0, s.format === 'single' ? 'あなたの参加キャラ（1体選ぶ・HP・MP全快）' : 'あなたの参加キャラ（HP・MP全快）'));
   const myFighters = coopMyFighters();
   if (!myFighters.length) {
-    pickSection.append(coopP('参加できるキャラがいません。島に戻って仲間を回復させてから来てね。'));
+    pickSection.append(coopP('参加できるキャラがいません。仲間を増やしてから来てね。'));
   } else {
     const pickGrid = coopDiv('coop-fighter-grid');
     for (const f of myFighters) {
@@ -3773,7 +3779,10 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
       }
       const info = coopDiv('coop-fighter-info');
       info.append(coopDiv('coop-fighter-name', `${f.name}　Lv${f.level}`));
-      info.append(coopDiv('coop-fighter-stats', `HP ${Math.round(f.hp ?? f.maxHp)}/${Math.round(f.maxHp)}　MP ${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp ?? 0)}`));
+      // 2026/12/24 修正(周N): 参加スナップショットはHP・MP全快で作られ
+      // 戦闘開始時も全快になるのに、カードは現在のHP・MPを出していた
+      // (倒れているキャラがHP0のまま参加するように見えた)。表示を実判定へ。
+      info.append(coopDiv('coop-fighter-stats', `HP ${Math.round(f.maxHp)}/${Math.round(f.maxHp)}　MP ${Math.round(f.maxMp ?? 0)}/${Math.round(f.maxMp ?? 0)}`));
       info.append(coopDiv('coop-fighter-skill', `とくぎ：${coopFighterSkillName(f)}`));
       card.append(info);
       if (s.format === 'party') card.disabled = true;
@@ -3890,7 +3899,10 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean, step = 5): HTMLEl
     const candFightersText = document.createElement('span');
     // 2026/12/10 修正(QA回帰確認): 帯の判定は形式の上限で切り捨てたLv合計で
     // 行うため、表示も同じ基準にする(1体戦で表示と呼べない理由の数値がずれない)
-    candFightersText.textContent = `Lv合計 ${coopBotCandidateLevelTotal(cand, s.format)}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`;
+    // 2026/12/24 修正(周N): 1体戦で参加するのは先頭1体だけなのに候補行は
+    // 登録編成全員の名前を出していた(Lv合計は1体分)。名前も参加分だけに。
+    const shownParty = s.format === 'single' ? party.slice(0, 1) : party;
+    candFightersText.textContent = `Lv合計 ${coopBotCandidateLevelTotal(cand, s.format)}：${shownParty.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`;
     candFightersLine.append(candFightersText);
     info.append(candFightersLine);
     const verdict = coopBotCandidateVerdict(cand, ownTotal, s.format, s.botParties);
@@ -4045,6 +4057,9 @@ function coopHandleDisconnect(session: CoopSession, code: number): void {
     if (session.state && session.state.finished) return;
     session.aborted = true;
     session.playing = false;
+    // 2026/12/24 修正(周N): 再生中に切断すると再生終了時の待機復帰が
+    // 走らず、強調で前に出た味方がそのまま残った。切断表示の前に戻す。
+    coopResetAllyHighlight();
     coopShowBattleDisconnectPanel(code);
     return;
   }
@@ -4770,11 +4785,14 @@ function coopUpdateInfoBar(): void {
   }));
   const allEntries = [...memberEntries, ...botEntries];
   const doneCount = allEntries.filter((e) => e.status === '選択済み').length;
+  // 2026/12/24 修正(周N): 離脱・戦闘不能の人は選択しないため、分母に
+  // 入れると「選択済み」が全員分に届かない表示になっていた。
+  const selectableCount = allEntries.filter((e) => e.status !== '離脱' && e.status !== '戦闘不能').length;
   const retiredCount = allEntries.filter((e) => e.status === '離脱').length;
   const downCount = allEntries.filter((e) => e.status === '戦闘不能').length;
   const summaryParts: string[] = [];
   if (s.playing) summaryParts.push('行動中');
-  else summaryParts.push(`選択済み ${doneCount}/${allEntries.length}人`);
+  else summaryParts.push(`選択済み ${doneCount}/${selectableCount}人`);
   if (retiredCount > 0) summaryParts.push(`離脱 ${retiredCount}人`);
   if (downCount > 0) summaryParts.push(`戦闘不能 ${downCount}人`);
   const summary = `<span class="coop-member-summary">${summaryParts.join('・')}</span>`;
@@ -6500,6 +6518,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _botCandidateTotal: coopBotCandidateLevelTotal,
   _ownLevelTotal: coopOwnLevelTotal,
   _trimBotsOutOfBand: coopTrimBotsOutOfBand,
+  _trimBotsToSlots: coopTrimBotsToSlots,
   _removeBot: coopRemoveBot,
   _recordStamp: coopRecordStamp,
   _currentStamp: coopCurrentStamp,

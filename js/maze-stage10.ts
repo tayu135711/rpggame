@@ -499,6 +499,10 @@ function cancelAltarReturnTimer(): void {
   if (altarReturnTimer) { altarReturnTimer.cancel(); altarReturnTimer = null; }
   if (altarReturnTimeoutId) { clearTimeout(altarReturnTimeoutId); altarReturnTimeoutId = null; }
 }
+// 2026/12/24修正(周P): 島へ戻る経路(island-stage.ts)からも実タイマーを止める。
+// 旧ハンドルだけ消しても保留つきタイマーは残り、次の通常ボス宝箱まで
+// 試練の帰還待ちとして扱ってしまうため、取消し自体を公開する。
+(window as any).cancelAltarReturnTimer = cancelAltarReturnTimer;
 
 /** 祭壇自動帰還の待ちを消費しない状態か(会話・確認・フィールドメニュー中) */
 function altarReturnHeld(): boolean {
@@ -830,6 +834,7 @@ function enterExArena(exIdx: number) {
   // 前のEX戦の自動帰還が残っていたら止める(新しいアリーナから祭壇へ戻されない)
   cancelAltarReturnTimer();
   clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない
+  (window as any).exBossReturnPending = false;
   currentStageNo = 10;
   currentMapMode = 'bossArena';
   if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';
@@ -938,6 +943,9 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
   const ex = EX_STAGES[exIdx];
   const st = exStageState[exIdx];
   if (!ex || !st) return;
+  // 2026/12/24修正(周P): 同じ勝利で重なって呼ばれても、宝箱・帰還予約・
+  // 解放案内を二重に作らない。入場時と島帰還時に保留は必ず落とす。
+  if ((window as any).exBossReturnPending === true) return;
   const wasCleared = st.cleared;
   st.cleared = true;
 

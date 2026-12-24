@@ -192,6 +192,10 @@ const animSrc = fxSrc.slice(animStart, animEnd);
 const blendStart = fxSrc.indexOf('function residentBlend(');
 const blendEnd = fxSrc.indexOf('\n}\n', blendStart) + 3;
 const blendSrc = fxSrc.slice(blendStart, blendEnd);
+// loop9追随: パーツ開始角・姿勢ブレンドの補助も一緒に抽出する
+const poseHelperStart = fxSrc.indexOf('function applyPoseBlendFrom(');
+const poseHelperEnd = fxSrc.indexOf('\n}\n', fxSrc.indexOf('function clearCompetingAnimsForDown(')) + 3;
+const poseHelperSrc = fxSrc.slice(poseHelperStart, poseHelperEnd);
 const clock = { t: 100000 };
 const elementFxCalls = [];
 const actx = {
@@ -214,7 +218,7 @@ const actx = {
   SFX: { attack: () => {} },
 };
 vm.createContext(actx);
-vm.runInContext(strip('anim.ts', profileSrc + '\n' + blendSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
+vm.runInContext(strip('anim.ts', profileSrc + '\n' + blendSrc + '\n' + poseHelperSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
 
 function makeAllyMesh(profile) {
   const g = new THREE.Group();
@@ -268,6 +272,7 @@ const hitCtx = {
   triggerCameraShake: () => {}, triggerBattleFlash: () => {}, spawnImpactDust: () => {},
   SFX: { hitByDamage: () => {} },
   characterMotionProfileForMesh: (m) => m.userData.characterMotionProfile,
+  capturePartPoseStart: () => null, // loop9: 被弾パーツ開始角の控え
 };
 vm.createContext(hitCtx);
 vm.runInContext(strip('hit.ts', hitFnSrc) + '\nthis.trigger = triggerHitReaction;', hitCtx);
@@ -400,6 +405,7 @@ const hitCtx2 = {
   spawnImpactBurstFX: () => {},
   SFX: { hitByDamage: () => {} },
   characterMotionProfileForMesh: (m) => m.userData.characterMotionProfile,
+  capturePartPoseStart: () => null, // loop9: 被弾パーツ開始角の控え
 };
 vm.createContext(hitCtx2);
 vm.runInContext(strip('hit2.ts', hitFnSrc) + '\nthis.trigger = triggerHitReaction;', hitCtx2);

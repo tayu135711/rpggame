@@ -81,7 +81,9 @@ function captureIdleReturnPose(mesh: any): any {
     armL: rotOf(mesh.userData.armL), armR: rotOf(mesh.userData.armR),
     legL: rotOf(mesh.userData.legL), legR: rotOf(mesh.userData.legR),
     parts: parts.map((part: any) => part && part.node
-      ? { node: part.node, rotation: rotOf(part.node), positionY: part.node.position.y } : null),
+      ? { node: part.node, rotation: rotOf(part.node),
+          positionY: part.node.position.y,
+          position: { x: part.node.position.x, y: part.node.position.y, z: part.node.position.z } } : null),
   };
 }
 function beginIdleReturnBlend(mesh: any): void {
@@ -99,8 +101,16 @@ function markNonIdleForReturnBlend(mesh: any): void {
 function applyIdleReturnBlend(mesh: any): void {
   const blend = mesh && mesh.userData ? mesh.userData._idleReturnBlend : null;
   if (!blend) return;
-  const t = Math.min(1, Math.max(0, (battleNow() - blend.start) / 420));
-  if (t >= 1) { delete mesh.userData._idleReturnBlend; return; }
+  if (applyPoseBlendFrom(mesh, blend, 420)) delete mesh.userData._idleReturnBlend;
+}
+/** loop9: 控えた姿勢(from)から、このフレームに決まった姿勢へ補間する。
+ * 待機復帰(420ms)と攻撃上書き(200ms)で共用。終わったら true。
+ * 本体・腕脚・パーツの回転(x/y/z)と位置(x/y/z)・大きさを含む。
+ * 着弾時刻・攻撃時間は変えない(姿勢の見え方だけ)。 */
+function applyPoseBlendFrom(mesh: any, blend: any, durationMs: number): boolean {
+  if (!mesh || !blend || !blend.from) return true;
+  const t = Math.min(1, Math.max(0, (battleNow() - blend.start) / Math.max(1, durationMs)));
+  if (t >= 1) return true;
   const e = t * t * (3 - 2 * t); // smoothstep
   const from = blend.from;
   const lerp = (a: number, b: number) => a + (b - a) * e;
@@ -123,8 +133,97 @@ function applyIdleReturnBlend(mesh: any): void {
   (from.parts || []).forEach((saved: any) => {
     if (!saved || !saved.node) return;
     blendRotation(saved.node, saved.rotation);
-    saved.node.position.y = lerp(saved.positionY, saved.node.position.y);
+    if (saved.position) {
+      saved.node.position.x = lerp(saved.position.x, saved.node.position.x);
+      saved.node.position.y = lerp(saved.position.y, saved.node.position.y);
+      saved.node.position.z = lerp(saved.position.z, saved.node.position.z);
+    } else {
+      saved.node.position.y = lerp(saved.positionY, saved.node.position.y);
+    }
   });
+  return false;
+}
+
+/** loop9: パーツ・腕脚の開始角度を控える。被弾・防御・反撃の受け止め・
+ * かばう構え・ため開始・まねるはパーツを基準角度からの絶対値で書くため、
+ * 待機や前のモーションで振れていた角度から開始1フレームで跳んでいた。 */
+function capturePartPoseStart(mesh: any): any {
+  const ud = (mesh && mesh.userData) || {};
+  const parts: any[] = Array.isArray(ud.motionParts) ? ud.motionParts : [];
+  const limb = (node: any) => (node && node.rotation)
+    ? { x: node.rotation.x, z: node.rotation.z } : null;
+  return {
+    parts: parts.map((part: any) => (part && part.node && part.node.rotation)
+      ? { x: part.node.rotation.x, y: part.node.rotation.y, z: part.node.rotation.z,
+          posY: part.node.position.y } : null),
+    armL: limb(ud.armL), armR: limb(ud.armR),
+    legL: limb(ud.legL), legR: limb(ud.legR),
+  };
+}
+/** 開始角度から、このフレームに書かれた目標角度へ k(0〜1) で寄せる。
+ * writeX/writeZ/writeY はその姿勢が実際に書く軸だけを指定する
+ * (書かない軸を寄せると前フレームの値へ引き戻してしまうため)。 */
+function blendPartPoseStart(mesh: any, start: any, k: number,
+  writeX: (role: string) => boolean,
+  writeZ?: (role: string) => boolean,
+  writeY?: (role: string) => boolean): void {
+  if (!mesh || !mesh.userData || !start || k >= 1) return;
+  const e = Math.max(0, Math.min(1, k));
+  const parts: any[] = Array.isArray(mesh.userData.motionParts) ? mesh.userData.motionParts : [];
+  parts.forEach((part: any, i: number) => {
+    const saved = start.parts && start.parts[i];
+    if (!part || !part.node || !saved) return;
+    if (writeX(part.role)) part.node.rotation.x = saved.x + (part.node.rotation.x - saved.x) * e;
+    if (writeZ && writeZ(part.role)) part.node.rotation.z = saved.z + (part.node.rotation.z - saved.z) * e;
+    if (writeY && writeY(part.role)) part.node.position.y = saved.posY + (part.node.position.y - saved.posY) * e;
+  });
+}
+/** loop9: ひんし・撃破の遷移でパーツ・腕脚を基準姿勢へ補間する。
+ * 振り切った武器・腕が倒れた体に凍結して残らないようにする。 */
+function applyPartPoseReturn(mesh: any, start: any, ease: number): void {
+  if (!mesh || !mesh.userData || !start) return;
+  const e = Math.max(0, Math.min(1, ease));
+  const lerp = (a: number, b: number) => a + (b - a) * e;
+  const parts: any[] = Array.isArray(mesh.userData.motionParts) ? mesh.userData.motionParts : [];
+  const partNodes = new Set<any>();
+  parts.forEach((part: any, i: number) => {
+    const saved = start.parts && start.parts[i];
+    if (!part || !part.node) return;
+    partNodes.add(part.node);
+    if (!saved) return;
+    part.node.rotation.x = lerp(saved.x, part.baseX);
+    part.node.rotation.y = lerp(saved.y, part.baseY);
+    part.node.rotation.z = lerp(saved.z, part.baseZ);
+    part.node.position.y = lerp(saved.posY, part.basePosY);
+  });
+  const sakuraBases = mesh.userData.sakuramochiPartBases;
+  const heroBase = mesh.userData.heroArmBase;
+  const limbReturn = (node: any, saved: any, targetX: number, targetZ: number) => {
+    if (!node || !node.rotation || !saved || partNodes.has(node)) return;
+    node.rotation.x = lerp(saved.x, targetX);
+    node.rotation.z = lerp(saved.z, targetZ);
+  };
+  limbReturn(mesh.userData.armL, start.armL,
+    (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx
+      : (heroBase && typeof heroBase.lx === 'number') ? heroBase.lx : 0,
+    (heroBase && typeof heroBase.lz === 'number') ? heroBase.lz : -0.18);
+  limbReturn(mesh.userData.armR, start.armR,
+    (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx
+      : (heroBase && typeof heroBase.rx === 'number') ? heroBase.rx : 0,
+    (heroBase && typeof heroBase.rz === 'number') ? heroBase.rz : 0.18);
+  limbReturn(mesh.userData.legL, start.legL, 0, start.legL ? start.legL.z : 0);
+  limbReturn(mesh.userData.legR, start.legR, 0, start.legR ? start.legR.z : 0);
+}
+/** loop9: ひんし・撃破の開始時に競合する進行中モーションを消す。
+ * 残すと期限切れの終了処理(着地・連携終了等)が倒れた体へ後から走る。 */
+function clearCompetingAnimsForDown(mesh: any): void {
+  if (!mesh || !mesh.userData) return;
+  for (const k of ['atkAnim', 'hitAnim', 'settleAnim', 'defendAnim', 'counterAnim',
+    'coverAnim', 'coverGatherAnim', 'mimicAnim', 'chargeStartAnim', 'landAnim',
+    'bossSkillChargeAnim', 'victoryAnim', 'coopAnim', 'enterAnim']) {
+    delete mesh.userData[k];
+  }
+  delete mesh.userData._supportMotionResume;
 }
 
 /* 総攻撃は同じ形の粒子を短時間に大量生成するため、形状だけは属性ごとに共有する。
@@ -1271,7 +1370,7 @@ function cancelAllOverlayMotions(): void {
 (window as any).cancelOverlayMotionsForModels = cancelOverlayMotionsForModels;
 (window as any).cancelAllOverlayMotions = cancelAllOverlayMotions;
 
-function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff', skillName?: string): void {
+function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buff', skillName?: string, opts?: { resumeElapsedMs?: number }): void {
   if (!mesh) return;
   mesh.userData = mesh.userData || {};
   mesh.userData.supportMotionCount = (mesh.userData.supportMotionCount || 0) + 1;
@@ -1326,12 +1425,18 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
   // 2026/11/12 追加: 主人公の3Dモデルは、回復・補助のとくぎで「うなずく」動きを流す
   // 2026/12/16 修正(loop13): クリップ(0.67秒)が支援モーション(1650〜2050ms)より
   // 先に終わって待機へ戻っていたため、確定したモーション長を渡す。
-  if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
+  if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function'
+    && !(opts && typeof opts.resumeElapsedMs === 'number' && opts.resumeElapsedMs > 0)) {
     window.playBlockyHeroClip(mesh, 'emote-yes', { durationMs: profile.duration });
   }
   const supportAmp: number = charProfile && typeof charProfile.flavorAmp === 'number' ? charProfile.flavorAmp : 1;
   const supportSpinDir: number = charProfile && charProfile.spinDir === -1 ? -1 : 1;
-  const start = battleNow();
+  // loop9: 再配置で新モデルへ移すときは経過時間を保って再開する。
+  // 発動の山(42%)を二度出さず、終了時刻も元のままにする。
+  const resumeElapsedMs = (opts && typeof opts.resumeElapsedMs === 'number' && opts.resumeElapsedMs > 0)
+    ? Math.min(opts.resumeElapsedMs, Math.max(0, profile.duration - 1)) : 0;
+  const start = battleNow() - resumeElapsedMs;
+  mesh.userData._supportMotionResume = { role, skillName: skillName || null, start, duration: profile.duration };
   // 2026/12/15 夜間点検: 開始時点の跳ね・強調表示を基準として捕捉すると、
   // 終了時に浮いたまま残ったり膨らんだまま戻ったりした。基準は定位置から取り、
   // 開始時点のずれは最初の2割で吸収する。
@@ -1360,7 +1465,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       ? { x: mesh.scale.x, y: mesh.scale.y, z: mesh.scale.z } : null;
   const headGroup = (ud && ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup)) ? ((ud.sakuramochiParts && ud.sakuramochiParts.headGroup) || ud.headGroup) : null;
   const headBase = headGroup ? { x: headGroup.rotation.x, z: headGroup.rotation.z } : null;
-  let steamFired = false;
+  let steamFired = resumeElapsedMs >= profile.duration * 0.42; // loop9: 再開時に湯気を二度出さない
   let blinkSet = false;
   let joySet = false;
   if (isHokuhoku && ud) ud.sakuramochiBuffMotionActive = true;
@@ -1445,6 +1550,7 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
       // 支援の溜め予約を残すとゴーレムのため咆哮が以後ずっと出なくなる
       if (ud && ud.bossSkillChargeAnim && ud.bossSkillChargeAnim.start === start) delete ud.bossSkillChargeAnim;
       if (ud) ud.supportMotionCount = Math.max(0, (ud.supportMotionCount || 1) - 1);
+      if (ud && ud._supportMotionResume && ud._supportMotionResume.start === start) delete ud._supportMotionResume;
       overlayHandle.complete();
       // バフが続いている間は待機でも塩漬けの花を開いたままにする
       if (!cancelled && isHokuhoku && ud && ud.fighter
@@ -4361,8 +4467,15 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
           && (p.role === 'weapon' || p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front')) {
           const idleAngle = p.node.rotation.x;
           p.node.rotation.x = g.fadeFrom.parts[partIdx] + (idleAngle - g.fadeFrom.parts[partIdx]) * fadeSmooth;
-        } else if (p.role === 'weapon') p.node.rotation.x = p.baseX + (-0.85 + Math.sin(elapsed * 30) * 0.03) * poseBlend;
-        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + (-0.55 + Math.sin(elapsed * 30) * 0.02) * poseBlend;
+        } else if (p.role === 'weapon' || p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') {
+          // loop9: 待機角(上書き前の現在値)から構え角へ poseBlend で混合する。
+          // 基準角からの絶対値だと待機の振れから開始時に跳んでいた。
+          const idleAngle = p.node.rotation.x;
+          const target = p.baseX + (p.role === 'weapon'
+            ? (-0.85 + Math.sin(elapsed * 30) * 0.03)
+            : (-0.55 + Math.sin(elapsed * 30) * 0.02));
+          p.node.rotation.x = idleAngle + (target - idleAngle) * poseBlend;
+        }
       });
     }
     if (g.fadeOutStart && g.fadeFrom && mesh.userData.armL && mesh.userData.armR
@@ -4376,8 +4489,13 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
       const sakuraBases = mesh.userData.sakuramochiPartBases;
       const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
       const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
-      mesh.userData.armL.rotation.x = armBaseL + (-0.55 + Math.sin(elapsed * 30) * 0.02) * poseBlend;
-      mesh.userData.armR.rotation.x = armBaseR + (-0.55 - Math.sin(elapsed * 30) * 0.02) * poseBlend;
+      // loop9: 腕も待機角から混合する
+      const idleArmL = mesh.userData.armL.rotation.x;
+      const idleArmR = mesh.userData.armR.rotation.x;
+      mesh.userData.armL.rotation.x = idleArmL
+        + (armBaseL + (-0.55 + Math.sin(elapsed * 30) * 0.02) - idleArmL) * poseBlend;
+      mesh.userData.armR.rotation.x = idleArmR
+        + (armBaseR + (-0.55 - Math.sin(elapsed * 30) * 0.02) - idleArmR) * poseBlend;
     }
     // loop7: 中断フェードの控え用に、適用した構えを記録する
     if (!g.fadeOutStart) {
@@ -4400,6 +4518,7 @@ function playChargeStartMotion(mesh: BattleObject3DLike, element?: string | null
   // 開始時点の腕角度を控え、従来の構え(-0.6)へ包絡で寄せる(ピーク・長さ不変)。
   mesh.userData.chargeStartAnim = {
     start: battleNow(), duration: 700,
+    startPartPose: capturePartPoseStart(mesh), // loop9: パーツ開始角から寄せる
     armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
     armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
   };
@@ -4435,6 +4554,9 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
     mesh.userData.armL.rotation.x = baseL + (-0.6 - baseL) * raise;
     mesh.userData.armR.rotation.x = baseR + (-0.6 - baseR) * raise;
   }
+  blendPartPoseStart(mesh, a.startPartPose, raise,
+    (role) => role === 'weapon' || role === 'armR' || role === 'armL'
+      || role === 'sideR' || role === 'sideL' || role === 'front');
 }
 
 // 2026/12/15 変更(かばう反撃の見せ場): 反撃は460msの短い重ね演出で、
@@ -4628,6 +4750,7 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
   mesh.userData.counterStrikeMs = lastCounterStrikeMs;
   mesh.userData.counterAnim = {
     start: battleNow(), duration, dirX: dx, dirZ: dz, fired: false, heavy,
+    startPartPose: capturePartPoseStart(mesh), // loop9: 受け止めのパーツ開始角
     // 腕の基準は開始時点の姿勢から取る(桜餅・タケオなど基準が0でない形でも崩れない)
     armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
     armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
@@ -4797,6 +4920,12 @@ function updateCounterMotionForMesh(mesh: BattleObject3DLike): void {
     mesh.userData.armL.rotation.x = (a.armLBaseX || 0) + pose.swing * COVER_COUNTER_MOTION.armRatio;
     mesh.userData.armR.rotation.x = (a.armRBaseX || 0) + pose.swing * COVER_COUNTER_MOTION.armRatio;
   }
+  // loop9: 受け止め(brace)区間でパーツを開始角から目標へ寄せる
+  {
+    const bk = Math.min(1, t / COVER_COUNTER_MOTION.braceEndT);
+    blendPartPoseStart(mesh, a.startPartPose, bk * bk * (3 - 2 * bk),
+      (role) => role !== 'legL' && role !== 'legR');
+  }
   if (!a.fired && t >= COVER_COUNTER_MOTION.strikeT) {
     a.fired = true;
     spawnCounterSlashFX(mesh, a.dirX, a.dirZ, !!a.heavy);
@@ -4946,22 +5075,33 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
     // 構え姿勢も盾と一緒に下ろす(腕だけ一瞬で基準へ戻らないように)
     if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.coverAnim
       && !mesh.userData.hitAnim && !mesh.userData.defendAnim && !mesh.userData.chargeGlow) {
-      const poseBlend = (typeof existing.poseBlend === 'number' ? existing.poseBlend : 1) * fadeEnv;
+      // loop9: フェード終わりが基準角で待機角と一致せず次フレームで跳んで
+      // いた。構え角から、このフレームの待機角(上書き前の現在値)へ補間し、
+      // 終わりは待機角に一致させる。
+      const fadeSmooth = fadeT * fadeT * (3 - 2 * fadeT);
+      const poseBlend = (typeof existing.poseBlend === 'number' ? existing.poseBlend : 1);
       const weaponPose = (typeof existing.weaponPoseCur === 'number' ? existing.weaponPoseCur : -0.45) * poseBlend;
       const parts: MotionPart[] | undefined = mesh.userData.motionParts;
       if (parts) {
         for (const part of parts) {
           if (!part.node) continue;
-          if (part.role === 'weapon') part.node.rotation.x = part.baseX + weaponPose;
-          else if (part.role === 'armR' || part.role === 'armL' || part.role === 'sideR' || part.role === 'sideL' || part.role === 'front') part.node.rotation.x = part.baseX - 0.4 * poseBlend;
+          if (part.role === 'weapon' || part.role === 'armR' || part.role === 'armL' || part.role === 'sideR' || part.role === 'sideL' || part.role === 'front') {
+            const idleAngle = part.node.rotation.x;
+            const stanceAngle = part.baseX + (part.role === 'weapon' ? weaponPose : -0.4 * poseBlend);
+            part.node.rotation.x = stanceAngle + (idleAngle - stanceAngle) * fadeSmooth;
+          }
         }
       }
       if (mesh.userData.armL && mesh.userData.armR) {
         const sakuraBases = mesh.userData.sakuramochiPartBases;
         const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
         const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
-        mesh.userData.armL.rotation.x = armBaseL - 0.4 * poseBlend;
-        mesh.userData.armR.rotation.x = armBaseR - 0.4 * poseBlend;
+        const idleArmL = mesh.userData.armL.rotation.x;
+        const idleArmR = mesh.userData.armR.rotation.x;
+        mesh.userData.armL.rotation.x = (armBaseL - 0.4 * poseBlend)
+          + (idleArmL - (armBaseL - 0.4 * poseBlend)) * fadeSmooth;
+        mesh.userData.armR.rotation.x = (armBaseR - 0.4 * poseBlend)
+          + (idleArmR - (armBaseR - 0.4 * poseBlend)) * fadeSmooth;
       }
     }
     if (fadeT >= 1) setStanceGlow(mesh, null);
@@ -5014,13 +5154,16 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
     g.weaponPoseCur = weaponCur + (weaponTarget - weaponCur) * poseK;
   }
   if (stancePoseOpen) {
-    const weaponPose = g.weaponPoseCur * g.poseBlend;
     const parts: MotionPart[] | undefined = mesh.userData.motionParts;
     if (parts) {
       for (const p of parts) {
         if (!p.node) continue;
-        if (p.role === 'weapon') p.node.rotation.x = p.baseX + weaponPose;
-        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.4 * g.poseBlend;
+        if (p.role === 'weapon' || p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') {
+          // loop9: 待機角から構え角へ poseBlend で混合する
+          const idleAngle = p.node.rotation.x;
+          const target = p.baseX + (p.role === 'weapon' ? g.weaponPoseCur : -0.4);
+          p.node.rotation.x = idleAngle + (target - idleAngle) * g.poseBlend;
+        }
       }
     }
     if (mesh.userData.armL && mesh.userData.armR) {
@@ -5028,8 +5171,11 @@ function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
       const sakuraBases = mesh.userData.sakuramochiPartBases;
       const armBaseL = (sakuraBases && sakuraBases.armL && typeof sakuraBases.armL.rx === 'number') ? sakuraBases.armL.rx : 0;
       const armBaseR = (sakuraBases && sakuraBases.armR && typeof sakuraBases.armR.rx === 'number') ? sakuraBases.armR.rx : 0;
-      mesh.userData.armL.rotation.x = armBaseL - 0.4 * g.poseBlend;
-      mesh.userData.armR.rotation.x = armBaseR - 0.4 * g.poseBlend;
+      // loop9: 腕も待機角から混合する
+      const idleArmL = mesh.userData.armL.rotation.x;
+      const idleArmR = mesh.userData.armR.rotation.x;
+      mesh.userData.armL.rotation.x = idleArmL + (armBaseL - 0.4 - idleArmL) * g.poseBlend;
+      mesh.userData.armR.rotation.x = idleArmR + (armBaseR - 0.4 - idleArmR) * g.poseBlend;
     }
   }
 }
@@ -5130,6 +5276,7 @@ function playMimicPose(mesh: BattleObject3DLike): void {
   // 開始角度を控えて従来の構え(-0.65)へ寄せる(ピーク・長さ不変)。
   mesh.userData.mimicAnim = {
     start: battleNow(), duration: 460,
+    startPartPose: capturePartPoseStart(mesh), // loop9: パーツ開始角から寄せる
     armLBaseX: mesh.userData.armL ? mesh.userData.armL.rotation.x : 0,
     armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
   };
@@ -5185,6 +5332,9 @@ function updateMimicPoseForMesh(mesh: BattleObject3DLike): void {
     mesh.userData.armL.rotation.x = baseL + (-0.65 - baseL) * hop;
     mesh.userData.armR.rotation.x = baseR + (-0.65 - baseR) * hop;
   }
+  blendPartPoseStart(mesh, a.startPartPose, hop,
+    (role) => role === 'weapon' || role === 'armR' || role === 'armL'
+      || role === 'sideR' || role === 'sideL' || role === 'front');
 }
 
 // 2026/12/11 追加(新とくぎ3案): かばうの飛び出し。攻撃の予兆に重ねて短く前へ出て、
@@ -5339,6 +5489,7 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
       armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
       toX: mesh.position.x, toZ: mesh.position.z + facing * 0.35,
       leader: mesh, group: [mesh],
+      startPartPose: capturePartPoseStart(mesh), // loop9: 構えパーツ開始角
     };
     return;
   }
@@ -5354,6 +5505,7 @@ function playCoverStepMotion(mesh: BattleObject3DLike, coveredMesh: BattleObject
     armRBaseX: mesh.userData.armR ? mesh.userData.armR.rotation.x : 0,
     toX: target.x, toZ: target.z,
     leader: mesh, group: [mesh],
+    startPartPose: capturePartPoseStart(mesh), // loop9: 構えパーツ開始角
   };
 }
 window.playCoverStepMotion = playCoverStepMotion;
@@ -5399,6 +5551,10 @@ function updateCoverStepForMesh(mesh: BattleObject3DLike): void {
     mesh.userData.armL.rotation.x = baseL + (-0.4 - baseL) * brace;
     mesh.userData.armR.rotation.x = baseR + (-0.4 - baseR) * brace;
   }
+  // loop9: かばう構え(brace)のパーツを開始角から寄せる(戻りも同じ包絡)
+  blendPartPoseStart(mesh, a.startPartPose, brace,
+    (role) => role === 'weapon' || role === 'armR' || role === 'armL'
+      || role === 'sideR' || role === 'sideL' || role === 'front');
 }
 
 /** パーツを3拍子で動かす。技の種類で発動の形を変える */
@@ -5561,7 +5717,22 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   // 本体の動きにキャラごとの味付けを重ねるために、ここで atkAnim に持たせる。
   const characterProfile = characterMotionProfileForMesh(mesh);
 
+  // loop9: 進行中の本体モーションを上書きするときは、現在姿勢から
+  // 200msで新しい攻撃姿勢へ寄せる(着弾時刻・攻撃時間は不変)。
+  // かばう・反撃・まねる・ため開始の加算式が重なっている間は、その
+  // 加算が連続性を担うので二重に寄せない。
+  const overwriteBlend = (() => {
+    const ud = mesh.userData;
+    const additive = ud.coverAnim || ud.coverGatherAnim || ud.counterAnim
+      || ud.mimicAnim || ud.chargeStartAnim;
+    const main = ud.atkAnim || ud.hitAnim || ud.settleAnim || ud.defendAnim
+      || ud.enterAnim || ud.coopAnim || ud.victoryAnim;
+    if (additive || !main) return null;
+    return { start: battleNow(), from: captureIdleReturnPose(mesh) };
+  })();
+
   mesh.userData.atkAnim = {
+    overwriteBlend,
     start:    battleNow(),
     duration,
     dir: atkDir,
@@ -7754,7 +7925,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   const hitProfile = (typeof characterMotionProfileForMesh === 'function')
     ? characterMotionProfileForMesh(mesh)
     : (mesh.userData.characterMotionProfile || { hitStyle: 'recoil', hitAmp: 1, spinDir: 1 });
-  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, big, critical: crit, weak, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
+  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, startPartPose: capturePartPoseStart(mesh), /* loop9: 被弾パーツ開始角 */ big, critical: crit, weak, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
   try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
@@ -7818,7 +7989,7 @@ function triggerDefendMotion(mesh: BattleObject3DLike) {
   const defendProfile = (typeof characterMotionProfileForMesh === 'function')
     ? characterMotionProfileForMesh(mesh)
     : (mesh.userData.characterMotionProfile || { defendStyle: 'crouch', spinDir: 1 });
-  mesh.userData.defendAnim = { start: battleNow(), duration: 700, defendStyle: defendProfile.defendStyle, spinDir: defendProfile.spinDir };
+  mesh.userData.defendAnim = { start: battleNow(), duration: 700, defendStyle: defendProfile.defendStyle, spinDir: defendProfile.spinDir, startPartPose: capturePartPoseStart(mesh) }; // loop9: 防御パーツ開始角
 }
 
 /** 2026/09/03 追加: 敵が倒れた瞬間の消滅演出(縮小しながら少し浮き上がって消える)。
@@ -7987,6 +8158,9 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   if (!mesh) { onComplete(); return; }
   // 支援反応などの overlay が残ると、撃破フェードのあとに定位置へ戻してしまう
   cancelOverlayMotionsForMesh(mesh);
+  // loop9: 競合モーションを消し、パーツ・腕脚は遷移で基準へ戻す
+  const defeatPartStart = capturePartPoseStart(mesh);
+  clearCompetingAnimsForDown(mesh);
   const mats: BattleObject3DLike['material'][] = [];
   mesh.traverse((o) => {
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m));
@@ -8004,9 +8178,11 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   // 小さくなる消滅にせず、最後のセリフの間立たせてから倒れ、黒い靄で終わる。
   // 捕獲成功時は弁当に入って姿が消えている(visible=false)ので対象外。
   const bossFall = !!(mesh.userData && mesh.userData.isBoss && mesh.visible !== false);
+  // loop9: battleStateRef は再配置(placeBattleModels)で撃破演出中モデルを
+  // 残す判定に使う。別の戦闘の残りは残さない。
   mesh.userData.defeatAnim = bossFall
-    ? { start: battleNow(), holdStart: battleNow(), duration: BOSS_DEFEAT_FALL_MOTION.fallMs, mats, matState, onComplete, giantCollapse, bossFall: true, phase: 'hold', claimed: false, mistGroup: null, fallDone: null, impactDone: false, startX: mesh.position.x, startZ: mesh.position.z, startRotY: mesh.rotation.y || 0 } // loop8: 踏み込み位置・向きから定位置へ吸収する
-    : { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse };
+    ? { start: battleNow(), holdStart: battleNow(), duration: BOSS_DEFEAT_FALL_MOTION.fallMs, mats, matState, onComplete, giantCollapse, bossFall: true, phase: 'hold', claimed: false, mistGroup: null, fallDone: null, impactDone: false, startX: mesh.position.x, startZ: mesh.position.z, startRotY: mesh.rotation.y || 0, partStart: defeatPartStart, battleStateRef: (window as any).battleState || null } // loop8: 踏み込み位置・向きから定位置へ吸収する
+    : { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse, partStart: defeatPartStart, battleStateRef: (window as any).battleState || null };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
@@ -8050,6 +8226,9 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
   // 終了処理が体を定位置へ戻して起き上がって見えた。先に overlay を止める
   // (キャンセル側は姿勢を戻さないので、倒れる動きは今の姿勢から始まる)。
   cancelOverlayMotionsForMesh(mesh);
+  // loop9: 競合モーションを消し、パーツ・腕脚は500msで基準へ戻す
+  const faintPartStart = capturePartPoseStart(mesh);
+  clearCompetingAnimsForDown(mesh);
   mesh.userData.fainted = true;
   const mats: BattleObject3DLike['material'][] = [];
   mesh.traverse((o) => {
@@ -8074,6 +8253,7 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
     ? Math.max(0.15, Math.min(1, (typeof faintFirstState.m.opacity === 'number' ? faintFirstState.m.opacity : faintFirstState.opacity) / faintFirstState.opacity))
     : 1;
   mesh.userData.faintAnim = { start: battleNow(), duration: 500, startY: mesh.position.y, startFactor: faintStartFactor,
+    partStart: faintPartStart,
     startX: mesh.position.x, startZ: mesh.position.z,
     startScale: mesh.scale && typeof mesh.scale.x === 'number' ? mesh.scale.x : null,
     startRotY: mesh.rotation.y || 0 }; // 跳躍中でも瞬間落下しない。踏み込み位置・大きさ・向きも500msで基準へ吸収する
@@ -8092,6 +8272,11 @@ function applyFaintFinalPose(mesh: BattleObject3DLike): void {
   if (!mesh) return;
   if (!mesh.userData.fainted) triggerFaintEffect(mesh); // 材質・fainted等の初期化(die再生は直後の最終姿勢適用で終端へ寄せる)
   delete mesh.userData.faintAnim;
+  // loop9: 最終姿勢ではパーツ・腕脚も基準へそろえる(振り切ったまま残さない)
+  if (!mesh.userData.isBlockyHero) {
+    if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
+    applyPartPoseReturn(mesh, capturePartPoseStart(mesh), 1);
+  }
   if (!mesh.userData.isBlockyHero) {
     const faintProfile: any = mesh.userData.characterMotionProfile || null;
     const faintSpin = faintProfile && faintProfile.spinDir === -1 ? -1 : 1;
@@ -8989,6 +9174,7 @@ function updateAttackMotions() {
         mesh.rotation.y = startRotY + rotDelta * absorbE;
         mesh.position.x = (typeof da.startX === 'number' ? da.startX : bx) + (bx - (typeof da.startX === 'number' ? da.startX : bx)) * absorbE;
         mesh.position.z = (typeof da.startZ === 'number' ? da.startZ : bz) + (bz - (typeof da.startZ === 'number' ? da.startZ : bz)) * absorbE;
+        applyPartPoseReturn(mesh, da.partStart, absorbE); // loop9: 420ms吸収でパーツ・腕脚も基準へ
         if (da.phase === 'hold') {
           const holdElapsed = battleNow() - (da.holdStart || da.start);
           if (!da.claimed && holdElapsed >= BOSS_DEFEAT_FALL_MOTION.holdAutoMs) {
@@ -9047,6 +9233,7 @@ function updateAttackMotions() {
         // 前半(〜0.45)で横へゆっくり傾きながら沈み始め、地面に崩れた瞬間(0.45)に
         // 小さい揺れ+土煙。後半はさらに沈み(合計-2.4 = 身長4.3の約56%)ながら薄れて消える。
         // 回転(y)はしない(巨体が回ると間抜けに見えるため)。
+        applyPartPoseReturn(mesh, da.partStart, 1 - Math.pow(1 - Math.min(1, (t * da.duration) / 420), 2)); // loop9
         const tiltT = Math.min(1, t / 0.45);
         const tiltE = 1 - Math.pow(1 - tiltT, 2);
         const sink = t < 0.45 ? (t / 0.45) * 0.5 : 0.5 + ((t - 0.45) / 0.55) * 1.9;
@@ -9072,6 +9259,7 @@ function updateAttackMotions() {
         return;
       }
       const s = baseScale * (1 - t);
+      applyPartPoseReturn(mesh, da.partStart, 1 - Math.pow(1 - t, 2)); // loop9: 480msでパーツ・腕脚を基準へ
       // 2026/12/19 追加: Sketchfab素材6体は倒れ方もそれぞれ変える
       // (480msの長さは不変。スイカバー=後ろへ倒れて潰れる/抹茶アイス=
       // 溶けて広がる/どら焼き=皿ごと横へ滑って回る/カステラ=横へ転がる/
@@ -9169,6 +9357,8 @@ function updateAttackMotions() {
         const fa = mesh.userData.faintAnim;
         const t = Math.min(1, (battleNow() - fa.start) / fa.duration);
         const ease = 1 - Math.pow(1 - t, 2);
+        // loop9: 500ms遷移でパーツ・腕脚を基準へ(主人公は素材クリップが動かす)
+        if (!mesh.userData.isBlockyHero) applyPartPoseReturn(mesh, fa.partStart, ease);
         // 3Dモデルの主人公は、倒れる動き(素材)が体を寝かせるので、沈み込みと傾きは足さない(透明化だけ)
         // 2026/12/09 追加: それ以外のキャラは、倒れる向き・沈み方をキャラごとに変える
         if (!mesh.userData.isBlockyHero) {
@@ -9321,6 +9511,8 @@ function updateAttackMotions() {
             window.playBlockyHeroClip(mesh, 'idle', { loop: true });
           }
         }
+        // loop9: 上書きブレンド(逃走でも現在姿勢から寄せる)
+        if (a.overwriteBlend && applyPoseBlendFrom(mesh, a.overwriteBlend, 200)) delete a.overwriteBlend;
         if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
         if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
         return;
@@ -10684,6 +10876,9 @@ function updateAttackMotions() {
           mesh.position.z += a.travelZ * travelEnv;
         }
       }
+      // loop9: 上書きブレンド200ms。本体・腕脚・パーツ(x/z含む)を
+      // 上書き前の姿勢から新しい攻撃姿勢へ寄せる。着弾時刻は不変。
+      if (a.overwriteBlend && applyPoseBlendFrom(mesh, a.overwriteBlend, 200)) delete a.overwriteBlend;
     } else if (mesh.userData.settleAnim) {
       // 2026/09/16 追加: 「着地オーバーシュート(動きの最後に少し行き過ぎて戻る、
       // バネっぽい動き)がほしい」との要望を受けて追加。既存のatkAnim各分岐は
@@ -10781,6 +10976,13 @@ function updateAttackMotions() {
           else if (p.role === 'back') p.node.rotation.x = p.baseX + hitEnv * 0.3 * hitAmp;
         }
       }
+      // loop9: 被弾開始のパーツ角から約120msで被弾姿勢へ寄せる
+      {
+        const hk = Math.min(1, t / 0.3);
+        blendPartPoseStart(mesh, h.startPartPose, hk * hk * (3 - 2 * hk),
+          (role) => role !== 'top' && role !== 'legL' && role !== 'legR',
+          (role) => role === 'top');
+      }
 
       // 2026/12/13 作り直し: 桜餅の被弾は跳ねず、ぷるんと潰れて
       // 腕を顔の前へすぼめる。汎用パーツのけぞりのあとに上書きする。
@@ -10845,6 +11047,26 @@ function updateAttackMotions() {
           if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front' || p.role === 'weapon') p.node.rotation.x = p.baseX - defendEnv * 0.5;
           else if (p.role === 'head') p.node.rotation.x = p.baseX + defendEnv * 0.12;
           else if (p.role === 'top') p.node.position.y = p.basePosY - defendEnv * 0.02;
+        }
+      }
+      // loop9: 防御開始のパーツ角から約175msで構えへ寄せる。
+      // brace の腕も開始角から寄せる(パーツと同一ノードなら二重にしない)。
+      {
+        const dk = Math.min(1, t / 0.25);
+        const de = dk * dk * (3 - 2 * dk);
+        blendPartPoseStart(mesh, d.startPartPose, de,
+          (role) => role === 'armR' || role === 'armL' || role === 'sideR'
+            || role === 'sideL' || role === 'front' || role === 'weapon' || role === 'head',
+          undefined,
+          (role) => role === 'top');
+        if (d.defendStyle === 'brace' && d.startPartPose) {
+          const partNodes = new Set((mesh.userData.motionParts || []).map((pp: any) => pp && pp.node));
+          for (const [node, saved] of [[mesh.userData.armL, d.startPartPose.armL],
+            [mesh.userData.armR, d.startPartPose.armR]] as any[]) {
+            if (node && saved && !partNodes.has(node)) {
+              node.rotation.x = saved.x + (node.rotation.x - saved.x) * de;
+            }
+          }
         }
       }
       // 2026/12/13 作り直し: 桜餅の防御は葉スカートを広げて低く構え、

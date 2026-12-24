@@ -3872,6 +3872,7 @@ let _viewerHeadTiltZ = 0; // 首かしげの現在値。割り込み切替・終
 let _viewerVirtualSec = 0;
 let _viewerHeadBaseZ = 0;
 let _viewerBaseRadius = 3.0;
+let _viewerFitInput: { x: number; y: number; z: number; pedestalScale: number; extraHeight: number } | null = null; // loop9: リサイズ再計算用
 let _viewerStageGroup: any = null; // 2026/12/24 追加(6周目): 横に大きい個体に合わせて台座を広げる
 let _viewerMaxDim = 1.4; // 攻撃・喜びの振幅を表示寸法に比例させる基準
 
@@ -4223,6 +4224,34 @@ function spawnViewerHeartEffect() {
   else setTimeout(() => { heart.remove(); }, 800);
 }
 
+/** loop9: 図鑑3Dのカメラ距離。横縦比・よろこぶ跳躍(0.32*maxDim+縦1.15倍)・
+ * 攻撃の前進(0.43*maxDim)・回転で見える対角線・台座直径を収める。
+ * 従来式を下限に残し、近づき過ぎ(小さく見える方向)には変えない。 */
+function dexViewerFitRadius(size: { x: number; y: number; z: number }, aspect: number,
+  pedestalScale: number = 1, extraHeight: number = 0): number {
+  const maxDim = Math.max(size.x, size.y, size.z, 0.6);
+  const tanHalf = Math.tan((45 * Math.PI / 180) / 2);
+  const safeAspect = Math.max(0.4, Math.min(3, aspect || (360 / 280)));
+  const margin = 1.08;
+  const effHeight = size.y * 1.15 + 0.32 * maxDim + Math.max(0, extraHeight);
+  const fitVertical = (effHeight / 2) / tanHalf * margin;
+  const diag = Math.hypot(size.x, size.z);
+  const fitWidth = (diag / 2) / (tanHalf * safeAspect) * margin;
+  const fitWithForward = Math.max(fitVertical, fitWidth) + 0.43 * maxDim;
+  // 台座直径も収める。ただし横縦比が狭い画面で台座のために個体が
+  // 小さくなり過ぎないよう、台座側は横縦比1を下限に判定する。
+  const pedestalDia = 3.4 * Math.max(1, pedestalScale || 1);
+  const fitPedestal = (pedestalDia / 2) / (tanHalf * Math.max(1, safeAspect)) * margin;
+  const legacy = Math.max(maxDim * 2.2, size.y * 2.65);
+  return Math.max(legacy, fitWithForward, fitPedestal);
+}
+(window as any).dexViewerFitRadius = dexViewerFitRadius;
+/** loop9: 台座は対角線基準(回転しても足がはみ出さない)。 */
+function dexViewerPedestalScale(size: { x: number; z: number }): number {
+  return Math.max(1, Math.min(2.0, Math.hypot(size.x, size.z) / 3.2));
+}
+(window as any).dexViewerPedestalScale = dexViewerPedestalScale;
+
 function openDex3DViewer(config: Dex3DViewerConfig) {
   _viewerConfig = config;
   _viewerReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // loop57島
@@ -4282,10 +4311,17 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 
   // 2026/12/24 修正(リリース前チェック6周目): 背の高い個体は「よろこぶ」の
   // 跳躍+伸びで頭が画面上端で切れていた。高さ基準でも距離を確保する。
-  // 横に大きい個体(クラーケン大王等)は台座からはみ出していたため台座を広げる。
-  _viewerBaseRadius = Math.max(maxDim * 2.2, size.y * 2.65);
+  // loop9: 横縦比・跳躍・前進・対角線・台座直径込みで距離を決める。
+  // 台座は対角線基準で広げる(横に大きい個体のはみ出し防止)。
+  const pedestalScale = dexViewerPedestalScale(size);
+  _viewerFitInput = {
+    x: size.x, y: size.y, z: size.z, pedestalScale,
+    extraHeight: config.expiryFighter ? _viewerMaxDim * 0.5 : 0,
+  };
+  _viewerBaseRadius = dexViewerFitRadius(size,
+    (dexViewerContainerEl.clientWidth || 360) / (dexViewerContainerEl.clientHeight || 280),
+    pedestalScale, _viewerFitInput.extraHeight);
   if (_viewerStageGroup) {
-    const pedestalScale = Math.max(1, Math.min(1.6, Math.max(size.x, size.z) / 3.0));
     _viewerStageGroup.scale.set(pedestalScale, 1, pedestalScale);
   }
   _spherical.radius = _viewerBaseRadius;
@@ -4326,6 +4362,12 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   _viewerCamera.aspect = viewerWidth / viewerHeight;
   _viewerCamera.updateProjectionMatrix();
   _viewerRenderer.setSize(viewerWidth, viewerHeight);
+  // loop9: 表示後の実寸の横縦比で距離を取り直す(表示前は測れないため)
+  if (_viewerFitInput) {
+    _viewerBaseRadius = dexViewerFitRadius(_viewerFitInput, viewerWidth / viewerHeight,
+      _viewerFitInput.pedestalScale, _viewerFitInput.extraHeight);
+    _spherical.radius = _viewerBaseRadius;
+  }
 
   setViewerAction('idle');
 
@@ -4357,6 +4399,14 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
       _viewerRenderer.setSize(viewerWidth, viewerHeight);
       _viewerCamera.aspect = viewerWidth / viewerHeight;
       _viewerCamera.updateProjectionMatrix();
+      // loop9: 横縦比が変わったら距離も再計算する(ズーム倍率は保つ)
+      if (_viewerFitInput && _viewerBaseRadius > 0) {
+        const zoomRatio = _spherical.radius / _viewerBaseRadius;
+        _viewerBaseRadius = dexViewerFitRadius(_viewerFitInput, viewerWidth / viewerHeight,
+          _viewerFitInput.pedestalScale, _viewerFitInput.extraHeight);
+        _spherical.radius = Math.max(_viewerBaseRadius * 0.4,
+          Math.min(_viewerBaseRadius * 2.5, _viewerBaseRadius * zoomRatio));
+      }
     }
 
     // 自動回転(フレームレートで速さが変わらないようdt換算。60Hzでは従来どおり)

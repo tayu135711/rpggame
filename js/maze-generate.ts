@@ -11531,6 +11531,15 @@ function updateVillagerIdle(dt: number): void {
         }
       }
     }
+    // 2026/12/24修正(周F終了後状態): 会話が終わったら元の向きへなめらかに戻す
+    if (v.mesh && typeof v.mesh.userData.villagerHomeYaw === 'number'
+      && !(typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)
+      && typeof v.mesh.userData.faceTargetYaw !== 'number') {
+      const homeDiff = Math.atan2(
+        Math.sin(v.mesh.userData.villagerHomeYaw - v.mesh.rotation.y),
+        Math.cos(v.mesh.userData.villagerHomeYaw - v.mesh.rotation.y));
+      if (Math.abs(homeDiff) > 0.01) v.mesh.userData.faceTargetYaw = v.mesh.userData.villagerHomeYaw;
+    }
     // 話しかけられた向きへなめらかに回る(開始瞬間の跳び防止)
     if (v.mesh && typeof v.mesh.userData.faceTargetYaw === 'number') {
       let diff = v.mesh.userData.faceTargetYaw - v.mesh.rotation.y;
@@ -11567,6 +11576,11 @@ function updateVillagerProximity(): void {
       // 2026/12/15 追加(同系統点検): 話す相手と向かい合う向きにする
       // (村人が背を向けたまま話す形を避ける。会話内容は不変)
       if (v.mesh) {
+        // 2026/12/24修正(周F終了後状態): 会話前の向きを控え、会話後に戻す。
+        // 控えないと話しかけた方向を向いたまま待機へ戻らなかった。
+        if (typeof v.mesh.userData.villagerHomeYaw !== 'number') {
+          v.mesh.userData.villagerHomeYaw = v.mesh.rotation.y;
+        }
         v.mesh.userData.faceTargetYaw = Math.atan2(player.position.x - v.mesh.position.x, player.position.z - v.mesh.position.z);
         // 主人公も即時でなく、向き変数へ寄せて次の移動開始で跳ばないようにする
         const targetYaw = Math.atan2(v.mesh.position.x - player.position.x, v.mesh.position.z - player.position.z);

@@ -123,6 +123,17 @@ function buildAltarGateBoss(exIdx: number, revealed: boolean): any | null {
   }
   const k = Math.min(1.7 / Math.max(0.01, size.y), 2.0 / Math.max(0.01, size.x));
   mesh.scale.multiplyScalar(k);
+  // 2026/12/24 修正(リリース前チェック): 待機クリップ・呼吸を進める
+  // updateCharacterPresentation が enhance 時点の倍率(ほぼ1)へ戻さないよう、
+  // 鳥居用に縮めた倍率を基準として控える。あわせて左右の揺れ(最大0.7rad)で
+  // 柱(内側約2.06)に食い込まないよう、回転時の横投影から揺れ幅を制限する。
+  mesh.userData.baseScale = mesh.scale.x;
+  let altarSwayAmp = 0.7;
+  while (altarSwayAmp > 0
+    && (size.x * k * Math.cos(altarSwayAmp) + size.z * k * Math.sin(altarSwayAmp)) > 2.0) {
+    altarSwayAmp -= 0.05;
+  }
+  mesh.userData.altarSwayAmp = Math.max(0, altarSwayAmp);
   if (bottomY !== null) {
     mesh.position.x = -centerX * k;
     mesh.position.y = 0.1 - bottomY * k;
@@ -212,6 +223,9 @@ function buildAltarExGate(exIdx: number): any {
         const fresh = buildAltarGateBoss(exIdx, unlocked);
         if (fresh) {
           model.scale.setScalar(1);
+          // 外側は1倍・内側freshが鳥居倍率を持つため、呼吸の基準は1へ戻す
+          // (freshのbaseScaleをそのまま使うと二重に縮む)。
+          fresh.userData.baseScale = 1;
           model.position.y = fresh.position.y;
           fresh.position.set(0, 0, 0);
           fresh.rotation.set(0, 0, 0);
@@ -313,7 +327,14 @@ function animateAltarGates(dt: number = 0.016) {
   altarGates.forEach((gate, i) => {
     const ud = gate.mesh?.userData;
     if (!ud) return;
-    if (ud.mini) ud.mini.rotation.y = Math.sin(t * 0.8 + i) * 0.7; // 正面を中心に左右へゆれる(額の文字といっしょに見える)
+    if (ud.mini) {
+      // 2026/12/24 修正: 素材ボスの待機クリップ・呼吸・まばたきも進める
+      if (typeof (window as any).updateCharacterPresentation === 'function') {
+        (window as any).updateCharacterPresentation(ud.mini, performance.now());
+      }
+      const swayAmp = typeof ud.mini.userData?.altarSwayAmp === 'number' ? ud.mini.userData.altarSwayAmp : 0.7;
+      ud.mini.rotation.y = Math.sin(t * 0.8 + i) * swayAmp; // 正面を中心に左右へゆれる(額の文字といっしょに見える)
+    }
     if (ud.star) { ud.star.rotation.y = t * 1.6; ud.star.position.y = 2.3 + Math.sin(t * 2.2 + i) * 0.07; }
     if (ud.beam) ud.beam.material.opacity = 0.3 + Math.sin(t * 1.8 + i) * 0.08;
   });

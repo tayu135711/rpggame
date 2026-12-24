@@ -2441,7 +2441,10 @@ function startBattle(enemy: BattleEnemy): void {
             // 2026/12/20 修正(全体バグ点検): 撃破記録は素の種族名で入る
             // (recordLoreBossDefeat が「怒りの」を外す)ため、EXボスの
             // 再戦セリフ判定も接頭辞を外して引く。話者名は従来どおり。
-            const rematchRecordName = rematchBossName.replace(/^怒りの/, '');
+            // 2026/12/24 修正: ステージ17は仮の姿「寄生虫ビブリオ」で戦い始めるが
+            // 撃破記録は最終形態「のこりび菌王」で入るため、記録名へ寄せて引く。
+            const rematchRecordName = rematchBossName.replace(/^怒りの/, '') === '寄生虫ビブリオ'
+              ? 'のこりび菌王' : rematchBossName.replace(/^怒りの/, '');
             const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
               ? (loreBossDefeatCounts[rematchRecordName] || 0) : 0;
             const gateAlreadyShowed = (window as any).__rematchLineShownForStage === stageNo;
@@ -3150,6 +3153,11 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   }
   group.forEach(resetEnemyBattleStatus);
 
+  // 2026/12/24 修正(リリース前チェック): 衛兵隊長・中ボス旧ボスは isBoss が立たず
+  // 「やせいの〜」表示だったが、捕獲案内ではボス扱いのため表示だけ寄せる
+  // (isBoss フラグ自体は勝利処理・報酬へ波及するので触らない)。
+  const displayAsBoss = !!enemy.isBoss || !!(enemy as any).isOldBossMidboss
+    || (!!(enemy as any).isGuardBoss && typeof isBossSpeciesForCapture === 'function' && isBossSpeciesForCapture(enemy));
   const battleTitleEl = document.getElementById('battle-title');
   if (battleTitleEl) {
     // 2026/12/03 追加(df): 迷宮のトレーナー戦は、トレーナーの名前で勝負をしかけてきたと出す
@@ -3161,7 +3169,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       ? `${(enemy as any).arenaOpponentName || 'あいて'}の ${enemy.type.name} があらわれた！`
       : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
-      : enemy.isBoss
+      : displayAsBoss
       ? `ボスが たちふさがった！ ${enemy.type.name}`
       : (group.length > 1
           ? `やせいの ${enemy.type.name} たちが ${group.length}匹 あらわれた！`
@@ -3188,7 +3196,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const enemyNameEl = document.getElementById('enemy-name');
   if (enemyNameEl && enemy.type) {
     enemyNameEl.textContent =
-      enemy.type.name + (enemy.isBoss ? '（ボス）' : '');
+      enemy.type.name + (displayAsBoss && !(enemy as any).isArenaBattle && !(enemy as any).isCoopBattle ? '（ボス）' : '');
   }
   log('戦闘開始！');
   // 2026/12/11 追加(ボス捕獲の案内): ボス捕獲の可否を戦闘開始時に知らせる。

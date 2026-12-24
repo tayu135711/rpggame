@@ -2308,8 +2308,20 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   // 2026/12/15 夜間点検: rAF演出を待機モーションが毎フレーム上書きして描画されなかった
   overlayHandle = startOverlayMotion(mesh, () => complete(true));
 
-  const profile = BOSS_ENTRANCE_PROFILES[stageNo] || {
-    caption: `${mesh.userData.fighter?.name || 'ボス'}が現れる`, element: 'light', duration: 1650,
+  // 2026/12/24 修正(リリース前チェック): キャプションはステージ番号で引くため、
+  // 裏ボス(龍/ゴーレム)・ボスラッシュ(衛兵隊長/ムキムキマン)では別ボス名が出ていた。
+  // 実際の敵名と合わない場合は実名の汎用文面へ、EXは「怒りの〜」名へ差し替える。
+  const entranceBossName = String(mesh.userData.bossName || mesh.userData.fighter?.name || '');
+  const stageProfile = BOSS_ENTRANCE_PROFILES[stageNo];
+  const profile = stageProfile ? {
+    ...stageProfile,
+    caption: !entranceBossName || stageProfile.caption.includes(entranceBossName)
+      ? stageProfile.caption
+      : (entranceBossName.startsWith('怒りの') && stageProfile.caption.includes(entranceBossName.slice('怒りの'.length))
+        ? stageProfile.caption.replace(entranceBossName.slice('怒りの'.length), entranceBossName)
+        : `${entranceBossName}が現れる`),
+  } : {
+    caption: `${entranceBossName || 'ボス'}が現れる`, element: 'light', duration: 1650,
     cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.18, startX: 0, startY: -0.45, startZ: 0.65,
     turn: 0.18, motion: 'surge' as const, flash: '#24485a', flashPeak: 0.2, shake: 0.06,
   };
@@ -8721,7 +8733,7 @@ function updateAttackMotions() {
           mesh.scale.set(s * (1 + t * 0.2), s * (1 - t * 0.35), s * (1 + t * 0.2));
         } else if (defeatName === 'にんじんナイト') {
           // 槍を落とすように前へ倒れる
-          mesh.rotation.x = 1.35 * e; mesh.position.z = Math.sin(t * Math.PI) * 0.3;
+          mesh.rotation.x = 1.35 * e; mesh.position.z = bz + Math.sin(t * Math.PI) * 0.3; // 2026/12/24 修正: 定位置bzを足さず原点付近へ跳んでいた
           mesh.scale.set(s, s, s);
         } else if (defeatName === 'たい焼き忍者' || defeatName === '特上たい焼き忍者') {
           mesh.rotation.y = (mesh.userData.baseRotationY ?? 0) + t * Math.PI * 5;
@@ -10499,6 +10511,12 @@ function updateAttackMotions() {
         || (typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null);
       const bossKind = (!isAllyIdle && mesh.userData.isBoss) ? (BOSS_IDLE_STYLES[String(mesh.userData.bossName || '').replace(/^怒りの/, '')] || null) : null;
       if (bossKind) {
+        // 2026/12/24 修正(リリース前チェック): ボス待機は position.y・scale・回転だけを
+        // 絶対値で決め、x/z を戻していなかった。状態文法(攻撃バフ/デバフの前後ずれ)や
+        // かばう・反撃の加算式演出が毎フレーム積み上がり、ボスが手前/奥へずれ続けた。
+        // 通常待機と同じく、重ね演出の前に定位置へ戻す。
+        mesh.position.x = bx;
+        mesh.position.z = bz;
         // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の溜めのポーズ。userData.chargeScale は
         // performBossUltimateCore が 1050ms の待ちの間だけ 1 → 1.20 にする倍率。
         // chargeTremble が立っている間は applyBossIdleMotion が細かい震えも重ねる。

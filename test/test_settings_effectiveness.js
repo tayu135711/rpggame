@@ -96,6 +96,7 @@ check('フェードアウト(目標0)は取り直さない', /fadeBgmVolume\(pre
     clampAudioVolume: (v) => Math.min(1, Math.max(0, v)),
     effectiveBgmVolume: () => effective,
     bgmFadeToken: 7,
+    bgmFadeGenByEl: new WeakMap(), // 周Z: フェードの要素別世代
     performance: { now: () => nowMs },
     requestAnimationFrame: (cb) => { rafQueue.push(cb); },
   };

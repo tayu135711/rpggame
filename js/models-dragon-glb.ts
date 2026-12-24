@@ -622,8 +622,9 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
     model.userData.dragonLastRealNow = null;
     return;
   }
-  const inBattle = typeof window.battleState !== 'undefined' && !!window.battleState
-    && typeof window.battleNow === 'function';
+  const inBattle = typeof window.battleNow === 'function'
+    && ((typeof window.battleState !== 'undefined' && !!window.battleState)
+      || !!(window as any).isRoomBattlePresentationActive); // PvP表示中も仮想時計で進める
   let dtSec = 0;
   if (inBattle) {
     const now = window.battleNow();

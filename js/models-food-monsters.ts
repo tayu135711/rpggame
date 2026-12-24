@@ -44,9 +44,9 @@ interface FoodMonsterDef {
 }
 
 const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
-  mushnub:        { url: 'images/models/food-monsters/mushnub.glb',         height: 1.5, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
-  mushroomKing:   { url: 'images/models/food-monsters/mushroom-king.glb',   height: 1.7, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
-  mushnubEvolved: { url: 'images/models/food-monsters/mushnub-evolved.glb', height: 1.3, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
+  mushnub:        { url: 'images/models/food-monsters/mushnub.glb',         height: 1.5, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance', visualSize: [1.26, 1.53, 1.25, 0] }, // 毒きのこ実測
+  mushroomKing:   { url: 'images/models/food-monsters/mushroom-king.glb',   height: 1.7, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave', visualSize: [1.58, 1.65, 1.00, 0, 0.03] }, // 毒きのこの進化形実測
+  mushnubEvolved: { url: 'images/models/food-monsters/mushnub-evolved.glb', height: 1.3, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance', visualSize: [1.01, 1.32, 1.04, 0] }, // カビきのこ航海士実測
   chickenBlob:    { url: 'images/models/food-monsters/chicken-blob.glb',    height: 1.0, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
   fishBlob:       { url: 'images/models/food-monsters/fish-blob.glb',       height: 1.2, idle: 'Idle',        attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death', joy: 'Dance' },
   fishBig:        { url: 'images/models/food-monsters/fish-big.glb',        height: 1.6, idle: 'Idle',        attack: 'Punch',      hit: 'HitReact',   death: 'Death', joy: 'Wave' },
@@ -79,13 +79,13 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   // 内蔵モーションは1本だけのため、待機・攻撃・被弾・倒れるは同じクリップを
   // 速度調整して使い、外側モーションでキャラごとに違う動きにする。
   // 軽量化済み(テクスチャ256〜512px・JPEG化、法線/UV/スキン重みの量子化)。
-  broccoli:       { url: 'images/models/food-glb/broccoli.glb',      height: 1.5, idle: 'Swag', attack: 'Swag', hit: 'Swag', death: 'Swag', joy: 'Swag' },
+  broccoli:       { url: 'images/models/food-glb/broccoli.glb',      height: 1.5, idle: 'Swag', attack: 'Swag', hit: 'Swag', death: 'Swag', joy: 'Swag', visualSize: [1.60, 1.52, 1.33, 0.07] }, // もりもりブロッコリー実測
   // 2026/12/21 全キャラ見た目点検: 待機姿勢の実頂点で測り直した外接箱。
   // 旧fitBoxは足元が約0.28浮き、measuredSizeも無いため、bind箱基準の
   // アイコン・図鑑・戦闘正規化で消える/浮く経路があった。
   catBanana:      { url: 'images/models/food-glb/cat-banana.glb',    height: 1.35, idle: 'metarigAction.001', attack: 'metarigAction.001', hit: 'metarigAction.001', death: 'metarigAction.001', joy: 'metarigAction.001',
     fitBox: { min: [-0.359, 3.751, -0.662], size: [1.236, 2.147, 1.177] } },
-  carrotKnight:   { url: 'images/models/food-glb/carrot-knight.glb', height: 1.55, idle: 'ArmatureAction.001', attack: 'ArmatureAction.001', hit: 'ArmatureAction.001', death: 'ArmatureAction.001', joy: 'ArmatureAction.001' },
+  carrotKnight:   { url: 'images/models/food-glb/carrot-knight.glb', height: 1.55, idle: 'ArmatureAction.001', attack: 'ArmatureAction.001', hit: 'ArmatureAction.001', death: 'ArmatureAction.001', joy: 'ArmatureAction.001', visualSize: [1.26, 1.55, 1.40, -0.16, 0.06] }, // にんじんナイト実測
 };
 
 /** 置き換え表: キャラ名 → 素材キー。進化形は evolved 側に書く */
@@ -488,14 +488,27 @@ function applyFighterPunchOverlay(model: any, elapsedMs: number): void {
     returnFighterPunchPose(model, elapsedMs);
     return;
   }
-  const t = (elapsedMs - atk.start) / atk.duration;
-  if (t < 0 || t > 1) {
+  const rawT = (elapsedMs - atk.start) / atk.duration;
+  if (rawT < 0 || rawT > 1) {
     // 攻撃終了後・開始前に背骨のひねりと腕が残らないよう待機へ戻す
     returnFighterPunchPose(model, elapsedMs);
     return;
   }
   ud.fighterPunchActive = true;
   if (ud.fighterPunchReturn) delete ud.fighterPunchReturn;
+  // 見た目の動きと時間保持側の着弾が違うとき、本体(updateAttackMotions)と
+  // 同じ式で拳の進行度を寄せ替え、突きの山を着弾時刻へ合わせる。
+  // かばう反撃(strikeOverride 0.62)は従来どおり寄せ替えない。
+  let t = rawT;
+  if (strikeOverride === null
+      && typeof atk.visualStrikeRatio === 'number' && typeof atk.timingStrikeRatio === 'number'
+      && atk.visualStrikeRatio !== atk.timingStrikeRatio) {
+    const timingStrike = Math.min(0.95, Math.max(0.05, atk.timingStrikeRatio));
+    const visualStrike = Math.min(0.95, Math.max(0.05, atk.visualStrikeRatio));
+    t = rawT < timingStrike
+      ? (rawT / timingStrike) * visualStrike
+      : visualStrike + ((rawT - timingStrike) / Math.max(0.01, 1 - timingStrike)) * (1 - visualStrike);
+  }
   const pose = fighterPunchPose(String(ud.foodMonsterKey || ''), t, type, !!atk.bossUltimate, atk.isEnemy !== false);
   if (strikeOverride !== null) {
     const seg = (a: number, b: number) => {

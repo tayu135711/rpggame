@@ -65,5 +65,47 @@ ok(read('js/models-stage14-16.ts').includes('0xff5c8a'), 'ダークモンブラ�
 ok(pkg.includes('test_boss_motion_variety_1221.js'), 'ボスモーション多様性テストがテスト一覧に入っている');
 ok(pkg.includes('test_final_motion_visual_boss_1223.js'), '本テストがテスト一覧に入っている');
 
+// 10. 2026/12/24 3観点点検: 龍復活リセット
+{
+  const revive = battleEffects.slice(battleEffects.indexOf('function triggerReviveVisual'), battleEffects.indexOf('window.triggerReviveVisual'));
+  ok(revive.includes('mesh.userData.dragonDefeated = false'), '復活でdragonDefeatedを戻す');
+  ok(revive.includes('delete mesh.userData.dragonDefeatSeen'), '復活でdragonDefeatSeenを消す');
+  ok(revive.includes('mesh.userData.dragonInner.position.y = typeof mesh.userData.dragonBaseY'), '復活で龍の内側を基準高さへ');
+  ok(revive.includes('mesh.userData.dragonInner.rotation.z = 0'), '復活で龍の傾きを戻す');
+}
+// 11. 待機復帰: front/top部品とarmStyle noneの腕部品
+ok((battleEffects.match(/p\.role === 'front'\) \{ p\.node\.rotation\.x = p\.baseX; \}/g) || []).length >= 2,
+  '待機でfront部品を基準へ戻す(通常/味方)');
+ok((battleEffects.match(/p\.role === 'top'\) \{ p\.node\.rotation\.x = p\.baseX;/g) || []).length >= 3,
+  '待機でtop部品のrotation.xを基準へ戻す(ボス/通常/味方)');
+ok(battleEffects.includes("idleProfile.armStyle === 'none'") && battleEffects.includes('p.node.rotation.set(p.baseX, p.baseY, p.baseZ)'),
+  'armStyle noneのときだけ腕部品を基準へ戻す');
+ok(battleEffects.includes('- 0.55 * chargeBlend') && battleEffects.includes('- 0.8 * chargeBlend'),
+  'ボス必殺ため構えchargeBlendは維持');
+// 12. 咆哮・登場キャンセルでも基準へ戻し、onDoneは通常終了時のみ
+{
+  const entrance = battleEffects.slice(battleEffects.indexOf('function playBossEntranceCinematic'), battleEffects.indexOf('function fleeMotionPose'));
+  ok(entrance.includes('if (cancelled && restoreEntranceBase) restoreEntranceBase()'), '登場キャンセルで基準へ戻す');
+  ok(entrance.includes('if (!cancelled) onDone()'), '登場onDoneは通常終了時のみ');
+  const roar = battleEffects.slice(battleEffects.indexOf('function playBossRoarCinematic'), battleEffects.indexOf('window.playBossRoarCinematic'));
+  ok(roar.indexOf('mesh.scale.setScalar(baseScale)') < roar.indexOf('if (!cancelled) onDone()')
+    && !roar.includes('if (!cancelled) {\n      mesh.scale'), '咆哮キャンセルでも基準へ戻しonDoneは通常時のみ');
+  const startRoar = battleEffects.slice(battleEffects.indexOf('function playBattleStartRoar'), battleEffects.indexOf('window.playBattleStartRoar'));
+  ok(startRoar.indexOf('mesh.rotation.x = baseRotX') < startRoar.indexOf('if (!cancelled) onDone()')
+    && !startRoar.includes('if (!cancelled) {\n      mesh.scale'), '開始咆哮キャンセルでも基準へ戻しonDoneは通常時のみ');
+}
+// 13. ひんし吸収: 位置・大きさ・向きを500msで基準へ、最終姿勢は即時
+{
+  ok(battleEffects.includes('startX: mesh.position.x, startZ: mesh.position.z'), 'ひんし開始位置を控える');
+  ok(battleEffects.includes('startScale:') && battleEffects.includes('startRotY: mesh.rotation.y'), 'ひんし開始の大きさ・向きを控える');
+  ok(battleEffects.includes('mesh.position.x = fa.startX + (bx - fa.startX) * ease')
+    && battleEffects.includes('mesh.position.z = fa.startZ + (bz - fa.startZ) * ease'), 'ひんし遷移で定位置へ寄せる');
+  ok(battleEffects.includes('fa.startScale + (baseScale - fa.startScale) * ease'), 'ひんし遷移で基準大きさへ寄せる');
+  const finalPose = battleEffects.slice(battleEffects.indexOf('function applyFaintFinalPose'), battleEffects.indexOf('window.applyFaintFinalPose'));
+  ok(finalPose.includes('mesh.position.x = mesh.userData.baseX') && finalPose.includes('mesh.position.z = mesh.userData.baseZ'),
+    'ひんし最終姿勢で定位置へ即時吸収');
+  ok(finalPose.includes('spinTwirl') && finalPose.includes('Math.PI * finalSpin'), '回転系フレーバーの最終向き例外を維持');
+}
+
 console.log(`\n結果: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

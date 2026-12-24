@@ -2025,7 +2025,8 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.setBattleCameraMode?.('action');
       if (event.viaMimic && model && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(model);
-      if (typeof window.triggerSupportSkillMotion === 'function') {
+      // 攻撃技の宣言では支援モーションを出さない(待ち時間・まねる合図は従来どおり)
+      if (skillRole !== 'attack' && typeof window.triggerSupportSkillMotion === 'function') {
         window.triggerSupportSkillMotion(model, skillRole, event.moveName);
       }
       if (pvpView && event.mpCost) {
@@ -2040,7 +2041,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const pvpSupportExtensionMs = (typeof (window as any).getSupportSkillMotionExtensionMs === 'function')
         ? (window as any).getSupportSkillMotionExtensionMs(skillRole) : 350;
       if (!await pvpWaitForBattleTime(850 + pvpSupportExtensionMs, epoch)) return false;
-      if (typeof window.spawnSupportSkillEffect === 'function') {
+      if (skillRole !== 'attack' && typeof window.spawnSupportSkillEffect === 'function') {
         const pvpSupportDurationMs = (typeof window.getSupportSkillMotionDuration === 'function')
           ? window.getSupportSkillMotionDuration(skillRole) : 1750;
         window.spawnSupportSkillEffect(model, skillElement, skillRole,

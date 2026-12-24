@@ -1867,8 +1867,9 @@ function enhanceCharacterModel(model: any, options?: { outlineColor?: number; ou
 function updateCharacterPresentation(model: any, elapsedMs: number) {
   // 戦闘中は素材クリップも仮想時計(battleNow)で進める。実時間だと通常速度で
   // クリップが先に終わり、倍速では遅れて体のモーションとずれる(龍は同期済みだった)。
-  const inBattlePresentation = typeof window !== 'undefined' && !!(window as any).battleState
-    && typeof (window as any).battleNow === 'function';
+  const inBattlePresentation = typeof window !== 'undefined'
+    && (!!(window as any).battleState || !!(window as any).isRoomBattlePresentationActive)
+    && typeof (window as any).battleNow === 'function'; // PvP表示中も仮想時計で進める
   const mixerMs = inBattlePresentation ? (window as any).battleNow() : elapsedMs;
   // 2026/11/12 追加: 主人公の3Dモデル(models-blocky-hero.ts)の動き(AnimationMixer)を進める
   if (model?.userData?.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') window.updateBlockyHeroMixer(model, mixerMs);

@@ -43,4 +43,42 @@ check('EX登場カードはEX名で出す', ui.includes('exStage ? exStage.name'
 const config = readSrc('js/config.ts');
 check('EX名は怒りの〜で区別される', config.includes("name: '怒りのジンジャーブレッド将軍'"));
 
+// 2026/12/24 3観点点検: 空の光輪・浮遊光点は霧で消さず、プレビュー霧も9〜22
+{
+  const landmark = scene.slice(scene.indexOf('function buildBattleSkyLandmark'), scene.indexOf('function buildBattleAltarBackdrop'));
+  check('光輪discはfog:false', /CircleGeometry[\s\S]*?fog: false/.test(landmark));
+  check('光輪ringはfog:false', /RingGeometry[\s\S]*?fog: false/.test(landmark));
+  const wisps = scene.slice(scene.indexOf('function spawnBattleBgWisps'), scene.indexOf('function updateBattleBgWisps'));
+  check('ステージ12浮遊光点はfog:false', wisps.includes('SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false })'));
+  check('プレビュー経路の霧は9〜22', scene.includes('new THREE.Fog(sky.getHex(), 9, 22)') && !scene.includes('new THREE.Fog(sky.getHex(), 7, 15)'));
+}
+// 2026/12/24: visualSize実測5体(定義キーとキャラ対応を固定)
+{
+  const food = readSrc('js/models-food-monsters.ts');
+  const cases = [
+    ['carrotKnight', 'visualSize: [1.26, 1.55, 1.40, -0.16, 0.06]'],
+    ['broccoli', 'visualSize: [1.60, 1.52, 1.33, 0.07]'],
+    ['mushnub:', 'visualSize: [1.26, 1.53, 1.25, 0]'],
+    ['mushnubEvolved', 'visualSize: [1.01, 1.32, 1.04, 0]'],
+    ['mushroomKing', 'visualSize: [1.58, 1.65, 1.00, 0, 0.03]'],
+  ];
+  for (const [key, vs] of cases) {
+    const line = food.split('\n').find((l) => l.includes(key) && l.includes('url:'));
+    check(`${key} に ${vs}`, !!line && line.includes(vs));
+  }
+  check('毒きのこ=mushnub/進化=mushroomKing', food.includes("'毒きのこ': { build: 'mushnub', evolvedBuild: 'mushroomKing' }"));
+  check('カビきのこ航海士=mushnubEvolved', food.includes("'カビきのこ航海士': { build: 'mushnubEvolved' }"));
+}
+// 2026/12/24: 村人セリフは現行ボス(本線/門番/捕獲条件)と一致
+{
+  const story = readSrc('js/story.ts');
+  check('ステージ5はぷかぷかいかが主', story.includes('奥で待ち構えているのは、ぷかぷかいかだよ'));
+  check('ステージ5はボス初回不可・再戦可を案内', story.includes('初めての戦いでは弁当につめられない') && story.includes('もう一度挑んだときに初めてつめられる'));
+  check('ステージ5の旧捕獲案内が無い', !story.includes('ここに出るものは、弁当につめることはできない') && !story.includes('精霊自身と向き合う頃'));
+  check('ステージ2はジンジャーブレッド将軍が本線・羊羹将軍は門番', story.includes('森の奥にはジンジャーブレッド将軍がどっしり構えてる') && story.includes('羊羹将軍はその門番'));
+  check('桜餅警告も本線/門番と一致', story.includes('ジンジャーブレッド将軍の手下') && story.includes('門番の羊羹将軍にも気をつけて'));
+  check('ステージ6はクラーケン大王が本線・うに大王は門番', story.includes('奥にはクラーケン大王が構えてる。門番のうに大王'));
+  check('選択肢ラベルも現行ボス名', story.includes('一匹釣って、クラーケン大王に挑みます！') && story.includes('ぷかぷかいかに認められるよう頑張ります！'));
+}
+
 console.log(`test_visual_device_1223: ${n}件合格`);

@@ -2291,10 +2291,13 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   const allyVisibility = allies.map(ally => ally.visible);
   let entranceDone = false;
   let overlayHandle: OverlayMotionHandle | null = null;
+  let restoreEntranceBase: (() => void) | null = null;
   const complete = (cancelled: boolean = false) => {
     if (entranceDone) return;
     entranceDone = true;
     if (overlayHandle) overlayHandle.complete();
+    // キャンセル時も縮小・移動・回転した姿勢を基準へ戻す(onDoneは通常終了時のみ)
+    if (cancelled && restoreEntranceBase) restoreEntranceBase();
     if (overlay) overlay.classList.remove('active');
     allies.forEach((ally, i) => { ally.visible = allyVisibility[i] ?? true; });
     if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
@@ -2316,6 +2319,14 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   const baseZ = mesh.userData.baseZ ?? mesh.position.z;
   const baseRotY = mesh.rotation.y;
   const baseRotZ = mesh.rotation.z;
+  const baseRotX = mesh.rotation.x;
+  restoreEntranceBase = () => {
+    mesh.scale.setScalar(baseScale);
+    mesh.position.set(baseX, baseY, baseZ);
+    mesh.rotation.x = baseRotX;
+    mesh.rotation.y = baseRotY;
+    mesh.rotation.z = baseRotZ;
+  };
   const startX = baseX + profile.startX;
   const startY = baseY + profile.startY;
   const startZ = baseZ + profile.startZ;
@@ -5407,6 +5418,20 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     desperateLastSpawn: 0,
     bossMotion: (meta as any)?.bossMotion || null,
     timingType,
+    // 拳オーバーレイ(models-food-monsters)が本体と同じ式で進行度を寄せ替え、
+    // 見た目の山を着弾時刻へ合わせるための比率(攻撃時間・着弾時刻は不変)
+    visualStrikeRatio: (() => {
+      const key = (type === 'normal' || type === undefined) ? (isEnemyAttacker ? 'normal_enemy' : 'normal_ally') : type;
+      const multi = typeof ATTACK_MOTION_MULTI_STRIKE_RATIOS !== 'undefined' ? ATTACK_MOTION_MULTI_STRIKE_RATIOS[key] : null;
+      return Array.isArray(multi) && multi.length ? multi[multi.length - 1]
+        : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? ATTACK_MOTION_STRIKE_RATIOS[key] : undefined) ?? 0.5);
+    })(),
+    timingStrikeRatio: (() => {
+      const key = (timingType === 'normal' || timingType === undefined) ? (isEnemyAttacker ? 'normal_enemy' : 'normal_ally') : timingType;
+      const multi = typeof ATTACK_MOTION_MULTI_STRIKE_RATIOS !== 'undefined' ? ATTACK_MOTION_MULTI_STRIKE_RATIOS[key] : null;
+      return Array.isArray(multi) && multi.length ? multi[multi.length - 1]
+        : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? ATTACK_MOTION_STRIKE_RATIOS[key] : undefined) ?? 0.5);
+    })(),
     characterProfile,
     // 2026/12/13 ユーザー指示: ゴーレム/龍の技モーションに溜めを作る。
     // 必殺・とくぎ・ブレスだけを対象にし、通常攻撃と全体の長さ・着弾は変えない。
@@ -7801,7 +7826,10 @@ function triggerFaintEffect(mesh: BattleObject3DLike): void {
   const faintStartFactor = faintFirstState && faintFirstState.opacity > 0
     ? Math.max(0.15, Math.min(1, (typeof faintFirstState.m.opacity === 'number' ? faintFirstState.m.opacity : faintFirstState.opacity) / faintFirstState.opacity))
     : 1;
-  mesh.userData.faintAnim = { start: battleNow(), duration: 500, startY: mesh.position.y, startFactor: faintStartFactor }; // 跳躍中でも瞬間落下しない
+  mesh.userData.faintAnim = { start: battleNow(), duration: 500, startY: mesh.position.y, startFactor: faintStartFactor,
+    startX: mesh.position.x, startZ: mesh.position.z,
+    startScale: mesh.scale && typeof mesh.scale.x === 'number' ? mesh.scale.x : null,
+    startRotY: mesh.rotation.y || 0 }; // 跳躍中でも瞬間落下しない。踏み込み位置・大きさ・向きも500msで基準へ吸収する
   // 3Dモデルの主人公は、素材の「倒れる動き」(後ろへ倒れて寝る)を流して、最後の姿勢のまま止める
   if (mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(mesh, 'die', { hold: true });
   if (typeof SFX !== 'undefined' && typeof SFX.allyFaint === 'function') SFX.allyFaint();
@@ -7828,6 +7856,22 @@ function applyFaintFinalPose(mesh: BattleObject3DLike): void {
     }
   } else if (typeof (window as any).applyBlockyHeroDieFinalPose === 'function') {
     (window as any).applyBlockyHeroDieFinalPose(mesh);
+  }
+  // 踏み込み位置・大きさ・向きも最終姿勢では基準へ即時吸収する
+  // (回転系フレーバーの最終向きは上の例外どおり base+π を維持)
+  if (typeof mesh.userData.baseX === 'number') mesh.position.x = mesh.userData.baseX;
+  if (typeof mesh.userData.baseZ === 'number') mesh.position.z = mesh.userData.baseZ;
+  if (typeof mesh.userData.baseScale === 'number' && mesh.userData.baseScale > 0
+      && mesh.scale && typeof mesh.scale.setScalar === 'function') {
+    mesh.scale.setScalar(mesh.userData.baseScale * (typeof residentScaleFactor === 'function' ? residentScaleFactor(mesh) : 1));
+  }
+  {
+    const finalProfile: any = mesh.userData.characterMotionProfile || null;
+    const finalSpin = finalProfile && finalProfile.spinDir === -1 ? -1 : 1;
+    mesh.rotation.y = (!mesh.userData.isBlockyHero && finalProfile
+      && (finalProfile.flavor === 'spinTwirl' || finalProfile.flavor === 'corkscrew'))
+      ? (mesh.userData.baseRotationY ?? Math.PI) + Math.PI * finalSpin
+      : (mesh.userData.baseRotationY ?? Math.PI);
   }
   // 最終姿勢専用入口が無い環境では die を再生し直さない(再適用で倒れ直す方が不具合)
   (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * 0.15; });
@@ -7876,6 +7920,13 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   mesh.userData.golemSkillReleaseAt = null;
   mesh.userData.dragonQueue = null;
   mesh.userData.dragonCharging = false;
+  // 撃破で沈んだ龍が復活後も沈んだままにならないよう、撃破状態と内側の姿勢を戻す
+  mesh.userData.dragonDefeated = false;
+  delete mesh.userData.dragonDefeatSeen;
+  if (mesh.userData.dragonInner) {
+    mesh.userData.dragonInner.position.y = typeof mesh.userData.dragonBaseY === 'number' ? mesh.userData.dragonBaseY : 0.35;
+    mesh.userData.dragonInner.rotation.z = 0;
+  }
   const reviveMatState: any[] = Array.isArray(mesh.userData.faintMatState) ? mesh.userData.faintMatState : [];
   delete mesh.userData.faintMats;
   delete mesh.userData.faintMatState;
@@ -8739,7 +8790,18 @@ function updateAttackMotions() {
           mesh.rotation.z = 0.22 * ease * faintSpin;
           if (faintProfile && (faintProfile.flavor === 'spinTwirl' || faintProfile.flavor === 'corkscrew')) {
             mesh.rotation.y = (mesh.userData.baseRotationY ?? Math.PI) + ease * Math.PI * faintSpin;
+          } else if (typeof fa.startRotY === 'number') {
+            mesh.rotation.y = fa.startRotY + ((mesh.userData.baseRotationY ?? Math.PI) - fa.startRotY) * ease;
           }
+        } else if (typeof fa.startRotY === 'number') {
+          mesh.rotation.y = fa.startRotY + ((mesh.userData.baseRotationY ?? Math.PI) - fa.startRotY) * ease;
+        }
+        // 踏み込み位置・伸縮した大きさを500msで定位置・基準大きさへ吸収する
+        if (typeof fa.startX === 'number') mesh.position.x = fa.startX + (bx - fa.startX) * ease;
+        if (typeof fa.startZ === 'number') mesh.position.z = fa.startZ + (bz - fa.startZ) * ease;
+        if (typeof fa.startScale === 'number' && fa.startScale > 0) {
+          const faintScale = fa.startScale + (baseScale - fa.startScale) * ease;
+          mesh.scale.set(faintScale, faintScale, faintScale);
         }
         const faintFrom = typeof fa.startFactor === 'number' ? fa.startFactor : 1;
         (mesh.userData.faintMatState || []).forEach((s: any) => { s.m.opacity = s.opacity * (faintFrom - (faintFrom - 0.15) * ease); });
@@ -10460,7 +10522,7 @@ function updateAttackMotions() {
             mesh.userData._chargePartBlend = chargeBlend;
             for (const p of bossParts) {
               if (!p.node) continue;
-              if (p.role === 'top') p.node.rotation.z = p.baseZ + Math.sin(modCycle - 0.5) * 0.08 * idleProfile.idleAmp;
+              if (p.role === 'top') { p.node.rotation.x = p.baseX; p.node.rotation.z = p.baseZ + Math.sin(modCycle - 0.5) * 0.08 * idleProfile.idleAmp; }
               else if (p.role === 'back') p.node.rotation.x = p.baseX + Math.sin(modCycle * 1.7 - 0.6) * 0.10 * idleProfile.idleAmp;
               else if (p.role === 'weapon') p.node.rotation.x = p.baseX + Math.sin(modCycle - 0.3) * 0.07 * idleProfile.idleAmp * (1 - chargeBlend) - 0.8 * chargeBlend;
               else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') {
@@ -10636,11 +10698,16 @@ function updateAttackMotions() {
           for (const p of idleParts) {
             if (!p.node) continue;
             // 体の揺れに少し遅れて追いかける(全部が同時に動くと人形らしくなるため)
-            if (p.role === 'top') { p.node.rotation.z = p.baseZ + Math.sin(cycle - 0.5) * 0.10 * amp; p.node.position.y = p.basePosY + Math.abs(Math.sin(cycle - 0.5)) * 0.02 * amp; }
+            if (p.role === 'top') { p.node.rotation.x = p.baseX; p.node.rotation.z = p.baseZ + Math.sin(cycle - 0.5) * 0.10 * amp; p.node.position.y = p.basePosY + Math.abs(Math.sin(cycle - 0.5)) * 0.02 * amp; }
             else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(cycle * 1.7 - 0.6) * 0.12 * amp; }
             else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.25) * 0.12 * amp; }
             else if (p.role === 'weapon') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.3) * 0.07 * amp; }
             else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.15) * 0.05 * amp; }
+            else if (p.role === 'front') { p.node.rotation.x = p.baseX; }
+            else if ((p.role === 'armL' || p.role === 'armR') && idleProfile.armStyle === 'none') {
+              // 腕を振らないキャラは、攻撃で振り切った腕部品を基準へ戻す
+              p.node.rotation.set(p.baseX, p.baseY, p.baseZ);
+            }
           }
         }
         // 2026/12/13 作り直し: 桜餅の待機は店と同じ「もちっと弾む」周期。
@@ -10702,11 +10769,12 @@ function updateAttackMotions() {
           const allyCycle = breathPhase * 2.8 + mesh.id;
           for (const p of allyIdleParts) {
             if (!p.node) continue;
-            if (p.role === 'top') { p.node.rotation.z = p.baseZ + Math.sin(allyCycle - 0.5) * 0.08; p.node.position.y = p.basePosY + Math.abs(Math.sin(allyCycle - 0.5)) * 0.015; }
+            if (p.role === 'top') { p.node.rotation.x = p.baseX; p.node.rotation.z = p.baseZ + Math.sin(allyCycle - 0.5) * 0.08; p.node.position.y = p.basePosY + Math.abs(Math.sin(allyCycle - 0.5)) * 0.015; }
             else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(allyCycle * 1.7 - 0.6) * 0.10; }
             else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + Math.sin(allyCycle - 0.25) * 0.10; }
             else if (p.role === 'weapon') { p.node.rotation.x = p.baseX + Math.sin(allyCycle - 0.3) * 0.06; }
             else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(allyCycle - 0.15) * 0.04; }
+            else if (p.role === 'front') { p.node.rotation.x = p.baseX; }
           }
         }
       } else {
@@ -11463,23 +11531,22 @@ window.playBossEntranceCinematic = playBossEntranceCinematic;
 function playBossRoarCinematic(mesh: BattleObject3DLike | null, onDone: () => void): void {
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
   if (!mesh) { onDone(); return; }
+  const baseY = mesh.position.y;
+  const baseScale = mesh.userData.baseScale || 1;
+  const baseRotZ = mesh.rotation.z;
   let roarDone = false;
   const finishRoar = (cancelled: boolean): void => {
     if (roarDone) return;
     roarDone = true;
     overlayHandle.complete();
-    if (!cancelled) {
-      mesh.scale.setScalar(baseScale);
-      mesh.position.y = baseY;
-      mesh.rotation.z = baseRotZ;
-      onDone();
-    }
+    // キャンセル時も大きさ・高さ・傾きを基準へ戻す(onDoneは通常終了時のみ)
+    mesh.scale.setScalar(baseScale);
+    mesh.position.y = baseY;
+    mesh.rotation.z = baseRotZ;
+    if (!cancelled) onDone();
   };
   const overlayHandle = startOverlayMotion(mesh, () => finishRoar(true));
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.1);
-  const baseY = mesh.position.y;
-  const baseScale = mesh.userData.baseScale || 1;
-  const baseRotZ = mesh.rotation.z;
   // 2026/12/16 修正(モーション点検): 実時間→battleNow基準(登場演出と同じ)。
   // 800msは実時間の長さなので、1.0倍で伸びないよう0.75を掛ける。
   const duration = 800 * 0.75;
@@ -11507,23 +11574,22 @@ window.playBossRoarCinematic = playBossRoarCinematic;
 function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void): void {
   if (isBoss && typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
   if (!mesh) { onDone(); return; }
+  const baseY = mesh.position.y;
+  const baseScale = mesh.userData.baseScale || 1;
+  const baseRotX = mesh.rotation.x;
   let roarDone = false;
   const finishRoar = (cancelled: boolean): void => {
     if (roarDone) return;
     roarDone = true;
     overlayHandle.complete();
-    if (!cancelled) {
-      mesh.scale.setScalar(baseScale);
-      mesh.position.y = baseY;
-      mesh.rotation.x = baseRotX;
-      onDone();
-    }
+    // キャンセル時も大きさ・高さ・傾きを基準へ戻す(onDoneは通常終了時のみ)
+    mesh.scale.setScalar(baseScale);
+    mesh.position.y = baseY;
+    mesh.rotation.x = baseRotX;
+    if (!cancelled) onDone();
   };
   const overlayHandle = startOverlayMotion(mesh, () => finishRoar(true));
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.06);
-  const baseY = mesh.position.y;
-  const baseScale = mesh.userData.baseScale || 1;
-  const baseRotX = mesh.rotation.x;
   // 2026/12/16 修正(モーション点検): 実時間→battleNow基準(登場演出と同じ)。
   // 600msは実時間の長さなので、1.0倍で伸びないよう0.75を掛ける。
   const duration = 600 * 0.75;

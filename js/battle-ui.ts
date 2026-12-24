@@ -8391,6 +8391,10 @@ function finishRoundBookkeeping(): void {
     // 着地の震えは「画面のゆれ」設定に連動させる。島へ戻ると島BGMが再開する。
     // 通常・ボス・トレーナー・イベント・試練・無限の島・ボスラッシュ・海上・
     // 食中毒3ターン切れは全てこの経路を通る(アリーナ敗北は結果記録へ分岐)。
+    // 2026/12/25 修正(周V): 全滅確定時点で敵・ゲストの途中モーションと
+    // 常駐表示(ため光・構え盾・状態表示)を決着戻しで待機へ戻す。
+    // ひんしの味方は倒れた姿勢(演出中はその続き)を維持する。
+    if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses(true);
     if (typeof window.stopBgm === 'function') window.stopBgm();
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {

@@ -4060,6 +4060,9 @@ function coopHandleDisconnect(session: CoopSession, code: number): void {
     // 2026/12/24 修正(周N): 再生中に切断すると再生終了時の待機復帰が
     // 走らず、強調で前に出た味方がそのまま残った。切断表示の前に戻す。
     coopResetAllyHighlight();
+    // 2026/12/25 修正(周V): 切断で異常終了した戦闘も、敵・しもべ含め
+    // 決着戻しで待機へ戻す(ため光・構え盾・状態表示をパネルの裏に残さない)。
+    if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses();
     coopShowBattleDisconnectPanel(code);
     return;
   }
@@ -6216,6 +6219,9 @@ function coopFinishBattle(): void {
         } catch (err) { /* noop */ }
       });
     }
+    // 2026/12/25 修正(周V): 協力勝利も敗北側と同じく決着戻しで待機へ戻す
+    // (ボス本体は撃破演出へ渡し済みで対象外。しもべ・味方の常駐表示を残さない)。
+    if (typeof w.settleBattleEndPoses === 'function') w.settleBattleEndPoses(true);
     coopLog(`${s.state.bossName} をたおした！`);
     coopHeldTimeout(() => {
       if (!coopAlive()) return;

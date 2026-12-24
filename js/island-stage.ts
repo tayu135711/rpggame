@@ -548,6 +548,7 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
   if (hero.userData) hero.userData.blockyMixerPaused = true;
   const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? ((window as any).getAllFighters() || []) : [];
   let slot = 0;
+  const celebrationSideOffsets: Record<number, number> = {}; // loop13: 左右ごとの累積間隔
   for (const f of fighters) {
     if (!f || f.isTrainer) continue;
     const tr = f.typeRef;
@@ -575,7 +576,20 @@ function playStageClearCelebration(payload: IslandClearCelebrationState['payload
     slot++;
     const side = slot % 2 === 1 ? -1 : 1;
     const rank = Math.ceil(slot / 2);
-    const copyX = hero.position.x + side * (0.95 + (rank - 1) * 0.85);
+    // loop13: 横広の仲間(バーガー・カニ・クラーケン等)が固定間隔で
+    // 主人公・隣と重なっていた。表示幅から間隔を決める(倍率は不変)。
+    const measuredCeleb = model.userData && model.userData.measuredSize;
+    let celebW = measuredCeleb ? measuredCeleb.width * s : 0;
+    if (!celebW) {
+      try {
+        const cb = new THREE.Box3().setFromObject(model);
+        celebW = Math.max(0, cb.max.x - cb.min.x) / 0.05; // 生成直後は0.05倍で置かれている
+      } catch (e) { celebW = 0; }
+    }
+    const celebHalf = Math.min(1.6, Math.max(0.45, celebW / 2));
+    const sideOffset = (celebrationSideOffsets[side] = (celebrationSideOffsets[side] || 0.55) + celebHalf + 0.18);
+    celebrationSideOffsets[side] = sideOffset + celebHalf;
+    const copyX = hero.position.x + side * sideOffset;
     const copyZ = hero.position.z + 0.3 - (rank - 1) * 0.5;
     // 桟橋・斜面でも沈まない/浮かないよう、その場所の地面高さに合わせる
     const copyY = getIslandGroundHeightAt(copyX, copyZ);

@@ -1485,6 +1485,12 @@ function onlineSanitizeArenaSnapshot(raw: any): any {
 const snap = onlineSanitizeArenaValue(raw && typeof raw === 'object' ? { ...raw } : {}, '');
 const maxHp = onlineClampInt(snap.maxHp ?? snap.hp, 1, 1000000, 1);
 snap.typeName = String(snap.typeName || snap.name || 'なかま').slice(0, 64);
+// loop13: 旧名で登録された編成を新名へ寄せる(名前が種族名そのままなら表示名も)
+if (typeof (window as any).resolveMonsterTypeNameAlias === 'function') {
+  const resolvedType = (window as any).resolveMonsterTypeNameAlias(snap.typeName);
+  if (snap.name === snap.typeName) snap.name = resolvedType;
+  snap.typeName = resolvedType;
+}
 snap.name = String(snap.name || snap.typeName).slice(0, 20000);
 snap.level = onlineClampInt(snap.level, 1, 300, 1);
 snap.maxHp = maxHp;

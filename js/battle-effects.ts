@@ -1802,6 +1802,12 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
   if (!mesh) return;
   // 自分対象の支援モーション実行中は、同じ体へ反応を重ねない(基準捕捉のずれ防止)
   if ((mesh.userData.supportMotionCount || 0) > 0) return;
+  // loop13: 同じ対象へ反応が重なると2つのrAFが姿勢を二重に書き、
+  // 先発の片付けでちらついていた。後発で前発を畳んでから始める
+  // (キャンセル時は姿勢を定位置へ戻さない)。
+  if (typeof mesh.userData._supportReactionCancel === 'function') {
+    try { mesh.userData._supportReactionCancel(); } catch (e) {}
+  }
   // loop10: 全モデル再配置で反応の尾が切れていたため、支援技本体と同じく
   // 経過時間を保って残りだけ再開できるようにする(音は二度鳴らさない)。
   const resumeElapsedMs = (opts && typeof opts.resumeElapsedMs === 'number' && opts.resumeElapsedMs > 0)
@@ -1847,10 +1853,12 @@ function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = '
     if (mesh.userData._supportReactionResume
       && mesh.userData._supportReactionResume.start === start) {
       delete mesh.userData._supportReactionResume;
+      delete mesh.userData._supportReactionCancel;
     }
     overlayHandle.complete();
   };
   const overlayHandle = startOverlayMotion(mesh, () => cleanupReaction(true));
+  mesh.userData._supportReactionCancel = () => overlayHandle.cancel();
   (function animateReaction() {
     const t = Math.min(1, (battleNow() - start) / duration);
     const wave = Math.sin(t * Math.PI);
@@ -6910,8 +6918,11 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
       || (window.enemyBattleModels || []).includes(mesh));
     // 2026/12/25 修正(周W): 決着で本体モーションを止めたら召喚武器も畳む
     // (とどめモーション保持の決着では印が付かないので最後まで見せる)
+    // loop13: 反撃等で攻撃者が倒れたら召喚武器だけ振り続けない
+    const attackerDown = !!(mesh.userData && (mesh.userData.fainted || mesh.userData.defeatAnim));
+    const battleChanged = !!(battleAtUltimate && (window as any).battleState !== battleAtUltimate);
     const motionStopped = !!(mesh.userData && mesh.userData.battleEndMotionStopped);
-    if (t >= 1 || attackerGone || motionStopped || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
+    if (t >= 1 || attackerGone || motionStopped || attackerDown || battleChanged) {
       try {
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);

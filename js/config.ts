@@ -4786,6 +4786,7 @@ function bossPhase2DisplaySuffix(e: any): string {
   return cfg && cfg.displaySuffix ? cfg.displaySuffix : '';
 }
 window.bossPhase2DisplaySuffix = bossPhase2DisplaySuffix;
+
 window.ENEMY_LIGHT_REVIVE_PCT = ENEMY_LIGHT_REVIVE_PCT;
 window.KIN_KING_FORM_TYPE_IDX = KIN_KING_FORM_TYPE_IDX;
 window.KIN_KING_FORM_HP_MULT = KIN_KING_FORM_HP_MULT;

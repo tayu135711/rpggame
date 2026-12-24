@@ -1640,7 +1640,10 @@ function coopNormalizeSnapshot(raw: any, owner: string): CoopFighterState {
     isBot: resolvedOwner.startsWith('bot:'),
     botName: (typeof r.botName === 'string') ? r.botName.slice(0, 64) : undefined,
     name: String(r.name || r.typeName || 'なかま').slice(0, 64),
-    typeName: String(r.typeName || r.name || '').slice(0, 64),
+    // loop13: 旧名スナップショットを新名へ寄せる
+    typeName: (typeof (window as any).resolveMonsterTypeNameAlias === 'function'
+      ? (window as any).resolveMonsterTypeNameAlias(String(r.typeName || r.name || '').slice(0, 64))
+      : String(r.typeName || r.name || '').slice(0, 64)),
     element: String(r.element || 'fire').slice(0, 32),
     level,
     hp: maxHp,
@@ -1855,6 +1858,12 @@ function coopSanitizeAuthorityState(rawState: any, current?: CoopBattleState | n
     out.botName = (typeof src.botName === 'string') ? src.botName.slice(0, 64) : undefined;
     out.name = String(src.name || src.typeName || 'なかま').slice(0, 64);
     out.typeName = String(src.typeName || src.name || '').slice(0, 64);
+    // loop13: 旧名スナップショットを新名へ寄せる
+    if (typeof (window as any).resolveMonsterTypeNameAlias === 'function') {
+      const resolvedType = (window as any).resolveMonsterTypeNameAlias(out.typeName);
+      if (out.name === out.typeName) out.name = resolvedType;
+      out.typeName = resolvedType;
+    }
     out.element = COOP_ELEMENTS.includes(src.element) ? src.element : 'fire';
     out.level = Math.floor(coopClampNum(src.level, 1, 300, 1));
     out.maxHp = maxHp;

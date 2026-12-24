@@ -2495,23 +2495,32 @@ function startBattle(enemy: BattleEnemy): void {
             // 撃破記録は最終形態「のこりび菌王」で入るため、記録名へ寄せて引く。
             const rematchRecordName = rematchBossName.replace(/^怒りの/, '') === '寄生虫ビブリオ'
               ? 'のこりび菌王' : rematchBossName.replace(/^怒りの/, '');
-            const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+            let defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
               ? (loreBossDefeatCounts[rematchRecordName] || 0) : 0;
+            // 2026/12/25修正(周AF): 裏ボスは撃破フラグだけが残る旧セーブでも
+            // 再戦として扱う(捕獲ロック解除の判定とそろえる)。
+            if ((isDragonBoss && window.storyFlags?.dragonKingDefeated)
+              || (isGolemBoss && window.storyFlags?.stoneGolemDefeated)) {
+              defeatCount = Math.max(defeatCount, 1);
+            }
             const gateAlreadyShowed = (window as any).__rematchLineShownForStage === stageNo;
             if (gateAlreadyShowed) (window as any).__rematchLineShownForStage = null;
-            // 2026/12/23 最終点検: 裏ボス(龍/ゴーレム)とボスラッシュは
-            // ステージ番号で引く再戦セリフだと別ボスのセリフになるため出さない。
+            // 2026/12/25修正(周AF): 裏ボス(龍/ゴーレム)はステージ番号で引くと
+            // 別ボスのセリフになるため専用の短い2行を出す。ボスラッシュは出さない。
             // loop7: EXは撃破記録ではなく、その試練のクリア状態で再戦セリフを判定する
             const exStateEntry = (isExBoss && typeof exStageState !== 'undefined' && Array.isArray(exStageState))
               ? exStageState[(enemy as any).exIdx] : null;
             const exRematchCleared = !!(exStateEntry && exStateEntry.cleared);
             const rematchLines = (isExBoss ? exRematchCleared : defeatCount >= 1) && !gateAlreadyShowed
-              && !isDragonBoss && !isGolemBoss && !(enemy as any).isBossRush
-              ? (isExBoss
-                ? (typeof (window as any).getExBossRematchLines === 'function'
-                  ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
-                : (typeof (window as any).getBossRematchLines === 'function'
-                  ? (window as any).getBossRematchLines(stageNo, defeatCount) : null))
+              && !(enemy as any).isBossRush
+              ? ((isDragonBoss || isGolemBoss)
+                ? (typeof (window as any).getHiddenBossRematchLines === 'function'
+                  ? (window as any).getHiddenBossRematchLines(isDragonBoss ? 'dragon' : 'golem', defeatCount) : null)
+                : isExBoss
+                  ? (typeof (window as any).getExBossRematchLines === 'function'
+                    ? (window as any).getExBossRematchLines((enemy as any).exIdx) : null)
+                  : (typeof (window as any).getBossRematchLines === 'function'
+                    ? (window as any).getBossRematchLines(stageNo, defeatCount) : null))
               : null;
             if (rematchLines && rematchLines.length && typeof window.showDialogue === 'function') {
               (window as any).onDialogueLineShown = (speaker: string) => {

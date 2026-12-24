@@ -3604,6 +3604,35 @@ function getExBossRematchLines(exIdx: number): DialogueLine[] {
 }
 window.getExBossRematchLines = getExBossRematchLines;
 
+/**
+ * 裏ボス再戦時の短いセリフ(2026/12/25 周AF)。
+ * おこげ龍・ロックゴーレムはステージ番号で引くと通常ボスのセリフに
+ * なってしまうため、専用の2行を持つ。初回会話は繰り返さない。
+ */
+const HIDDEN_BOSS_REMATCH_LINES: Record<string, DialogueLine[]> = {
+  dragon: [
+    { name: 'おこげ龍', text: 'また来たか。われとのうねり、忘れられなかったようだな。' },
+    { name: 'あなた', text: 'もう一度、本気でいきます！' },
+  ],
+  golem: [
+    { name: 'ロックゴーレム', text: '……また来たのか。森の番人は、今日も眠らない。' },
+    { name: 'あなた', text: 'お手合わせ、お願いします！' },
+  ],
+};
+const HIDDEN_BOSS_REMATCH_ALT_LINES: Record<string, string> = {
+  dragon: '何度でも来い。谷でいちばん強い者と、うねり続けよう。',
+  golem: '……何度目だ。岩の重さは、変わらぬ。',
+};
+function getHiddenBossRematchLines(kind: string, defeatCount: number = 1): DialogueLine[] | null {
+  const base = HIDDEN_BOSS_REMATCH_LINES[kind];
+  if (!base) return null;
+  if (defeatCount >= 2 && HIDDEN_BOSS_REMATCH_ALT_LINES[kind]) {
+    return [{ name: (base[0] as any).name, text: HIDDEN_BOSS_REMATCH_ALT_LINES[kind]! }, base[1]!];
+  }
+  return base;
+}
+window.getHiddenBossRematchLines = getHiddenBossRematchLines;
+
 /** ステージ番号からボス撃破後の会話行を取得する。無ければnull */
 function getBossVictoryLines(stageNo: number): DialogueLine[] | null {
   return STORY[`stage${stageNo}BossVictory`] || null;

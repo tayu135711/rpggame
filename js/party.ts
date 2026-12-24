@@ -1438,6 +1438,9 @@ function addFieldFollower(type: FighterTypeRef, fighter?: Fighter): void {
     (sum: number, other: any, i: number) => sum + followerGapFor(i === 0 ? null : fieldPartyModels[i - 1], other),
     0,
   ) + followerGapFor(leaderModel, m);
+  // 2026/12/24修正(周Eセーブ復元): 生成直後の向きを主人公にそろえる。
+  // 位置だけ後ろに置いて向きが0のままだと、復元直後に真逆を向いて見えた。
+  m.rotation.y = angle;
   m.position.set(
     player.position.x - Math.sin(angle) * behindDist,
     0,

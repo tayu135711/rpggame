@@ -24,8 +24,8 @@ function check(name, ok, detail = '') {
 }
 
 console.log('--- イベントカード ---');
-check('未解放カードは目的と解放条件だけを出す',
-  stage.includes('${event.desc}<br>🔒 ${getEventStageUnlockHint(event.no)}'));
+check('未解放カードは？？？と解放条件だけを出す(実名・目的文も伏せる)',
+  stage.includes('<div class="stage-item-text">？？？</div><small>🔒 ${getEventStageUnlockHint(event.no)}</small>'));
 check('未解放カードに敵名を出さない',
   !stage.includes('出現: ${event.enemies}'));
 check('解放済みカードは目的1行だけにする(敵名は詳細で出す)',

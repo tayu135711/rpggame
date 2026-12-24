@@ -1721,7 +1721,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const preSkillImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preSkillImpairment && (preSkillImpairment.failed || preSkillImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
-    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preSkillImpairment.reasonText}</span>`);
+    // 2026/12/24修正(周E表示一致): ため発動の失敗ではためが残る仕様だが、
+    // ログに無く翌ラウンドの突然の発動が分かりにくかったため一言添える。
+    const chargeKeptText = (skill.chargeMult && fighter.chargingSkill === skill) ? ' ためは のこっている！' : '';
+    log(`<span style="color:var(--dark);">${escapeHtml(fighter.name)} は ${preSkillImpairment.reasonText}${chargeKeptText}</span>`);
     await wait(500);
     return;
   }

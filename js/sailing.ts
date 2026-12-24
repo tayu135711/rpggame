@@ -2685,6 +2685,9 @@ function sailChartBuildMarkers(
   SAIL_PORTS.forEach(port => {
     if (!revealed(port.areaId)) return;
     if (port.kind === 'hidden' && !stage11Visible) return;
+    // 2026/12/24修正(周E未解放漏れ): 未解放・未発見の港はマーカー自体を出さない。
+    // 名前だけ伏せても位置と総数が分かり、行き先にも設定できてしまっていた。
+    if (!visited.has(port.stageNo) && !stageUnlocked(port.stageNo)) return;
     const area = sailAreaById(port.areaId);
     const [x, y] = sailChartWorldToPanel(area, port.x, port.z, sailChartMapRect(panelOf(port.areaId)));
     const isVisited = visited.has(port.stageNo);

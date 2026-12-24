@@ -3871,6 +3871,7 @@ let _viewerHeadTiltZ = 0; // 首かしげの現在値。割り込み切替・終
 let _viewerVirtualSec = 0;
 let _viewerHeadBaseZ = 0;
 let _viewerBaseRadius = 3.0;
+let _viewerStageGroup: any = null; // 2026/12/24 追加(6周目): 横に大きい個体に合わせて台座を広げる
 let _viewerMaxDim = 1.4; // 攻撃・喜びの振幅を表示寸法に比例させる基準
 
 // 球座標 (カメラ制御)
@@ -3977,6 +3978,7 @@ function initDex3DViewer() {
   innerRingMesh.position.y = 0.01;
   stageGroup.add(innerRingMesh);
 
+  _viewerStageGroup = stageGroup;
   _viewerScene.add(stageGroup);
 
   // マウス/タッチ操作イベント登録
@@ -4277,7 +4279,14 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   _viewerModel.position.set(-center.x, -box.min.y, -center.z);
   _targetCenter.set(0, size.y * 0.48, 0);
 
-  _viewerBaseRadius = maxDim * 2.2;
+  // 2026/12/24 修正(リリース前チェック6周目): 背の高い個体は「よろこぶ」の
+  // 跳躍+伸びで頭が画面上端で切れていた。高さ基準でも距離を確保する。
+  // 横に大きい個体(クラーケン大王等)は台座からはみ出していたため台座を広げる。
+  _viewerBaseRadius = Math.max(maxDim * 2.2, size.y * 2.65);
+  if (_viewerStageGroup) {
+    const pedestalScale = Math.max(1, Math.min(1.6, Math.max(size.x, size.z) / 3.0));
+    _viewerStageGroup.scale.set(pedestalScale, 1, pedestalScale);
+  }
   _spherical.radius = _viewerBaseRadius;
   _spherical.theta = 0;
   _spherical.phi = Math.PI * 0.44;

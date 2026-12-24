@@ -122,7 +122,17 @@ function getMealNutrientText(meal: IslandMeal): string {
 }
 function escapeMealText(v: string): string { return escapeHtml(v); } // 2026/12/04 B-1: 実装は共通 escapeHtml に寄せた (呼び出し側はそのまま)
 
-function islandLifeRandomTarget(home: { x: number; z: number }) { const a = Math.random() * Math.PI * 2; const r = 1.2 + Math.random() * 3.2; return { x: home.x + Math.cos(a) * r, z: home.z + Math.sin(a) * r }; }
+function islandLifeRandomTarget(home: { x: number; z: number }) {
+  // 2026/12/24 修正(リリース前チェック6周目): 目標地点が噴水・ベンチ等の
+  // 障害物の中に入り、住民が通り抜けていた。主人公と同じ判定で避ける。
+  const collides = (window as any).collidesWithIslandObstacles;
+  for (let i = 0; i < 12; i++) {
+    const a = Math.random() * Math.PI * 2; const r = 1.2 + Math.random() * 3.2;
+    const t = { x: home.x + Math.cos(a) * r, z: home.z + Math.sin(a) * r };
+    if (typeof collides !== 'function' || !collides(t.x, t.z, 0.3)) return t;
+  }
+  return { x: home.x, z: home.z };
+}
 function islandLifeBuildModel(fighter: Fighter): any | null {
   const ref: any = fighter.typeRef; if (!ref) return null;
   const build = fighter.evolved && ref.evolvedBuild ? ref.evolvedBuild : ref.build;
@@ -284,8 +294,20 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
       else {
         moving = true;
         const step = Math.min(d, 0.45 * dt);
-        r.model.position.x += dx / d * step;
-        r.model.position.z += dz / d * step;
+        // 2026/12/24 修正(6周目): 経路上の障害物を通り抜けないよう、
+        // 主人公と同じ判定で軸ごとに滑らせる。両軸塞がれたら目標を引き直す。
+        const collides = (window as any).collidesWithIslandObstacles;
+        const curX = r.model.position.x, curZ = r.model.position.z;
+        const nextX = curX + dx / d * step, nextZ = curZ + dz / d * step;
+        if (typeof collides !== 'function' || !collides(nextX, nextZ, 0.3, curX, curZ)) {
+          r.model.position.x = nextX; r.model.position.z = nextZ;
+        } else if (!collides(nextX, curZ, 0.3, curX, curZ)) {
+          r.model.position.x = nextX;
+        } else if (!collides(curX, nextZ, 0.3, curX, curZ)) {
+          r.model.position.z = nextZ;
+        } else {
+          r.target = islandLifeRandomTarget(r.home); r.wait = 0.7 + Math.random() * 2.5; moving = false;
+        }
         // 2026/12/15 修正(モーション点検): 向きを瞬時に切り替えず、進行方向へなめらかに寄せる。
         // 歩行位相は移動距離で進め、足が滑って見えないようにする。
         const targetRotY = Math.atan2(dx, dz);

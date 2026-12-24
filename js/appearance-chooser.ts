@@ -386,6 +386,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
       TRAINER.formColor = (typeof window.sanitizeHeroFormColor === 'function') ? window.sanitizeHeroFormColor(TRAINER.formColor, picked) : 0;
       TRAINER._iconUrl = null;
       TRAINER._portraitUrl = null;
+      TRAINER._statusPreviewUrl = null; // 2026/12/24 修正(6周目): ステータス画像も作り直す
       if (typeof SFX !== 'undefined') { const fn = typeof SFX.cursor === 'function' ? SFX.cursor : SFX.menu; if (typeof fn === 'function') fn(); }
       if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
       openAppearanceChooser(onDone, { ...opts, justSwitchedForm: true }); // loop56島: 開いたまま作り直すため二値だった
@@ -469,6 +470,8 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
     TRAINER.gender = gender;
     TRAINER.appearance = appearance;
     TRAINER._iconUrl = null;
+    TRAINER._portraitUrl = null;
+    TRAINER._statusPreviewUrl = null; // 2026/12/24 修正(6周目): 編成・ステータス画像も作り直す
     if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
   };
 
@@ -604,10 +607,14 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   const applyToGame = () => {
     TRAINER.skin = skin;
     TRAINER._iconUrl = null;
+    TRAINER._portraitUrl = null;
+    TRAINER._statusPreviewUrl = null; // 2026/12/24 修正(6周目)
     const picked = skin;
     window.loadBlockySkinTexture(picked).then(() => {
       if (picked !== skin) return; // 続けて別の見た目が選ばれていたら、そちらを優先する
       TRAINER._iconUrl = null;
+      TRAINER._portraitUrl = null;
+      TRAINER._statusPreviewUrl = null;
       if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
     });
   };

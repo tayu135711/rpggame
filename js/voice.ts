@@ -343,7 +343,7 @@ function finishTakeoVoicePlayback(): void {
   takeoVoiceCurrentAudio = null;
   takeoVoiceState.currentId = null;
   takeoVoiceState.playing = false;
-  if (typeof window.setBgmDucking === 'function') window.setBgmDucking(false);
+  if (typeof window.setBgmDucking === 'function') window.setBgmDucking(false, 'takeo');
 }
 
 /** 再生中のボイスを止める(セリフ送り・会話終了・設定オフ・ミュート時)。 */
@@ -355,7 +355,7 @@ function stopTakeoVoice(): void {
     takeoVoiceCurrentAudio = null;
   }
   if (takeoVoiceState.playing || takeoVoiceState.currentId) finishTakeoVoicePlayback();
-  else if (typeof window.setBgmDucking === 'function') window.setBgmDucking(false);
+  else if (typeof window.setBgmDucking === 'function') window.setBgmDucking(false, 'takeo');
 }
 
 function playTakeoVoiceFile(file: string, token: number, onEnded: () => void, basePath: string = TAKEO_VOICE_BASE_PATH): void {
@@ -390,7 +390,7 @@ function playTakeoVoice(id: string): void {
   takeoVoiceState.playing = true;
   takeoVoiceState.lastStartedId = id;
   takeoVoiceState.startedCount++;
-  if (typeof window.setBgmDucking === 'function') window.setBgmDucking(true);
+  if (typeof window.setBgmDucking === 'function') window.setBgmDucking(true, 'takeo');
   const playAt = (index: number) => {
     if (token !== takeoVoiceToken) return;
     if (index >= files.length) { finishTakeoVoicePlayback(); return; }
@@ -416,6 +416,8 @@ function setVoiceSettings(next: { enabled?: boolean; volume?: number }): void {
   // 2026/12/10 追加(設定の効き点検): ボイスをオフにしたら主人公の読み上げ(TTS)も止める
   if (!voiceEnabled && typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
   if (takeoVoiceCurrentAudio) takeoVoiceCurrentAudio.volume = Math.min(1, Math.max(0, voiceVolume));
+  // 2026/12/25 修正(周Z): 再生中のボスの声(SFX.voice)へもボイス音量を即時反映する
+  if (typeof (window as any).refreshBossVoiceVolume === 'function') (window as any).refreshBossVoiceVolume(voiceVolume);
   syncVoiceSettingUi();
 }
 

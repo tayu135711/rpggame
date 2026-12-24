@@ -81,7 +81,7 @@ check('旧割り当ての声キー(vDefeat/vTrainerWin/vBossDefeat/vPirateDefeat
 
 check('ボス・トレーナーの声がボイス設定とダッキングに連動する',
   audio.includes('isTakeoVoiceEnabled') && audio.includes('getVoiceVolume') &&
-  audio.includes('setBgmDucking(true)') && audio.includes('absoluteGain'));
+  audio.includes("setBgmDucking(true, 'bossVoice')") && audio.includes('absoluteGain'));
 check('ボイス音量の取得口がvoice.tsにある',
   read('js/voice.ts').includes('window.getVoiceVolume'));
 

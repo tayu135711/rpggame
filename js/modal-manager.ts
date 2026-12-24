@@ -650,3 +650,251 @@ function isDialogueOpenNow(): boolean {
   return false;
 }
 (window as any).isDialogueOpenNow = isDialogueOpenNow;
+
+/* ---------------------------------------------------------
+   モーダル全般のフォーカス管理 (2026/12/25 周AB)
+   確認ダイアログ・設定・引き継ぎ等は個別に「開いたら中へ移す/Tabを
+   中で循環させる/閉じたら戻す」を持っていたが、図鑑・もちもの・
+   パーティ・冷蔵庫(ボックス)・弁当・店・協力ロビー等は開いても
+   フォーカスが背後のボタンに残り、Tabで背後の画面へ抜けて押せた。
+   ここでは見えているオーバーレイ/店・ステージ選択画面を共通の
+   フォーカス範囲として扱い、開閉の遷移だけを監視してそろえる。
+   - 開いたら中へ移す。ただし「とじる/自動そうび/購入/クイズの答え」
+     等へ当てると決定キーの誤操作になる画面は、入れ物自体
+     (tabindex=-1)へ移し、決定キーは何も実行しない。Tabで初めて
+     中の要素へ進む。「つぎへ」だけが主操作の結果画面はそのボタンへ。
+   - Tabは一番手前の範囲の中だけで循環させる。
+   - 閉じたら開く前の場所へ戻す。開いたボタンが閉じたメニューの中
+     等で見えていない島メニュー由来の画面は、メニュートグルへ戻す
+     (周AAのあそびかた/やること帳と同じ)。店・ステージ選択画面は
+     島へ戻った直後の決定キーの意味を変えないよう、戻さず外す。
+   - 自前の管理を持つ設定・引き継ぎダイアログと、手前の確認
+     パネル(汎用/食べる/ダイヤ)・会話内クイズのキー操作には
+     割り込まない(安全側の初期選択を守る)。
+--------------------------------------------------------- */
+const FOCUS_SCOPE_SELECTOR = OVERLAY_SCAN_SELECTOR
+  + ', #shop-screen, #diamond-shop-screen, #fusion-shop-screen'
+  + ', #stage-select-screen, #ex-stage-select-screen';
+const FOCUS_SCREEN_IDS = new Set([
+  'shop-screen', 'diamond-shop-screen', 'fusion-shop-screen',
+  'stage-select-screen', 'ex-stage-select-screen',
+]);
+// 「つぎへ/うけとる」だけが主操作で、決定キーが当たっても安全な結果画面
+const FOCUS_PRIMARY_BUTTON_IDS: Record<string, string> = {
+  'battle-victory-modal': 'btn-battle-victory-close',
+  'evolution-modal': 'btn-evolution-close',
+  'fish-catch-modal': 'btn-fish-catch-close',
+  'loot-reveal-modal': 'btn-loot-reveal-next',
+  'stage-clear-modal': 'btn-stage-clear-close',
+  'chest-loot-modal': 'btn-chest-loot-close',
+  'shrine-result-modal': 'btn-shrine-result-close',
+  'fusion-reveal-modal': 'btn-fusion-reveal-close',
+  'dex-new-registration': 'btn-dex-new-registration-close',
+  'daily-notice-modal': 'btn-daily-notice-ok',
+  'minimap-zoom-overlay': 'btn-minimap-zoom-close',
+  'stage-unlock-reveal-modal': 'btn-stage-unlock-reveal-close',
+  'denpa-status-modal': 'btn-denpa-status-next',
+  'login-bonus-modal': 'btn-login-bonus-claim',
+  'sea-area-notice-modal': 'btn-sea-area-notice-close',
+};
+// 島メニューから開く画面。開いたボタンが見えなくなっていたら
+// 閉じたあとの戻り先は島メニューのトグルにする
+const FOCUS_RETURN_TO_ISLAND_TOGGLE_IDS = new Set([
+  'dex-modal', 'party-modal', 'inventory-modal', 'todo-modal', 'help-modal',
+  'cooking-modal', 'meal-select-modal', 'nutrition-note-modal',
+  'dexstand-modal', 'ally-draw-modal', 'coop-modal', 'arena-modal',
+  'appearance-modal', 'ship-parts-modal', 'sea-chart-modal',
+]);
+const focusScopeWasVisible = new Map<Element, boolean>();
+const focusScopePreviouslyFocused = new Map<Element, HTMLElement | null>();
+let focusScopeObserver: MutationObserver | null = null;
+
+function isFocusScopeVisible(el: Element): boolean {
+  const e = el as HTMLElement;
+  if (FOCUS_SCREEN_IDS.has(e.id)) return e.style.display === 'block';
+  return isOverlayElementVisible(e);
+}
+function isOwnManagedFocusScope(el: Element): boolean {
+  const e = el as HTMLElement;
+  return e.id === 'audio-settings-modal' || e.classList.contains('cloud-dialog-overlay');
+}
+function isFrontConfirmPanelOpen(): boolean {
+  if ((window as any).confirmDialogOpen) return true;
+  for (const id of ['generic-confirm-panel', 'eat-confirm-panel', 'diamond-confirm-panel']) {
+    const panel = document.getElementById(id);
+    if (panel && panel.style.display && panel.style.display !== 'none') return true;
+  }
+  return false;
+}
+function isElementRendered(el: HTMLElement): boolean {
+  if (!document.contains(el)) return false;
+  let node: HTMLElement | null = el;
+  while (node && node !== document.body) {
+    if (typeof getComputedStyle === 'function') {
+      try {
+        const cs = getComputedStyle(node);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      } catch (err) { /* 判定できなければ次の手がかりへ */ }
+    }
+    node = node.parentElement;
+  }
+  if (typeof el.getClientRects === 'function') return el.getClientRects().length > 0;
+  return true;
+}
+function focusableElementsIn(scope: Element): HTMLElement[] {
+  return Array.from(scope.querySelectorAll<HTMLElement>(
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled),'
+    + ' textarea:not(:disabled), summary, a[href], [tabindex]:not([tabindex="-1"])',
+  )).filter((el) => isElementRendered(el) || el === document.activeElement);
+}
+function topmostVisibleFocusScope(): HTMLElement | null {
+  let top: HTMLElement | null = null;
+  let topZ = -Infinity;
+  for (const el of Array.from(document.querySelectorAll(FOCUS_SCOPE_SELECTOR))) {
+    if (!isFocusScopeVisible(el)) continue;
+    let z = 0;
+    if (typeof getComputedStyle === 'function') {
+      try {
+        const parsed = parseInt(getComputedStyle(el as HTMLElement).zIndex, 10);
+        if (!Number.isNaN(parsed)) z = parsed;
+      } catch (err) { /* zが取れなければDOM順で決める */ }
+    }
+    // 同じzならDOMで後ろにあるものが手前
+    if (z >= topZ) { top = el as HTMLElement; topZ = z; }
+  }
+  return top;
+}
+function focusScopeContainer(scope: HTMLElement): void {
+  if (!scope.getAttribute('tabindex')) scope.setAttribute('tabindex', '-1');
+  scope.style.outline = 'none';
+  scope.focus({ preventScroll: true });
+}
+function handleFocusScopeOpened(scope: HTMLElement): void {
+  const active = document.activeElement as HTMLElement | null;
+  focusScopePreviouslyFocused.set(scope,
+    active && active !== document.body && !scope.contains(active) ? active : null);
+  if (isOwnManagedFocusScope(scope)) return;
+  if (isFrontConfirmPanelOpen() || (window as any).dialogueChoiceOpen) return;
+  if (active && scope.contains(active)) return; // 開く側が既に中へ移している
+  const tag = active && active.tagName ? active.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (topmostVisibleFocusScope() !== scope) return; // 手前に別の画面がある
+  const primaryId = FOCUS_PRIMARY_BUTTON_IDS[scope.id];
+  const primary = primaryId ? document.getElementById(primaryId) as HTMLElement | null : null;
+  if (primary && scope.contains(primary) && isElementRendered(primary)) {
+    primary.focus({ preventScroll: true });
+    return;
+  }
+  focusScopeContainer(scope);
+}
+function handleFocusScopeClosed(scope: HTMLElement): void {
+  const prev = focusScopePreviouslyFocused.get(scope) || null;
+  focusScopePreviouslyFocused.delete(scope);
+  if (isOwnManagedFocusScope(scope)) return;
+  const active = document.activeElement as HTMLElement | null;
+  // 閉じる側が既に戻り先へ移している(あそびかた等)なら上書きしない
+  if (active && active !== document.body && !scope.contains(active)) return;
+  if (FOCUS_SCREEN_IDS.has(scope.id)) {
+    if (active && scope.contains(active)) active.blur();
+    return;
+  }
+  if (prev && !scope.contains(prev) && isElementRendered(prev)) {
+    prev.focus({ preventScroll: true });
+    return;
+  }
+  const under = topmostVisibleFocusScope();
+  if (under && !isOwnManagedFocusScope(under)) {
+    focusScopeContainer(under);
+    return;
+  }
+  if (FOCUS_RETURN_TO_ISLAND_TOGGLE_IDS.has(scope.id)
+    || scope.classList.contains('online-feature-overlay')) {
+    const toggle = document.getElementById('btn-island-menu-toggle');
+    const islandOverlay = document.getElementById('island-overlay');
+    if (toggle && islandOverlay && islandOverlay.style.display !== 'none'
+      && isElementRendered(toggle)) {
+      toggle.focus({ preventScroll: true });
+      return;
+    }
+  }
+  if (active && scope.contains(active)) active.blur();
+}
+function syncFocusScopeVisibility(scope: HTMLElement): void {
+  const visible = isFocusScopeVisible(scope);
+  const was = focusScopeWasVisible.get(scope);
+  if (was === visible) return;
+  focusScopeWasVisible.set(scope, visible);
+  if (was === undefined) return; // 初期状態は記録だけ(起動時に奪わない)
+  if (visible) handleFocusScopeOpened(scope);
+  else handleFocusScopeClosed(scope);
+}
+function registerFocusScope(scope: HTMLElement): void {
+  if (focusScopeWasVisible.has(scope)) return;
+  focusScopeWasVisible.set(scope, isFocusScopeVisible(scope));
+  if (focusScopeObserver) {
+    focusScopeObserver.observe(scope, {
+      attributes: true, attributeFilter: ['style', 'class', 'hidden'],
+    });
+  }
+}
+function initModalFocusManagement(): void {
+  if (typeof document === 'undefined' || !document.body
+    || typeof document.querySelectorAll !== 'function') return;
+  if (typeof MutationObserver !== 'undefined') {
+    focusScopeObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'attributes') {
+          syncFocusScopeVisibility(mutation.target as HTMLElement);
+        } else if (mutation.type === 'childList') {
+          mutation.addedNodes.forEach((node) => {
+            const el = node as HTMLElement;
+            if (!el || typeof el.querySelectorAll !== 'function') return;
+            const added: HTMLElement[] = [];
+            if (typeof el.matches === 'function' && el.matches(FOCUS_SCOPE_SELECTOR)) added.push(el);
+            el.querySelectorAll(FOCUS_SCOPE_SELECTOR).forEach((child) => added.push(child as HTMLElement));
+            for (const scope of added) {
+              registerFocusScope(scope);
+              // 追加された時点で見えているもの(イベント106・引き継ぎ等)は開いた扱い
+              if (isFocusScopeVisible(scope)) {
+                focusScopeWasVisible.set(scope, true);
+                handleFocusScopeOpened(scope);
+              }
+            }
+          });
+          mutation.removedNodes.forEach((node) => {
+            const el = node as HTMLElement;
+            if (!el || !focusScopeWasVisible.has(el)) return;
+            const was = focusScopeWasVisible.get(el);
+            focusScopeWasVisible.delete(el);
+            if (was) handleFocusScopeClosed(el);
+          });
+        }
+      }
+    });
+    focusScopeObserver.observe(document.body, { childList: true });
+  }
+  document.querySelectorAll(FOCUS_SCOPE_SELECTOR)
+    .forEach((el) => registerFocusScope(el as HTMLElement));
+  if (typeof window.addEventListener !== 'function') return;
+  window.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key !== 'Tab') return;
+    if (isFrontConfirmPanelOpen()) return;
+    const top = topmostVisibleFocusScope();
+    if (!top || isOwnManagedFocusScope(top)) return;
+    // 会話内クイズのTabは story.ts 側(選択肢循環+効果音)に任せる
+    if (top.id === 'shrine-quiz-modal' && (window as any).dialogueOpen) return;
+    const focusables = focusableElementsIn(top);
+    event.preventDefault();
+    event.stopPropagation();
+    if (!focusables.length) {
+      if (document.activeElement !== top) focusScopeContainer(top);
+      return;
+    }
+    const idx = focusables.indexOf(document.activeElement as HTMLElement);
+    const next = event.shiftKey
+      ? focusables[idx <= 0 ? focusables.length - 1 : idx - 1]
+      : focusables[idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1];
+    if (next) next.focus({ preventScroll: true });
+  }, true);
+}
+initModalFocusManagement();

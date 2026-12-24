@@ -60,7 +60,7 @@ check('消耗品は売却できない(売るのは装備だけ=転売益なし)'
   && !/sell.*consumables|consumables.*sell/i.test(shop));
 
 console.log('--- 2. 終盤編成門番の明示 ---');
-check('S12以降だけ編成警告を出す', main.includes('currentStageNo >= 12 && currentStageNo <= 17'));
+check('S12以降だけ編成警告を出す', main.includes('prepStageNo >= 12 && prepStageNo <= 17'));
 check('ボス級+回復役の両方なしを1行で伝える', main.includes('👑 ボス級の仲間と 回復役が いない'));
 check('ボス級なしは再戦捕獲へ誘導', main.includes('👑 ボス級の仲間が いない（再戦で捕まえよう）'));
 check('回復役なしを伝える', main.includes('💚 回復とくぎの仲間が いない'));

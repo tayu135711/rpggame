@@ -758,7 +758,7 @@ function openAltarGatePrompt(exIdx: number) {
   bossGate = {
     mesh: null, x: null, z: null,
     triggered: false, promptOpen: false, promptAnswered: false,
-    kind: 'altar', altarAction, label, desc, nextAction: action,
+    kind: 'altar', altarAction, altarBaseStage: ex.baseStage, label, desc, nextAction: action,
   };
   if (typeof showGateConfirm === 'function') showGateConfirm();
 }
@@ -932,6 +932,9 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
       const st11 = STAGES.find(s => s.no === 11);
       if (st11 && !st11.unlocked) {
         st11.unlocked = true;
+        // 2026/12/24修正(周B): 通常クリア経路と違い解放演出の見張りを始めておらず、
+        // 島へ戻っても「解放されました」が出ず再読み込みまで遅れていた
+        if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
         // 解放自体は即時。案内だけ縦持ちの裏で消費しない(ループ27)
         schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 1200);
       }

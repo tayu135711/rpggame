@@ -6230,6 +6230,10 @@ function coopFinishBattle(): void {
   // 2026/12/09 追加(戦闘リタイア): 全員離脱で終わったときは理由を出す
   const allRetired = s.state.fighters.length > 0
     && s.state.fighters.every((f) => f.retired || s.retiredOwners.has(f.owner));
+  // 2026/12/24 修正(周R): 敗北確定時は味方・敵両方の途中モーションと
+  // 踏み込み・跳躍・拡大した姿勢を決着時専用戻しで待機へ戻す
+  // (ひんしは倒れた姿勢、離脱済みは非表示のまま)。
+  if (typeof w.settleBattleEndPoses === 'function') w.settleBattleEndPoses();
   coopLog(allRetired ? '全員が リタイアした…' : 'みんな たおれてしまった…');
   coopHeldTimeout(() => {
     if (!coopAlive()) return;

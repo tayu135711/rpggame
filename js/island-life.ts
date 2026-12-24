@@ -213,7 +213,9 @@ function syncIslandResidents() {
       if (!usedHomes.has(`${cand.x.toFixed(2)},${cand.z.toFixed(2)}`)) { slot = s; break; }
     }
     const home = { x: -3.4 + (slot % 4) * 2.2, z: 2.6 + Math.floor(slot / 4) * 1.5 };
-    model.position.set(home.x, 0, home.z); model.rotation.y = Math.random() * Math.PI * 2; islandScene.add(model);
+    model.position.set(home.x,
+      (typeof (window as any).getIslandGroundHeightAt === 'function')
+        ? (window as any).getIslandGroundHeightAt(home.x, home.z) : 0, home.z); model.rotation.y = Math.random() * Math.PI * 2; islandScene.add(model);
     // 新規住民が等倍でポップしないよう、出現包絡(spawnT)で育てる。
     // メニュー中はupdateIslandLifeが止まるため、閉じた直後から育つ。
     const residentBaseScale = model.scale.x || 1;
@@ -299,7 +301,10 @@ function updateIslandLife(dt: number, excludeModels?: Set<any>) {
     r.walkAmp += ((moving ? 1 : 0) - r.walkAmp) * (1 - Math.exp(-8 * dt));
     const idleBob = (0.5 + 0.5 * Math.sin(now / 390 + r.phase)) * 0.018 * (1 - r.walkAmp);
     const walkBob = Math.abs(Math.sin(r.walkPhase)) * 0.05 * r.walkAmp;
-    r.model.position.y = idleBob + walkBob;
+    // 2026/12/24 修正: 広場・草地の表面高さを基準にし、足元が沈まないようにする。
+    const groundY = (typeof (window as any).getIslandGroundHeightAt === 'function')
+      ? (window as any).getIslandGroundHeightAt(r.model.position.x, r.model.position.z) : 0;
+    r.model.position.y = groundY + idleBob + walkBob;
     const squash = Math.sin(r.walkPhase * 2) * 0.035 * r.walkAmp;
     const bs = r.baseScale || r.model.scale.x || 1;
     r.model.scale.set(bs * (1 - squash) * spawnEnv, bs * (1 + squash) * spawnEnv, bs * (1 - squash) * spawnEnv);

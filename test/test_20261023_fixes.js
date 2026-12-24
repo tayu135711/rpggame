@@ -305,7 +305,7 @@ test('鳥居の3つの状態: 未解放=？？？の額+黒いシルエット+�
   const boss = s10src.slice(s10src.indexOf('function buildAltarGateBoss('), s10src.indexOf('function buildAltarExGate('));
   assert.ok(boss.includes('applyColorVariantToMesh(mesh, 0x101018, 0x000000, 0.95)'), '未解放は真っ黒');
   assert.ok(boss.includes('EX_COLOR_VARIANT_INTENSITY'), '解放後はEXの色違い(戦闘と同じ強さ)');
-  assert.ok(boss.includes('1.7 / Math.max(0.01, size.y)'), 'どのボスも同じ高さにそろえる');
+  assert.ok(boss.includes('1.7 / Math.max(0.01, size.y * initScale)'), 'どのボスも同じ高さにそろえる(2026/12/24 本体測定へ追随)');
 });
 test('近くの鳥居は「いちばん近い1本(2.0以内)」を選ぶ。鳥居の絵を毎フレーム動かす', () => {
   assert.ok(s10src.includes('let nearDist = 2.0;') && s10src.includes('if (dist < nearDist) { nearDist = dist; nearIdx = gate.exIdx; }'));

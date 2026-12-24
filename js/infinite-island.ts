@@ -999,6 +999,13 @@ function infiniteDexRecordLine(): string {
 (window as any).infiniteEnemyTargetAtk = infiniteEnemyTargetAtk;
 (window as any).infiniteFloorSize = infiniteFloorSize;
 (window as any).infiniteThemeStage = infiniteThemeStage;
+// 2026/12/24 追加: 戦闘後の探索BGM復帰用。無限の島は currentStageNo=18 のため
+// getStageBgm(18) では階層テーマ曲へ戻れなかった。現在階の探索曲を返す。
+function getInfiniteExplorationBgm(): string | null {
+  if (!infiniteRun.active || typeof getStageBgm !== 'function') return null;
+  return getStageBgm(infiniteThemeStage(infiniteRun.floor));
+}
+(window as any).getInfiniteExplorationBgm = getInfiniteExplorationBgm;
 (window as any).infiniteChestPlan = infiniteChestPlan;
 (window as any).infiniteEnemyCount = infiniteEnemyCount;
 (window as any).infiniteHasHidden = infiniteHasHidden;

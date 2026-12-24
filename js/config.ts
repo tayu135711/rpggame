@@ -2922,20 +2922,20 @@ const BGM_PATHS: Record<string, string> = {
   stage3:     'audio/peaceful_beach.bin',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
   battle:     'audio/battle.bin',        // 通常戦闘 (ボス以外)
   boss1:      'audio/punipuni.bin',      // ステージ1ボス(バースデーケーキ王) (2026/12/16 音楽の卵「ぷにぷに警報」へ。序盤ボス)
-  boss2:      'audio/tatami.bin',        // ステージ2ボス(羊羹将軍) (2026/12/16 音楽の卵「畳の上の死闘」へ。羊羹将軍だけ。EXの怒りの羊羹将軍はboss10のまま)
+  boss2:      'audio/tatami.bin',        // ステージ2ボス(ジンジャーブレッド将軍) (2026/12/16 音楽の卵「畳の上の死闘」へ。ステージ2ボスだけ。EXはboss10のまま)
   boss3:      'audio/punipuni.bin',      // ステージ3ボス(ココナッツ大将軍) (2026/12/16 音楽の卵「ぷにぷに警報」へ。序盤ボス)
   boss4:      'audio/boss_alt3.bin',     // ステージ4ボス(ケガ二マン)
-  boss5:      'audio/sea.bin',           // ステージ5ボス(海の精霊) (2026/12/14 ボス曲の種類を増やすため海の曲へ)
+  boss5:      'audio/sea.bin',           // ステージ5ボス(ぷかぷかいか) (2026/12/14 ボス曲の種類を増やすため海の曲へ)
   stage4:     'audio/sea.bin',           // ステージ4 (カニ軍団のしま) イカダ探索中
   stage5:     'audio/peaceful_stage.bin',// ステージ5 (海の精霊の修行の場) 探索中
   stage6:     'audio/upbeat_area.bin',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
-  boss6:      'audio/warning.bin',       // ステージ6ボス(うに大王) (2026/12/16 音楽の卵「わーにんぐ！」へ。中盤ボス)
+  boss6:      'audio/warning.bin',       // ステージ6ボス(クラーケン大王) (2026/12/16 音楽の卵「わーにんぐ！」へ。中盤ボス)
   stage7:     'audio/stage7.bin',        // ステージ7 (焼肉のしま) 探索中 (2026/12/09 PeriTune「Prairie3」へ差し替え。砂漠曲の流用を解消)
-  boss7:      'audio/boss6.bin',         // ステージ7ボス(溶岩ステーキ王) (2026/12/16 余ったPeriTune「Raid_FolkMetal2」を割り当て。海中庭園の使い回しを解消)
+  boss7:      'audio/boss6.bin',         // ステージ7ボス(ブリトーファイター) (2026/12/16 余ったPeriTune「Raid_FolkMetal2」を割り当て。海中庭園の使い回しを解消)
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
   stage8:     'audio/title.bin',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
-  boss8:      'audio/warning.bin',       // ステージ8ボス(大あくびフランスパン将軍) (2026/12/16 音楽の卵「わーにんぐ！」へ。中盤ボス)
+  boss8:      'audio/warning.bin',       // ステージ8ボス(まるパンファイター) (2026/12/16 音楽の卵「わーにんぐ！」へ。中盤ボス)
   stage9:     'audio/stage9.bin',        // ステージ9(カニロードの城)探索中 (2026/12/10 PeriTune「Limpid_Water」へ差し替え。戦闘曲Fight2の探索流用を解消。衛兵隊長3連戦+タケオ戦は戦闘側の緊張グループ曲のまま)
   boss9:      'audio/goshin.bin',        // ステージ9 本当のボス(カニロード) (2026/12/16 音楽の卵「護身」へ。中盤後半の少し重いボス)
   stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
@@ -2945,18 +2945,18 @@ const BGM_PATHS: Record<string, string> = {
   stage10:    'audio/stage10.bin', // ステージ10 (証の祭壇) 探索中 (2026/12/09 PeriTune「Strategy4」へ差し替え。ボス曲の探索流用を解消)
   boss10:     'audio/strong_enemy.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/12/10 緊張グループ曲 Fight2 へ復帰)
   stage11:    'audio/haunted_house.bin', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
-  boss11:     'audio/boss_alt2.bin',     // ステージ11ボス戦(おにぎりロード) (2026/12/16 余った坂田白「差引き零」を割り当て。Blood Curdlingの使い回しを解消)
+  boss11:     'audio/boss_alt2.bin',     // ステージ11ボス戦(バーガーファイター) (2026/12/16 余った坂田白「差引き零」を割り当て。Blood Curdlingの使い回しを解消)
   stage12:    'audio/forest_plain.bin',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
   boss12:     'audio/warning.bin',       // ステージ12ボス戦(マロンライダー) (2026/12/16 音楽の卵「わーにんぐ！」へ。中盤ボス)
   stage13:    'audio/autumn_forest.bin', // ステージ13(桜餅の記憶)探索中
-  boss13:     'audio/goshin.bin',        // ステージ13ボス戦 (2026/12/16 音楽の卵「護身」へ。中盤後半の少し重いボス。探索曲との使い回しも解消)
+  boss13:     'audio/goshin.bin',        // ステージ13ボス戦(ダークモンブラン) (2026/12/16 音楽の卵「護身」へ。中盤後半の少し重いボス。探索曲との使い回しも解消)
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
   stage14:    'audio/snow_stage.bin',        // ステージ14(ひえひえの雪国)探索中
   boss14:     'audio/boss14.bin',          // ステージ14ボス(キーンとひめ) (2026/12/09 PeriTune「Gothic_Dark」へ差し替え。使い回し解消)
   stage15:    'audio/desert.bin',       // ステージ15(ほしがきの砂漠)探索中。2026/12/08 出どころ不明のdesert_lineから差し替え
-  boss15:     'audio/boss15.bin',           // ステージ15ボス(高野豆腐将軍) (2026/12/09 PeriTune「Raid2」へ差し替え。探索曲と同一だった問題を解消)
+  boss15:     'audio/boss15.bin',           // ステージ15ボス(パンプキンナイト) (2026/12/09 PeriTune「Raid2」へ差し替え。探索曲と同一だった問題を解消)
   stage16:    'audio/mysterious_forest.bin', // ステージ16(龍のひげ飴の谷)探索中
-  boss16:     'audio/boss105.bin',       // ステージ16ボス(龍のひげ飴の精) (2026/12/16 余ったPeriTune「Raid_FolkMetal」を割り当て。海中庭園の使い回しを解消)
+  boss16:     'audio/boss105.bin',       // ステージ16ボス(わたあめおばけ) (2026/12/16 余ったPeriTune「Raid_FolkMetal」を割り当て。海中庭園の使い回しを解消)
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。既存曲の使い回し(新しいmp3は無い)。
   // のこりび菌王戦だけは BOSS_BGM_BY_TYPE_IDX で finalBattle が優先される。
   stage17:    'audio/haunted_house.bin',     // ステージ17(最終決戦の間)探索中

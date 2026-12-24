@@ -426,7 +426,43 @@ function buildFoodGlbModel(key: string, opts: { phase2?: boolean } = {}): any | 
   if (def.rotY) root.rotation.y = def.rotY;
   if (def.rotZ) root.rotation.z = def.rotZ;
   inner.add(root);
-  const rawBox = new THREE.Box3().setFromObject(inner);
+  // loop7: 非表示の背景板(mat12)を除いた頂点で寸法を測る。板を含めると
+  // かがみもち本体が小さく潰れ、目の位置もずれていた。
+  const rawBox = (() => {
+    inner.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const vertex = new THREE.Vector3();
+    let hasVertex = false;
+    inner.traverse((o: any) => {
+      if (!o || !o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      const isMat12 = (matIdx: number) => !!(mats[matIdx] && mats[matIdx].name === 'mat12');
+      if (!Array.isArray(o.material) && isMat12(0)) return; // 背景板そのものは除く
+      if (mats.some((_m: any, matIdx: number) => isMat12(matIdx))) {
+        // 複数材質は mat12 のグループを除いた頂点だけを数える
+        const pos = o.geometry.attributes.position;
+        const index = o.geometry.index;
+        const groups = Array.isArray(o.geometry.groups) && o.geometry.groups.length
+          ? o.geometry.groups.filter((g: any) => !isMat12(g.materialIndex))
+          : [{ start: 0, count: index ? index.count : pos.count }];
+        groups.forEach((g: any) => {
+          for (let i = g.start; i < g.start + g.count; i++) {
+            const vertIdx = index ? index.getX(i) : i;
+            vertex.fromBufferAttribute(pos, vertIdx).applyMatrix4(o.matrixWorld);
+            box.expandByPoint(vertex);
+            hasVertex = true;
+          }
+        });
+        return;
+      }
+      if (typeof o.geometry.computeBoundingBox === 'function') o.geometry.computeBoundingBox();
+      if (o.geometry.boundingBox) {
+        box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+        hasVertex = true;
+      }
+    });
+    return hasVertex ? box : new THREE.Box3().setFromObject(inner);
+  })();
   const rawHeight = rawBox.max.y - rawBox.min.y;
   const rawWidth = rawBox.max.x - rawBox.min.x;
   const rawDepth = rawBox.max.z - rawBox.min.z;
@@ -448,7 +484,9 @@ function buildFoodGlbModel(key: string, opts: { phase2?: boolean } = {}): any | 
   const eyes = addFoodGlbFace(g, key, w, h, d, !!opts.phase2);
   g.userData.foodGlbEyes = eyes;
   g.userData.coconutPhase2 = key === 'coconutPalm' && !!opts.phase2;
-  if (key === 'coconutPalm') g.userData.measuredSize = { width: w, height: h, depth: d, bottom: 0, centerX: 0 };
+  // loop7: 全food GLBに実測寸法を付ける(coconutPalm限定を一般化)。
+  // 正規化で足元=0・中心=0へ寄せ済みのため bottom/centerX は0。
+  g.userData.measuredSize = { width: w, height: h, depth: d, bottom: 0, centerX: 0 };
   g.userData.setBlink = (blink: boolean | number) => {
     const squash = typeof blink === 'number' ? blink : blink ? 0.12 : 1;
     eyes.forEach((eye: any) => { eye.scale.y = squash; });

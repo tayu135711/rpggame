@@ -66,7 +66,7 @@ check('桜餅バフは金の輪が無く桜粒だけ残る',
 check('ため中は足元の輪が無く殻と集まる粒が残る',
   !fxSrc.includes('new THREE.RingGeometry(0.50, 0.82, 32)')
   && !fxSrc.includes('new THREE.RingGeometry(0.56, 0.72, 32)')
-  && fxSrc.includes('g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv;'));
+  && fxSrc.includes('g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv * fadeEnv;'));
 check('かばう/反撃は足元の輪が無く正面の盾と縁が残る',
   !fxSrc.includes('group, shield, rim, ring, kind,')
   && fxSrc.includes('group, shield, rim, kind,')

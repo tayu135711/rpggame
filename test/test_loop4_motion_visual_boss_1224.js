@@ -27,9 +27,9 @@ ok(battleEffects.includes('const newScale = phase2VisualApplied ? oldScale'),
   '拡大済みなら跳ねる演出だけ今の大きさ基準');
 
 // 2. かばう飛び出し中の再配置で coverAnim を引き継ぐ(瞬間移動しない)
-ok(battleScene.includes('const coverCarry = new Map'), '再配置前に coverAnim を控える');
-ok(battleScene.includes('reattachCover(m, f)'), '味方の新モデルへかばうを引き継ぐ');
-ok(battleScene.includes('reattachCover(m, e)'), '敵の新モデルへかばうを引き継ぐ');
+ok(battleScene.includes('const carryByOwner = new Map'), '再配置前に coverAnim を控える');
+ok(battleScene.includes('reattachCarried(m, f)'), '味方の新モデルへかばうを引き継ぐ');
+ok(battleScene.includes('reattachCarried(m, e)'), '敵の新モデルへかばうを引き継ぐ');
 ok(battleScene.includes('a.fromX = m.userData.baseX'), '始点は新しい定位置へ寄せる');
 
 // 3. 食中毒ゲームオーバーでも味方が倒れる演出を出す

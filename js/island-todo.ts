@@ -473,6 +473,10 @@ function renderTodoBook(justClaimedKey?: string): void {
     const tierRows = entry.tiers.map(tier => {
       const claimed = isTodoRewardClaimed(entry, tier);
       const claimableTier = isTodoTierClaimable(entry, tier);
+      // 2026/12/24修正(周H・表示一致): 未解放(locked)の目標は、解放条件
+      // (detail)だけを見せ、段階の条件・報酬の全文は伏せる。受取済み・
+      // 受取可能な段だけは例外として残す(報酬を受け取れなくしない)。
+      if (entry.state === 'locked' && !claimed && !claimableTier) return '';
       const legacyNote = claimableTier && todoTierIsFinal(entry, tier) && hasLegacyTodoReward(entry.id)
         ? '<small class="todo-tier-note">ダイヤは受取済み</small>'
         : '';

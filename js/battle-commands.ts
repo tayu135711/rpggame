@@ -642,11 +642,18 @@ function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): Ski
   const baseSkill: SkillDef | null = window.ELEMENT_SKILLS ? window.ELEMENT_SKILLS[fighter.element as string] : null;
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   if (isCapturedBoss) {
+    // 2026/12/24修正(周H・表示一致): 味方ボス必殺は追加効果の種類によらず
+    // てき全体へダメージが入る(executeBossUltimateSkill)。説明文に全体の
+    // 記載が無い技(「重い一閃」等)は単体技に見えるため、頭に明記する。
+    // 対戦では単体になる旨は対戦パネル側の注記(※対戦では単体)が担う。
+    const ultRawDesc = (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき 全員に、野生時と おなじ 必殺の 全体こうげき！`;
+    const ultDesc = /てき全体|敵全体|全体攻撃|全体こうげき|てき全員|敵全員/.test(ultRawDesc)
+      ? ultRawDesc : `てき全体にダメージ。${ultRawDesc}`;
     return scaled({
       role: 'attack',
       name: ((fighter.typeRef as any).ultimateName as string) || (fighter.typeRef!.moveName as string) || `${fighter.name}の とくぎ`,
       // 2026/10/08 変更: 味方になった後の説明が野生時と違う技(allyUltimateDesc)はそちらを優先する
-      desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき 全員に、野生時と おなじ 必殺の 全体こうげき！`,
+      desc: ultDesc,
       aoe: true, // 2026/10/08 追加: 説明は「てき ぜんいん」なのに、パネルの対象ラベルが「敵1体」になっていた
       ultimateMotion: (fighter.typeRef as any).ultimateMotion as string | undefined,
       mpCost: (baseSkill && baseSkill.mpCost) || 12,

@@ -541,6 +541,11 @@ function openTodoBook(): void {
 function closeTodoBook(): void {
   if (todoModal) todoModal.style.display = 'none';
   updateTodoAttentionBadge();
+  // 2026/12/25修正(周AA): あそびかたと同じく、閉じたあとは見えている
+  // メニュートグルへフォーカスを戻す(bodyへ落とさない)。
+  const toggle = document.getElementById('btn-island-menu-toggle');
+  const islandOverlay = document.getElementById('island-overlay');
+  if (toggle && islandOverlay && islandOverlay.style.display !== 'none') toggle.focus();
 }
 
 todoOpenButton?.addEventListener('click', (event) => {

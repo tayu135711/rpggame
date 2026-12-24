@@ -1772,6 +1772,13 @@ function updateIslandPlayer(dt: number) {
     if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(inDialogue);
     // 会話相手のムキムキマン本人は凍らせない(島拡張の工事モーションが会話中に終わっていた)
     if (inDialogue) updateMukimukiIdle(dt);
+    // 2026/12/25修正(周AA): 主人公も歩行姿勢のまま凍らせない。歩きながら
+    // メニュー/会話/確認を開くと足を上げた姿勢で止まっていた(フィールド
+    // 周Iの待機復帰と同系統。位置・向きは変えず待機へ戻すだけ)。
+    if (typeof updateWalkAnimation === 'function') updateWalkAnimation(islandPlayer, dt, false);
+    if (typeof window.updateCharacterPresentation === 'function') {
+      window.updateCharacterPresentation(islandPlayer, fxNowMs);
+    }
     // 2026/10/23 追加: 会話・メニュー中もカメラはプレイヤーを映し続ける(移動だけを止める)
     // 釣りカメラの寄りは、釣りの見た目が止まるメニュー中は進めない。
     // アタリ中と魚が上がった後の結果表示中は、寄り／戻りを進める。

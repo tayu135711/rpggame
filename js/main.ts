@@ -358,8 +358,22 @@ document.addEventListener('visibilitychange', () => {
   // マウス操作(デスクトップでの動作確認用)にも対応
   let mouseDown = false;
   base.addEventListener('mousedown', (e) => { mouseDown = true; base.classList.add('active'); moveStick(e.clientX, e.clientY); });
-  window.addEventListener('mousemove', (e) => { if (mouseDown) moveStick(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', (e) => {
+    if (!mouseDown) return;
+    // 2026/12/25修正(周AA): 窓の外で離して戻ると mouseup を取りこぼし、
+    // ボタンを押していないのにスティックが付いてきていた。
+    if ((e.buttons & 1) === 0) { mouseDown = false; resetStick(); return; }
+    moveStick(e.clientX, e.clientY);
+  });
   window.addEventListener('mouseup',   () => { if (mouseDown) { mouseDown = false; resetStick(); } });
+  // 2026/12/25修正(周AA): blur/非表示では keys だけ消えてスティックの
+  // 倒し量(joyVec)と見た目が残り、戻った直後に船が勝手に曲がっていた。
+  // 入力の終了状態として待機へ戻す(押し直せば再開できる)。
+  const resetStickOnAway = () => { mouseDown = false; resetStick(); };
+  window.addEventListener('blur', resetStickOnAway);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') resetStickOnAway();
+  });
 })();
 
 /* スマホ向け「はなす」ボタン: タッチ/マウスどちらでもkeys['z']を操作する
@@ -2178,6 +2192,11 @@ function syncFieldUiBlocked() {
    - 向きが切り替わるたびに入力状態を消し、回転直後に勝手に歩き出さない
 --------------------------------------------------------- */
 let portraitOrientationBlocked = false;
+// 2026/12/25修正(周AA): 縦持ち案内へフォーカスを移す前の場所を控え、
+// 横に戻したらそこへ戻す。従来は案内(aria-hidden)へフォーカスが残り、
+// 確認で「いいえ」へ移していた選択が初期選択へ倒れたり、設定/メニューの
+// 続きをキーボードで操作できなくなったりしていた。
+let portraitPreviouslyFocused: HTMLElement | null = null;
 function isPortraitOrientationNow(): boolean {
   if (typeof window.matchMedia === 'function') {
     return window.matchMedia('(orientation: portrait)').matches;
@@ -2195,7 +2214,18 @@ function syncPortraitOrientationGate(): void {
   if (changed) {
     clearStuckInputKeys();
     if (blocked && hint) {
+      const active = document.activeElement as HTMLElement | null;
+      portraitPreviouslyFocused = (active && active !== document.body && active !== hint) ? active : null;
       try { hint.focus({ preventScroll: true }); } catch { hint.focus(); }
+    } else if (!blocked) {
+      const prev = portraitPreviouslyFocused;
+      portraitPreviouslyFocused = null;
+      // 縦持ちの間に場面が変わって戻り先が消えていたら無理に戻さない
+      // (非表示要素への focus はブラウザ側でも無効になる)。
+      if (prev && document.contains(prev) && typeof prev.focus === 'function'
+        && !(prev as HTMLButtonElement).disabled) {
+        try { prev.focus({ preventScroll: true }); } catch { prev.focus(); }
+      }
     }
     syncFieldUiBlocked();
   }
@@ -4479,8 +4509,19 @@ async function withLoadingOverlay<T>(text: string, fn: () => Promise<T> | T): Pr
 (window as any).isLoadingOverlayVisible = isLoadingOverlayVisible;
 
 const settingsModal = document.getElementById('audio-settings-modal');
-settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
-document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); if (titleScreenOpen) refreshTitleSaveButtons(); });
+// 2026/12/25修正(周AA): タイトルの「設定」だけ共通処理を通らず、前回閉じた
+// ときのタブ・折りたたみ・フォーカス・セーブ表示がそのまま残っていた
+// (740x300でスクロール必須のまま開く等)。島メニューと同じ
+// gfxOpenSettings/gfxCloseSettings を通す。後読みがまだの間だけ従来表示。
+settingsBtn?.addEventListener('click', () => {
+  if (typeof (window as any).gfxOpenSettings === 'function') (window as any).gfxOpenSettings();
+  else { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); }
+});
+document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => {
+  if (typeof (window as any).gfxCloseSettings === 'function') (window as any).gfxCloseSettings();
+  else { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); }
+  if (titleScreenOpen) refreshTitleSaveButtons();
+});
 
 /* ---------------------------------------------------------
    タップしてスタート → メニュー (2026/12/06 追加・タイトル作り込み)

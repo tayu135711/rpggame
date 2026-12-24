@@ -97,7 +97,7 @@ check('未解放ステージの目隠し表示が残る', islandStage.includes('
 // --- ボスをデカデカと見せる (2026/12/24 ユーザー意見) ---
 check('ボスの種族を STAGE_BOSS_TYPE_IDX から引く', islandStage.includes('function getStagePreviewBossIdx') && islandStage.includes('STAGE_BOSS_TYPE_IDX'));
 check('ステージ11のボス(バーガーファイター)を補う', /stageNo === 11\) return 95/.test(islandStage));
-check('ボスを中央に大きく置く', islandStage.includes('bossModel.position.set(0, 0, 0)') && islandStage.includes('Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossW, 2.3 / bossH)'));
+check('ボスを中央に大きく置く', islandStage.includes('bossModel.position.set(0, 0, 0)') && islandStage.includes('Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossProjectedW, 2.3 / bossH)'));
 check('ボスがカメラへ斜めに向く', islandStage.includes('bossModel.rotation.y = 0.22'));
 check('ボスだけを見せ、代表てきと群れを出さない',
   islandStage.includes('const m1 = bossModel ? null') && islandStage.includes('const m2 = bossModel ? null')

@@ -57,8 +57,8 @@ ok(coop.includes('const coopCardScale = Math.min(1, 2.05 / Math.max(coopCardSize
 ok(coop.includes('model.position.y += (-0.1 - coopCardBox.min.y) * coopCardScale;'), 'V1 下端をそろえる');
 
 // V2: 図鑑ビューアで頭が切れない・台座からはみ出さない
-ok(dex.includes('_viewerBaseRadius = Math.max(maxDim * 2.2, size.y * 2.65);'), 'V2 高さ基準でも距離を確保');
-ok(dex.includes('const pedestalScale = Math.max(1, Math.min(1.6, Math.max(size.x, size.z) / 3.0));'),
+ok(dex.includes('const legacy = Math.max(maxDim * 2.2, size.y * 2.65);') && dex.includes('_viewerBaseRadius = dexViewerFitRadius(size,'), 'V2 高さ基準でも距離を確保');
+ok(dex.includes('return Math.max(1, Math.min(2.0, Math.hypot(size.x, size.z) / 3.2));'),
   'V2 横に大きい個体は台座を広げる');
 ok(dex.includes('_viewerStageGroup = stageGroup;'), 'V2 台座参照を保持');
 

@@ -125,7 +125,7 @@ check('防御盾は毎フレーム位置を合わせ直す(消去フェード中
   && sceneSrc.includes('defendFrontShieldNodes.forEach'));
 check('モデル再生成・戦闘終了で防御盾を残さない',
   sceneSrc.includes('removeDefendFrontShieldNode(m.userData.defendFrontShield)')
-  && sceneSrc.includes('defendFrontShieldNodes.forEach((shield: any) => removeDefendFrontShieldNode(shield))'));
+  && sceneSrc.includes('defendFrontShieldNodes.forEach((shield: any) => {') && sceneSrc.includes('removeDefendFrontShieldNode(shield);'));
 check('待機のずれは待機姿勢の確定時点で記録し、毎フレーム記録し直す',
   (fxSrc.match(/_shieldIdleDeviation = \{ x: mesh\.position\.x - bx/g) || []).length >= 2
   && fxSrc.includes('mesh.userData._shieldIdleDeviation = null;'));

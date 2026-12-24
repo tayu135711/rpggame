@@ -45,6 +45,7 @@ const between = (src, a, b) => {
     getAttackMotionStrikeDelay: () => 450,
     extendCoverFormationForCounter: () => {},
     triggerAttackMotion: () => { atkTriggered++; },
+    capturePartPoseStart: () => null, // loop9: 開始角控え(抽出範囲外の補助関数)
   };
   ctx.window.window = ctx.window;
   vm.createContext(ctx);
@@ -147,6 +148,7 @@ const between = (src, a, b) => {
     Math, console,
     window: {},
     battleNow: () => now,
+    blendPartPoseStart: () => {}, // loop9: 開始角補間(抽出範囲外の補助関数)
   };
   vm.createContext(ctx);
   vm.runInContext(transformSync('fx58cover.ts',

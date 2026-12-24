@@ -3900,12 +3900,19 @@ function updateDepartStomachState(canDepart: boolean): void {
 // ファイター直接配置)だけ補う。ステージ10(証の祭壇)は単独ボスがいない
 // ため null。素材そのままの原則は守り、色・顔・記号は足さない。
 function getStagePreviewBossIdx(stageNo: number): number | null {
+  // loop9: ステージ17は未クリアの間、最終形態(のこりび菌王 idx54)を
+  // 見せず仮の姿(寄生虫ビブリオ idx68)を出す。クリア後は最終形態。
+  // 名前札もこの関数経由なので姿と札が一致する。
+  if (stageNo === 17) {
+    return (typeof isStageCleared === 'function' && isStageCleared(17)) ? 54 : 68;
+  }
   const map = (window as any).STAGE_BOSS_TYPE_IDX as Record<number, number> | undefined;
   const idx = map ? map[stageNo] : undefined;
   if (typeof idx === 'number') return idx;
   if (stageNo === 11) return 95; // バーガーファイター
   return null;
 }
+(window as any).getStagePreviewBossIdx = getStagePreviewBossIdx;
 function getStagePreviewBossName(stageNo: number): string {
   const idx = getStagePreviewBossIdx(stageNo);
   if (idx === null) return '';
@@ -3916,7 +3923,16 @@ function getStagePreviewBossName(stageNo: number): string {
 function renderStagePreviewBossPlate(stageNo: number, show: boolean): void {
   const el = document.getElementById('stage-detail-boss-name');
   if (!el) return;
-  const name = show ? getStagePreviewBossName(stageNo) : '';
+  if (!show) { el.textContent = ''; el.style.display = 'none'; return; }
+  // loop9: ステージ10(証の祭壇)は単独ボスがいない試練の場。札が空だと
+  // 大きく見せた門番が誰か分からなかったため、試練の説明を出す。
+  // 門番の姿そのものは変えない(姿変更は判断待ち)。
+  if (stageNo === 10) {
+    el.textContent = '試練：証をささげて、強くなったボスたちに挑む';
+    el.style.display = '';
+    return;
+  }
+  const name = getStagePreviewBossName(stageNo);
   el.textContent = name ? `ボス：${name}` : '';
   el.style.display = name ? '' : 'none';
 }
@@ -3976,13 +3992,14 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   7:  [24, 26], // 焼肉のしま: ハンバーグ小僧, ニワトリ番長
   8:  [30, 31], // パン屋さんの島: くるくるクロワッサン, メロンパンぼうや
   9:  [36, 37], // カニロードの城: カニ衛兵隊長・壱, カニ衛兵隊長・弐
-  10: [9, 6],   // 証の祭壇: 羊羹将軍, 大福おばけ
+  10: [9, 20],  // 証の祭壇: 羊羹将軍(門番), まぐろ一太刀(loop9: 出現プールに合わせ整理)
   11: [95, 0],  // ？？？: バーガーファイター, チョコドロップ
   12: [5, 41],  // 不気味な森: 毒きのこ, マロンライダー
   13: [42, 8],  // 桜餅の記憶: ダークモンブラン, はなみ団子三兄弟
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [96, 46], // ほしがきの砂漠: パンプキンナイト, 干し柿ゴーレム
   16: [97, 49], // 龍のひげ飴の谷: わたあめおばけ, 杏仁豆腐の精
+  17: [68, 56], // 最終決戦: 寄生虫ビブリオ(仮の姿), カビ系(loop9: 最終形態名は伏せる)
   101: [56, 57], // カビた難破船
   102: [61, 62], // 忘れられた倉庫
   103: [71, 72], // おかし工房の市場: シュークリームぼうず, キャンディツイスト(2026/12/04 専用化)
@@ -4002,13 +4019,14 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   7:  [25, 27, 28, 24],
   8:  [32, 33, 34, 30],
   9:  [38, 36, 37],
-  10: [6, 9, 6],
+  10: [21, 25, 24], // loop9: 出現プール(えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧)
   11: [0, 0, 95],
   12: [41, 5, 41],
   13: [8, 8, 42],
   14: [43, 44, 43],
   15: [46, 47, 46],
   16: [49, 50, 49],
+  17: [57, 58, 77], // loop9: カビ系・腐った食べ物(出現プール内)
   101: [56, 57, 58],
   102: [61, 62, 63],
   103: [71, 72, 30, 32],
@@ -4042,6 +4060,7 @@ const STAGE_PREVIEW_MAP_LABELS: Record<number, string> = {
   5: '精霊の水路', 6: '港の荷揚げ場', 7: '熱い鉄板通り', 8: 'パン屋の路地',
   9: '深海城の大広間', 10: '試練の祭壇前', 11: '灯りの深淵', 12: '胞子の森道',
   13: '記憶の夕暮れ道', 14: '氷の回廊', 15: '干し柿砂丘', 16: '龍の谷の一本道',
+  17: '菌王との最終決戦',
 };
 
 // 各ステージのカメラワーク設定(右側視点をベースに、ステージごとの世界観に合わせてバリエーションを持たせる)
@@ -4624,13 +4643,18 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
         : Math.max(0.1, bossBox.max.y - bossBox.min.y);
       const bossW = measuredBoss ? measuredBoss.width
         : Math.max(0.1, bossBox.max.x - bossBox.min.x);
+      const bossD = measuredBoss ? measuredBoss.depth
+        : Math.max(0.1, bossBox.max.z - bossBox.min.z);
+      // loop9: モデルは rotation.y=0.22 回転するため、正面幅だけでなく
+      // 奥行きの投影分も幅上限に含める(横広・奥深いボスのはみ出し防止)。
+      const bossProjectedW = bossW * Math.cos(0.22) + bossD * Math.sin(0.22);
       // 2026/12/24 変更(ユーザー指摘): 全ボスの表示高さを2.0にそろえて
       // デカデカと見せる。横に広いボス(カニロード等)だけ幅4.6で頭打ちにし、
       // PC・スマホ横持ちの切り取りでも全体が収まる範囲で最大にする。
       const bossScaleComp = ({ 5: 1.05, 10: 1.1, 12: 1.25, 14: 1.2, 17: 1.15, 101: 1.1, 104: 1.2 } as Record<number, number>)[stageNo] || 1;
       // loop7: 補正倍率は高さ2.0の目標にだけ掛け、幅4.8・高さ上限2.3は
       // 補正で超えないようにする
-      const bossScale = Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossW, 2.3 / bossH);
+      const bossScale = Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossProjectedW, 2.3 / bossH);
       bossModel.scale.multiplyScalar(bossScale);
       bossModel.position.set(0, 0, 0);
       // カメラへ少し斜めに体を向け、フィールドで向き合う感じにする

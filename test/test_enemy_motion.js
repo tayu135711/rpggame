@@ -125,6 +125,10 @@ const animSrc = fxSrc.slice(animStart, animEnd);
 const blendStart = fxSrc.indexOf('function residentBlend(');
 const blendEnd = fxSrc.indexOf('\n}\n', blendStart) + 3;
 const blendSrc = fxSrc.slice(blendStart, blendEnd);
+// loop9追随: パーツ開始角・姿勢ブレンドの補助も一緒に抽出する
+const poseHelperStart = fxSrc.indexOf('function applyPoseBlendFrom(');
+const poseHelperEnd = fxSrc.indexOf('\n}\n', fxSrc.indexOf('function clearCompetingAnimsForDown(')) + 3;
+const poseHelperSrc = fxSrc.slice(poseHelperStart, poseHelperEnd);
 const clock = { t: 100000 };
 let shakes = 0, settles = 0;
 const actx = {
@@ -144,7 +148,7 @@ const actx = {
 };
 const attackSfx = [];
 vm.createContext(actx);
-vm.runInContext(strip('anim.ts', blendSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
+vm.runInContext(strip('anim.ts', blendSrc + '\n' + poseHelperSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
 
 function makeEnemyMesh() {
   const g = new THREE.Group();
@@ -191,6 +195,7 @@ const hitCtx = {
   battleNow: () => clock.t,
   battleFxStepSeconds: (prevMs, nowMs) => (!(prevMs > 0) || !(nowMs > prevMs)) ? 1 / 60 : Math.min(0.05, (nowMs - prevMs) / 1000),
   triggerHitEmissiveFlash: () => {},
+  capturePartPoseStart: () => null, // loop9: 被弾パーツ開始角の控え
   triggerHitStop: () => {},
   setBattleSlowMotion: () => {},
   triggerCameraShake: () => {},

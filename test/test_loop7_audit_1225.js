@@ -27,7 +27,7 @@ ok(fx.includes('parts: parts.map((part: any) => part && part.node'), 'A motionPa
 ok(fx.includes('positionY: part.node.position.y'), 'A motionParts position.yを控える');
 ok(fx.includes('mesh.userData._idleReturnWasIdle === false'), 'A 非待機→待機の初回だけ控える(初回待機は即時)');
 ok(fx.includes('markNonIdleForReturnBlend(mesh);'), 'A 非待機を記録する');
-ok(fx.includes('(battleNow() - blend.start) / 420'), 'A 420ms・battleNow基準');
+ok(fx.includes('applyPoseBlendFrom(mesh, blend, 420)'), 'A 420ms・battleNow基準(loop9共通化)');
 ok(fx.includes('const e = t * t * (3 - 2 * t); // smoothstep'), 'A smoothstep補間');
 ok(fx.includes('Math.atan2(Math.sin(b - a), Math.cos(b - a))'), 'A rotation.yはwrapして補間');
 ok((fx.match(/beginIdleReturnBlend\(mesh\)/g) || []).length >= 2, 'A 待機分岐2か所(ボス/汎用)で控える');
@@ -81,7 +81,7 @@ for (const name of ['おこげ龍', 'おにぎりロード', 'ココナッツ大
 ok(scene.includes("'ココナッツ大将軍': 2.45"), 'E ココナッツ高さ2.45');
 
 // F: 探索プレビュー倍率・中心オフセット回転
-ok(island.includes('const bossScale = Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossW, 2.3 / bossH);'),
+ok(island.includes('const bossScale = Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossProjectedW, 2.3 / bossH);'),
   'F bossScale式');
 ok(island.includes('bossModel.position.x = offsetX * rotCos + offsetZ * rotSin;'), 'F 中心オフセットを回転してから位置へ');
 ok(island.includes('bossModel.position.z = -offsetX * rotSin + offsetZ * rotCos;'), 'F zも回転込み');

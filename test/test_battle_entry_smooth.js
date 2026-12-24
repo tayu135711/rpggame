@@ -168,8 +168,9 @@ if (asbIdx >= 0) {
 const pbm = extractFunction(sceneSrc, 'placeBattleModels');
 check('placeBattleModels が抜き出せる', !!pbm);
 if (pbm) {
-  // モデルの使い回しはしていない(毎回 clearBattleModels して新規生成する従来どおり)
-  check('モデル配置は従来どおり毎回作り直す(使い回しを入れていない)', pbm.includes('clearBattleModels();'));
+  // モデルの使い回しはしていない(毎回 clearBattleModels して新規生成する。
+  // loop9: 戦闘中再配置だけ撃破演出中モデルを残す clearBattleModels(true))
+  check('モデル配置は従来どおり毎回作り直す(使い回しを入れていない)', pbm.includes('clearBattleModels(true);'));
   check('モデル配置が type.build() で生成する従来どおり', pbm.includes('.build('));
 }
 

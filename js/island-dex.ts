@@ -2995,33 +2995,43 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   if (dexFilterBarEl) {
     // loop58島: 絞り込み欄は再描画のたび innerHTML で作り直していたため、
     // 変更した瞬間に操作中の select 自体が消えてフォーカスが body へ落ち、
-    // キーボードでは続けて選び直せなかった。選択肢は不変なので初回だけ作り、
-    // 以後は値だけ同期する(絞り込み判定・文言は不変)
+    // キーボードでは続けて選び直せなかった。select 自体は初回だけ作る。
+    // 2026/12/25修正(周U・表示と実判定の一致): 選択肢は不変ではなかった。
+    // 解放済みステージ分だけ出す作り(周E)のため、初回表示のあとに解放された
+    // ステージが再読み込みまで選択肢へ出なかった。select は残したまま、
+    // 解放状況が変わったときだけ option を差し替える(フォーカス・値は保持)。
+    // 2026/12/24修正(周E未解放漏れ): 絞り込み選択肢は解放済みステージ分だけ出す。
+    // 全種の出現ステージから無条件に作ると、開始直後から総ステージ数と
+    // イベントの存在が分かってしまう。イベント(100番台)は解放済みがあるときだけ。
+    const dexStageUnlocked = (stageNo: number): boolean => {
+      if (stageNo >= 100) return typeof isEventStageUnlocked === 'function'
+        ? [101, 102, 103, 104, 105, 106].some(no => isEventStageUnlocked(no)) : false;
+      const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : ((window as any).STAGES || []);
+      const st = stages.find((s: any) => s.no === stageNo);
+      return !!(st && st.unlocked);
+    };
+    (window as any).__dexStageUnlocked = dexStageUnlocked;
+    const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
+      .filter((stage: any) => dexStageUnlocked(stage as number))
+      .sort((a, b) => (a as number) - (b as number));
+    const dexFilterOptionsHtml = `<option value="all">すべて</option>
+      <option value="unseen">未発見のみ</option>
+      <option value="uncaught">つめてない子のみ</option>
+      ${stageOptions.map(stage => `<option value="stage-${stage}">${formatStageLabel(stage as number)}</option>`).join('')}`;
     const existingSelect = document.getElementById('dex-filter-select') as HTMLSelectElement | null;
     if (existingSelect) {
+      const currentValues = Array.from(existingSelect.options).map(o => o.value).join(',');
+      const nextValues = ['all', 'unseen', 'uncaught', ...stageOptions.map(stage => `stage-${stage}`)].join(',');
+      if (currentValues !== nextValues) existingSelect.innerHTML = dexFilterOptionsHtml;
+      // セーブ切替などで選択中のステージが未解放に戻ったら、表示と判定を
+      // そろえて「すべて」へ戻す(未解放ステージの絞り込みを残さない)。
+      if (!nextValues.split(',').includes(dexFilter)) dexFilter = 'all';
       if (existingSelect.value !== dexFilter) existingSelect.value = dexFilter;
     } else {
-      // 2026/12/24修正(周E未解放漏れ): 絞り込み選択肢は解放済みステージ分だけ出す。
-      // 全種の出現ステージから無条件に作ると、開始直後から総ステージ数と
-      // イベントの存在が分かってしまう。イベント(100番台)は解放済みがあるときだけ。
-      const dexStageUnlocked = (stageNo: number): boolean => {
-        if (stageNo >= 100) return typeof isEventStageUnlocked === 'function'
-          ? [101, 102, 103, 104, 105, 106].some(no => isEventStageUnlocked(no)) : false;
-        const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : ((window as any).STAGES || []);
-        const st = stages.find((s: any) => s.no === stageNo);
-        return !!(st && st.unlocked);
-      };
-      (window as any).__dexStageUnlocked = dexStageUnlocked;
-      const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
-        .filter((stage: any) => dexStageUnlocked(stage as number))
-        .sort((a, b) => (a as number) - (b as number));
-      dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">
-      <option value="all" ${dexFilter === 'all' ? 'selected' : ''}>すべて</option>
-      <option value="unseen" ${dexFilter === 'unseen' ? 'selected' : ''}>未発見のみ</option>
-      <option value="uncaught" ${dexFilter === 'uncaught' ? 'selected' : ''}>つめてない子のみ</option>
-      ${stageOptions.map(stage => `<option value="stage-${stage}" ${dexFilter === `stage-${stage}` ? 'selected' : ''}>${formatStageLabel(stage as number)}</option>`).join('')}
-    </select>`;
-      (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
+      dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">${dexFilterOptionsHtml}</select>`;
+      const createdSelect = document.getElementById('dex-filter-select') as HTMLSelectElement | null;
+      if (createdSelect) createdSelect.value = dexFilter;
+      createdSelect?.addEventListener('change', (event) => {
         dexFilter = (event.target as HTMLSelectElement).value;
         dexPage = 0;
         renderDexGrid(true);

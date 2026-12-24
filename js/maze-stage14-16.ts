@@ -885,6 +885,12 @@ function buildStage15SandWind(
 
 /** 干し足場の上面高さ。足場の外・沈んでいる間は0(主人公・仲間がすのこへ沈まない) */
 function stage15PlatformHeightAt(x: number, z: number): number {
+  // 2026/12/25 修正(周U・ギミック持ち越し): 足場の状態は場面切替で捨てられる
+  // ようにしたが、判定側でもステージ15の迷宮内だけに絞る。絞らないと村や
+  // 別ステージで座標が重なった場所だけ主人公・仲間が浮いていた。
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 15) return 0;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return 0;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return 0;
   let best = 0;
   for (const state of stage15RunStates) {
     const r = state.rect;
@@ -925,6 +931,9 @@ function toggleStage15Awning(state: Stage15RunState): void {
 function updateStage15DryYard(dt: number, visualDt: number = dt): void {
   if (typeof currentStageNo !== 'undefined' && currentStageNo !== 15) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  // 2026/12/25 修正(周U・ギミック持ち越し): 村も currentMapMode='stage' のため、
+  // 村で湿った砂の案内が出たり、破棄済みの足場・砂粒子を書き続けていた。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   // 2026/12/16 軽量化: この関数は見た目(砂・足場・布・光柱・湿砂)と
   // visualDt>0 のときだけの案内しか持たない。戦闘・会話・メニュー中
   // (visualDt=0)は同じ座標の書き直し・GPU再アップロード・色の新規生成
@@ -999,6 +1008,9 @@ if (typeof window !== 'undefined') {
   (window as any).getStage15MoveSpeedMult = (x: number, z: number) => (
     (typeof currentStageNo === 'undefined' || currentStageNo === 15)
     && (typeof currentMapMode === 'undefined' || currentMapMode === 'stage')
+    // 2026/12/25 修正(周U): 村では湿った砂の減速を効かせない(座標が重なると
+    // 村の中だけ遅くなっていた。ステージ14温度帯の村除外と同系統)。
+    && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
   ) ? stage15MoveSpeedMultAt(stage15RunStates.map(s => s.rect), x, z) : 1;
 }
 // 実ブラウザ確認用(表示・数値には影響しない)

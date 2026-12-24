@@ -14858,6 +14858,24 @@ function clearStageObjects(): void {
   if (chaseVignetteEl && chaseVignetteEl.style.display !== 'none') {
     chaseVignetteEl.style.filter = 'opacity(0)';
   }
+  // 2026/12/25 修正(周U・ギミック持ち越し): ステージ15の干し場(湿砂減速・
+  // 足場高さ・案内)は部屋セットアップでしか作り直されず、村・別ステージへ
+  // 移ると見えないまま判定だけ残っていた。場面切替で参照を捨てる
+  // (ステージ12松明・沼地の周O修正と同系統。セットアップはこの後に置き直す)。
+  if (typeof stage15RunStates !== 'undefined') stage15RunStates = [];
+  if (typeof stage15SandParticles !== 'undefined') stage15SandParticles = [];
+  if (typeof stage15SandPoints !== 'undefined') stage15SandPoints = null;
+  if (typeof stage15WetHintShown !== 'undefined') stage15WetHintShown = false;
+  // 同系統: ステージ5の光運び(台座・碑文・暗転・霧目標)も階セットアップで
+  // しか片付かず、村へ持ち越されていた。場面切替で台座へ戻す。
+  if (typeof resetStage5SpiritLight === 'function') resetStage5SpiritLight();
+  // 同系統: ミニマップ拡大表示は島帰還と航行でしか閉じず、台本遷移
+  // (ピエロ登場など)で場面が変わっても前の地図が残り得た。場面切替で閉じる。
+  if (typeof minimapZoomOpen !== 'undefined' && minimapZoomOpen) {
+    minimapZoomOpen = false;
+    const minimapZoomEl = document.getElementById('minimap-zoom-overlay');
+    if (minimapZoomEl) minimapZoomEl.style.display = 'none';
+  }
   // 悪夢ピエロ登場の幕と停止旗も場面を跨いで残さない
   // (遅延タイマーの世代不一致でも解除されるが、幕が開いたままの間を作らない)。
   (window as any).nightmareStagingActive = false;

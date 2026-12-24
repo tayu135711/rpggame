@@ -99,7 +99,7 @@ check('ステージ12は再会・導入会話のみで、タケオをボス戦�
 console.log('\n[fork] 魔法のフォークの演出');
 const cam = read('js/battle-camera.ts');
 check('カメラは、compute(経過ms)を持つ演出を直接追従できる', /typeof coopCinematic\.compute === 'function'/.test(cam));
-check('フォーク: ため→投てき→命中→余韻の4場面で、カメラを動かす', /FORK_CHARGE_MS = 720/.test(eff) && /window\.battleCinematic = \{\s+active: true, start, compute: camPose/.test(eff) && /ため|追いかける/.test(eff));
+check('フォーク: ため→投てき→命中→余韻の4場面で、カメラを動かす', /FORK_CHARGE_MS = 720/.test(eff) && /const forkCinematic = \{\s+active: true, start, compute: camPose/.test(eff) && /ため|追いかける/.test(eff));
 // 2026/12/16 モーション点検loop10: 遅延演出は仮想時計タイマーへ寄せ、
 // ダメージ表示はコメント意図どおり命中の瞬間(即settle)で解決する
 check('フォーク: ダメージ表示は命中の瞬間に解決し、余韻は続ける', /ダメージ表示は命中の瞬間に出す/.test(eff) && /forkDelay\(T_IMPACT \+ 90/.test(eff) && !/setTimeout\(settle/.test(eff));

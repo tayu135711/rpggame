@@ -8071,6 +8071,94 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
   if (typeof spawnReviveEffect === 'function') spawnReviveEffect(mesh);
 }
 
+/**
+ * 2026/12/24 修正(周R): 戦闘の決着時にだけ呼ぶ、味方・敵両方の姿勢戻し。
+ * 従来の resetAllAllyPoses は味方の横位置と向きだけを戻し、途中モーション
+ * (atkAnim/hitAnim/defendAnim/victoryAnim/coopAnim 等)・縦位置・奥行き・
+ * 大きさ・腕脚角度が残り、敵側は戻し自体が無かった。PvP決着・協力敗北・
+ * アリーナ敗北・リタイア確定のように、演出の途中で戦闘が終わる経路では
+ * 結果画面の裏に踏み込み・跳躍・拡大したままの姿が残っていた。
+ * 通常の行動後リセットには混ぜない(行動の余韻を途中で切らないため)。
+ * ひんしは倒れた姿勢を維持し、撃破演出中(defeatAnim)の敵は触らない。
+ * 協力で離脱済みの味方は表示へ戻さない。数値・判定は変えない。
+ */
+function settleBattleEndPoses(): void {
+  const models: any[] = [
+    ...((window as any).allyModels || []),
+    ...((window as any).enemyBattleModels || []),
+  ];
+  models.forEach((mesh: any) => {
+    if (!mesh || !mesh.userData) return;
+    const ud = mesh.userData;
+    if (ud.defeatAnim) return; // 撃破演出(倒れる・消える)はそのまま見せる
+    if (typeof cancelOverlayMotionsForMesh === 'function') cancelOverlayMotionsForMesh(mesh);
+    for (const k of ['atkAnim', 'hitAnim', 'defendAnim', 'counterAnim', 'coverAnim',
+      'coverGatherAnim', 'mimicAnim', 'chargeStartAnim', 'landAnim',
+      'bossSkillChargeAnim', 'settleAnim', 'victoryAnim', 'coopAnim', 'enterAnim']) {
+      delete ud[k];
+    }
+    // 強調・コマンド・対象・ための常駐表示も中立へ戻す(次フレームの待機が
+    // 拡大・前進した大きさ/奥行きを付け直さないように)
+    ud.highlighted = false;
+    ud.highlightFactor = 1;
+    ud.highlightZOffset = 0;
+    ud.isCommandActive = false;
+    ud.isTargeted = false;
+    ud.faceCameraYaw = undefined;
+    ud.chargeScale = 1;
+    ud.chargeTremble = 0;
+    ud.chargeStart = 0;
+    ud._highlightFactorValue = 1;
+    ud._highlightZValue = 0;
+    ud._targetBlend = 0;
+    ud._commandBlend = 0;
+    ud._chargeFactor = 1;
+    ud._chargeTrembleBlend = 0;
+    ud._residentScaleFactor = 1;
+    ud._residentZOffset = 0;
+    if (ud.fighter && ud.fighter.coopRetired) mesh.visible = false;
+    if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
+    if (typeof resetSakuramochiParts === 'function') resetSakuramochiParts(mesh);
+    // 勝利ポーズで上げた腕は、控えた基準角度へ戻す
+    if (ud.victoryArmBase && ud.armL && ud.armR) {
+      ud.armL.rotation.x = ud.victoryArmBase.lx;
+      ud.armL.rotation.z = ud.victoryArmBase.lz;
+      ud.armR.rotation.x = ud.victoryArmBase.rx;
+      ud.armR.rotation.z = ud.victoryArmBase.rz;
+    }
+    delete ud.victoryArmBase;
+    if (ud.fainted) {
+      // ひんしは直立へ戻さず、定位置の倒れた姿勢で残す
+      if (typeof applyFaintFinalPose === 'function') applyFaintFinalPose(mesh);
+      return;
+    }
+    if (typeof ud.baseX === 'number') mesh.position.x = ud.baseX;
+    mesh.position.y = typeof ud.baseY === 'number' ? ud.baseY : 0;
+    if (typeof ud.baseZ === 'number') mesh.position.z = ud.baseZ;
+    const baseRotationY = typeof ud.baseRotationY === 'number' ? ud.baseRotationY : mesh.rotation.y;
+    if (mesh.rotation && typeof mesh.rotation.set === 'function') {
+      mesh.rotation.set(0, baseRotationY, 0);
+    } else if (mesh.rotation) {
+      mesh.rotation.x = 0;
+      mesh.rotation.y = baseRotationY;
+      mesh.rotation.z = 0;
+    }
+    if (typeof ud.baseScale === 'number' && ud.baseScale > 0 && mesh.scale) {
+      if (typeof mesh.scale.setScalar === 'function') mesh.scale.setScalar(ud.baseScale);
+      else if (typeof mesh.scale.set === 'function') mesh.scale.set(ud.baseScale, ud.baseScale, ud.baseScale);
+    }
+    // 素材クリップが攻撃・被弾の途中で止まらないよう待機へ戻す(復活時と同じ作法)
+    if (ud.isBlockyHero) {
+      ud.blockyMixerPaused = false;
+      if (typeof (window as any).resetBlockyHeroPose === 'function') (window as any).resetBlockyHeroPose(mesh);
+    }
+    if (ud.foodMixer && typeof (window as any).playFoodMonsterClip === 'function') (window as any).playFoodMonsterClip(mesh, 'idle');
+    if (ud.golemMixer && typeof (window as any).playStoneGolemClip === 'function') (window as any).playStoneGolemClip(mesh, 'idle');
+    if (ud.dragonMixer && typeof (window as any).playDragonClip === 'function') (window as any).playDragonClip(mesh, 'Flying_loop', true);
+  });
+}
+window.settleBattleEndPoses = settleBattleEndPoses;
+
 /** 毎フレーム呼び出してバトルモデルのアニメを更新 */
 /* ---------------------------------------------------------
    勝利ポーズ (2026/10/20 作り直し)

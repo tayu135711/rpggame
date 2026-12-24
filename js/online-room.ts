@@ -2563,7 +2563,11 @@ function pvpFinish(message: string, outcome?: PvpOutcome, skipWipeSe?: boolean):
     // 2026/12/24 修正(周N): 演出中に決着(退出・リタイア・時間切れ)すると
     // 味方が強調・向きの途中で止まって結果画面の裏に残った。待機へ戻す
     // (倒れている味方は resetAllAllyPoses が倒れた姿勢を付け直す)。
-    if (typeof (window as any).resetAllAllyPoses === 'function') (window as any).resetAllAllyPoses();
+    // 2026/12/24 修正(周R): 味方だけでなく敵側も、途中モーション・縦位置・
+    // 奥行き・大きさ・腕脚角度まで決着時専用戻しで待機へ戻す
+    // (ひんしは倒れた姿勢を維持する)。
+    if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses();
+    else if (typeof (window as any).resetAllAllyPoses === 'function') (window as any).resetAllAllyPoses();
     pvpCloseSkillPanel();
     pvpUpdateCommandUI();
     pvpActionStatus(message, 'result');

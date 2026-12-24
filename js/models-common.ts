@@ -984,8 +984,8 @@ function equipmentBodyLocalBox(model: any): any {
     for (let cur = obj; cur; cur = cur.parent) {
       if (weaponRoot && cur === weaponRoot) return;
       const u = cur.userData || {};
-      if (u.equipmentSlot || u.equipmentAura || u.isGroundShadow || u.characterOutline) return;
-      if (cur.name === 'character-contact-shadow' || cur.name === 'character-accent-ring') return;
+      if (u.equipmentSlot || u.equipmentAura || u.isGroundShadow || u.characterOutline || u.isFootAuraRing) return; // loop14: 足元輪も本体に含めない
+      if (cur.name === 'character-contact-shadow' || cur.name === 'character-accent-ring' || cur.name === 'drawn-ally-shadow' || cur.name === 'foot-aura-ring') return;
       if (cur === model) break;
     }
     tmp.setFromObject(obj);

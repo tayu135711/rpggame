@@ -3004,20 +3004,29 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     // 全種の出現ステージから無条件に作ると、開始直後から総ステージ数と
     // イベントの存在が分かってしまう。イベント(100番台)は解放済みがあるときだけ。
     const dexStageUnlocked = (stageNo: number): boolean => {
+      // loop14: イベントは個別判定(どれか1つ開くと未解放分まで出ていた)
       if (stageNo >= 100) return typeof isEventStageUnlocked === 'function'
-        ? [101, 102, 103, 104, 105, 106].some(no => isEventStageUnlocked(no)) : false;
+        ? isEventStageUnlocked(stageNo) : false;
       const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : ((window as any).STAGES || []);
       const st = stages.find((s: any) => s.no === stageNo);
       return !!(st && st.unlocked);
     };
     (window as any).__dexStageUnlocked = dexStageUnlocked;
-    const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
+    const rawStageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
       .filter((stage: any) => dexStageUnlocked(stage as number))
       .sort((a, b) => (a as number) - (b as number));
+    // loop14: イベント(100番台)は「イベント」1枠に束ねる(同名選択肢の重複防止)
+    const stageOptions: any[] = [];
+    let eventOptionAdded = false;
+    rawStageOptions.forEach((stage: any) => {
+      if ((stage as number) >= 100) {
+        if (!eventOptionAdded) { stageOptions.push('event'); eventOptionAdded = true; }
+      } else stageOptions.push(stage);
+    });
     const dexFilterOptionsHtml = `<option value="all">すべて</option>
       <option value="unseen">未発見のみ</option>
       <option value="uncaught">つめてない子のみ</option>
-      ${stageOptions.map(stage => `<option value="stage-${stage}">${formatStageLabel(stage as number)}</option>`).join('')}`;
+      ${stageOptions.map(stage => `<option value="stage-${stage}">${stage === 'event' ? 'イベント' : formatStageLabel(stage as number)}</option>`).join('')}`;
     const existingSelect = document.getElementById('dex-filter-select') as HTMLSelectElement | null;
     if (existingSelect) {
       const currentValues = Array.from(existingSelect.options).map(o => o.value).join(',');
@@ -3068,6 +3077,11 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     const isCaught = caught.has(type.name);
     if (dexFilter === 'unseen') return !isSeen;
     if (dexFilter === 'uncaught') return !isCaught;
+    if (dexFilter === 'stage-event') {
+      const home = getMonsterHomeStage(idx);
+      return home !== null && home >= 100
+        && (typeof (window as any).__dexStageUnlocked !== 'function' || (window as any).__dexStageUnlocked(home));
+    }
     if (dexFilter.startsWith('stage-')) {
       return getMonsterHomeStage(idx) === Number(dexFilter.slice(6));
     }

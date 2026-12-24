@@ -302,7 +302,12 @@ function buildSweetPotatoGuestFighter(): Fighter {
 }
 
 function recruitSweetPotatoPermanently(): Fighter | undefined {
+  // 2026/12/24修正(周F境界値): パーティ満員でボックスに入った桜餅を見落とし、
+  // ステージ13再クリアで2体目が加入し得た。ボックス側も確認する。
   if (party.some(f => f.isSweetPotatoAlly)) return party.find(f => f.isSweetPotatoAlly);
+  if (typeof box !== 'undefined' && Array.isArray(box) && box.some(f => f.isSweetPotatoAlly)) {
+    return box.find(f => f.isSweetPotatoAlly);
+  }
   const guest = sweetPotatoFighter;
   const fighter: Fighter = guest ? { ...guest, isSweetPotatoAlly: true } : buildSweetPotatoGuestFighter();
   delete fighter.isGuestNPC;

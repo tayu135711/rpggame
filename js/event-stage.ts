@@ -582,7 +582,9 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
       progress.travelerCharmGranted = true;
     } else if (Array.isArray((window as any).playerEquipInventory)) {
       (window as any).playerEquipInventory.push({
-        id: 'equip-traveler-charm-' + Date.now(),
+        // 2026/12/24修正(周F境界値): 文字列IDはセーブ復元で読み飛ばされ、
+        // 再読み込みで消失して再入手もできなかった。他の装備と同じ数値IDにする。
+        id: Date.now() + Math.random(),
         name: '旅人の守り',
         part: '服',
         rarity: 4,

@@ -451,7 +451,8 @@ function stage5HealSpringGone(): boolean {
 function updateStage5SpiritLightVisuals(dt: number): void {
   // 2026/12/24 修正(周O): 暗転の霧目標が残ったまま別ステージへ移ると、
   // 次の場面の霧までステージ5の値へ引かれていた。目標を捨てて終わる。
-  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 5) {
+  if ((typeof currentStageNo !== 'undefined' && currentStageNo !== 5)
+    || (typeof isCurrentVillage !== 'undefined' && isCurrentVillage)) {
     spiritFogFarTarget = null;
     spiritHealLightTarget = null;
     spiritStatueGlowTarget = null;
@@ -492,7 +493,12 @@ if (typeof window !== 'undefined') (window as any).updateStage5SpiritLightVisual
 
 /** 光の毎フレーム更新 (main.ts のフィールド探索分岐から呼ぶ) */
 function updateStage5SpiritLight(dt: number): void {
-  if (currentStageNo !== 5 || currentMapMode !== 'stage') {
+  // 2026/12/25 修正(周U・ギミック持ち越し): 村も currentMapMode='stage' のため、
+  // 迷宮を出て村へ入り直すと前回の台座・碑文・暗転が村の座標でも判定され、
+  // 村で光を持ち運べたり案内が出たりしていた。光運びは迷宮内だけに効かせる
+  // (ステージ14温度帯の村除外と同系統)。
+  if (currentStageNo !== 5 || currentMapMode !== 'stage'
+    || (typeof isCurrentVillage !== 'undefined' && isCurrentVillage)) {
     if (spiritLightCarried) spiritLightCarried = false;
     return;
   }

@@ -162,8 +162,10 @@ function restoreBossRushSaveState(raw: any): void {
     }
     rec.cleared = raw.cleared === true;
     if (Array.isArray(raw.claimedMilestones)) {
-      rec.claimedMilestones = raw.claimedMilestones
-        .filter((w: any) => typeof w === 'number' && BOSS_RUSH_MILESTONES.some(m => m.wins === w));
+      // 2026/12/25修正(周AF): 重複した節目記録を除き、昇順にそろえる
+      rec.claimedMilestones = Array.from(new Set(raw.claimedMilestones
+        .filter((w: any) => typeof w === 'number' && BOSS_RUSH_MILESTONES.some(m => m.wins === w))))
+        .sort((a: number, b: number) => a - b);
     }
     rec.letterOwned = raw.letterOwned === true;
     rec.thanksSeen = raw.thanksSeen === true;
@@ -274,10 +276,21 @@ function setupBossRushArena(): void {
   fieldPartyModels.forEach((m: any, i: number) => { m.position.set(0, 0, Math.min(4 + 1.3 * (i + 1), half - 0.9)); });
 }
 
+/**
+ * ボス出現に失敗したときの締め(2026/12/25 周AF)。
+ * 挑戦中なのに戦う相手がいないアリーナへ残さず、連勝記録を締めて島へ戻す。
+ */
+function failBossRushSpawn(): void {
+  if (!bossRushRun.active) return;
+  finishBossRushRun('interrupt');
+  if (typeof showToast === 'function') showToast('……何かが おかしい。安全な場所まで もどります。');
+  if (typeof openIslandOverlay === 'function') openIslandOverlay();
+}
+
 /** 次のボスを出現させて戦闘を始める */
 function spawnBossRushFight(fightIndex: number): void {
   const entry = BOSS_RUSH_LINEUP[fightIndex];
-  if (!entry) return;
+  if (!entry) { failBossRushSpawn(); return; }
   bossRushRun.fightIndex = fightIndex;
   currentStageNo = entry.originStage;
   currentMapMode = 'bossArena';
@@ -285,7 +298,7 @@ function spawnBossRushFight(fightIndex: number): void {
   const boost = bossRushBoostFor(fightIndex);
   spawnBoss(0, -6, entry.typeIdx, boost);
   const enemy = enemies[enemies.length - 1];
-  if (!enemy || enemy.enemyTypeIdx !== entry.typeIdx) return;
+  if (!enemy || enemy.enemyTypeIdx !== entry.typeIdx) { failBossRushSpawn(); return; }
   (enemy as any).isBossRush = true;
   (enemy as any).bossRushFight = fightIndex + 1;
   (enemy as any).bossRushHpBoost = boost.hpMult;
@@ -308,7 +321,8 @@ function spawnBossRushFight(fightIndex: number): void {
 
 /** 挑戦開始(航行側の遷移が終わったあとに呼ばれる) */
 function beginBossRushRun(): void {
-  if (!isBossRushUnlocked()) return;
+  // 2026/12/25修正(周AF): 挑戦中の再開始で連勝・獲得台帳を初期化しない
+  if (!isBossRushUnlocked() || bossRushRun.active) return;
   bossRushRun = { active: true, fightIndex: 0, wins: 0 };
   // 2026/12/11 追加(獲得台帳): 20連戦中の獲得も制覇時に一覧で出す
   if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') (window as any).beginStageRunLedger({ kind: 'bossRush', stageNo: null, label: 'ボスラッシュ20連戦' });
@@ -347,7 +361,8 @@ function bossRushGrantClearRewards(): boolean {
 
 /** 挑戦を終えて島へ戻る(制覇・全滅・中断の共通の締め) */
 function finishBossRushRun(reason: 'clear' | 'wipe' | 'interrupt'): void {
-  if (!bossRushRun.active && reason !== 'clear') return;
+  // 2026/12/25修正(周AF): 終了済みの挑戦を制覇として締め直さない
+  if (!bossRushRun.active) return;
   const wins = bossRushRun.wins;
   if (wins > bossRushRecord.bestStreak) bossRushRecord.bestStreak = wins;
   bossRushRun = { active: false, fightIndex: 0, wins: 0 };

@@ -3731,7 +3731,13 @@ function runBossVictorySequence(captured: boolean): void {
 
   if (lines && typeof window.showDialogueOnce === 'function') {
     const victoryDialogueDelay = currentStageNo === 4 ? 1200 : 500;
-    const victoryFlag = isDragonVictoryLines ? 'seenDragonVictory' : `seenBossVictory_stage${currentStageNo}`;
+    // 2026/12/24 修正(周C点検): 裏ボスは各ステージボスとは別の勝利セリフなのに、
+    // ゴーレムだけ既読フラグがステージ12ボス(マロンライダー)と共通だった。
+    // ゲートはマロン撃破後にしか出ないため、ゴーレムの勝利会話は常に既読扱いで
+    // 最後の一言に潰れていた。龍(seenDragonVictory)と同じく専用フラグにする。
+    const victoryFlag = isDragonVictoryLines ? 'seenDragonVictory'
+      : isGolemVictoryLines ? 'seenGolemVictory'
+      : `seenBossVictory_stage${currentStageNo}`;
     // 2026/11/26 修正: 生 setTimeout だと、待ち時間中に戦闘が終わっても(リタイア等)会話と proceed が走り、
     // 終わった戦闘の後始末(帰還予約・宝箱)だけが実行されていた。戦闘スコープのタイマーにして endBattle で一緒に消す。
     battleScopedTimeout(() => {

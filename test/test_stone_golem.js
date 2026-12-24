@@ -143,5 +143,12 @@ check('技は咆哮で溜めてから攻撃', models.includes("playStoneGolemCli
   && models.includes('golemSkillReleaseAt') && models.includes("playStoneGolemClip(model, 'attack', ud.golemSkillReleaseMs)"));
 check('技の溜め判定(必殺・とくぎ)', battleEffects.includes('bossSkillCharge:') && battleUiSrc.includes('skillCharge: !!skill || useBodySlam'));
 
+// --- 8. 勝利会話の既読フラグ(2026/12/24 周C点検) ---
+// ゲートはマロンライダー撃破後にしか出ないため、既読フラグがステージ12ボスと
+// 共通だとゴーレムの勝利会話は常に既読扱いで最後の一言に潰れる。龍と同じく専用にする。
+check('ゴーレム勝利会話は専用の既読フラグ', battleCommands.includes("isGolemVictoryLines ? 'seenGolemVictory'"));
+check('龍の勝利会話フラグも専用のまま', battleCommands.includes("isDragonVictoryLines ? 'seenDragonVictory'"));
+check('ゴーレム勝利セリフ本体がある', story.includes('stage12GolemVictory'));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -411,7 +411,19 @@ const islandPlaza = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0xc7ba95, roughness: 0.95 })
 );
 islandPlaza.position.y = 0.02;
+islandPlaza.receiveShadow = true; // 2026/12/24 修正: 広場だけ影を受けていなかった
 islandScene.add(islandPlaza);
+
+// 2026/12/24 追加: 島の地面表面の高さ(広場0.05/草地0.03/砂浜-0.01)。
+// 住民・主人公の足元が表面へ沈まないよう、基準Yに使う。
+function islandSurfaceHeightAt(x: number, z: number): number {
+  const r = Math.hypot(x, z);
+  if (r <= 6.6) return 0.05;
+  if (r <= 13.4) return 0.03;
+  if (r <= 14.2) return -0.01;
+  return 0;
+}
+(window as any).islandSurfaceHeightAt = islandSurfaceHeightAt;
 
 // 噴水 (広場中央)
 const islandFountain = buildIslandFountain();

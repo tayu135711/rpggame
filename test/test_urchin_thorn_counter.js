@@ -36,7 +36,7 @@ function check(name, cond, detail) {
 // ---- 種族フラグと定数 ----
 check('うに大王の種族定義に thornCounter がある', /name: 'うに大王'[\s\S]{0,400}thornCounter: true/.test(enemyTypesSrc));
 check('とげの反撃の割合は最大HPの2%', /const URCHIN_THORN_PCT = 0\.02;/.test(partySrc));
-check('説明文に2%と書いてある', /URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる'/.test(partySrc));
+check('説明文に2%と書いてある', /URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる（部屋コード対戦では効かない）'/.test(partySrc));
 
 // ---- 実関数: urchinThornDamage ----
 const thornDamage = loadActualFunction('js/party.ts', 'urchinThornDamage', { URCHIN_THORN_PCT: 0.02 }).invoke;

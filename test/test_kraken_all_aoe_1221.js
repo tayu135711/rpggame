@@ -98,9 +98,9 @@ check('通常攻撃ボタンが全体攻撃表示になる(スマホ横持ちで
   battleUi.includes("setCmdLabel(btnNormalAtk, normalAoe ? '全体攻撃' : 'こうげき');"));
 check('図鑑とくせいに全攻撃全体(対戦例外つき)',
   dex.includes('type.allAttacksAoe')
-  && config.includes('とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（対戦では単体）'));
+  && config.includes('とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（部屋コード対戦では単体）'));
 check('あそびかたに1文追随',
-  index.includes('クラーケン大王は、こうげき・とくぎ・必殺のすべてが全体こうげきです（対戦では単体）。'));
+  index.includes('クラーケン大王は、こうげき・とくぎ・必殺のすべてが全体こうげきです（部屋コード対戦では単体）。'));
 check('simが全体化を再現する',
   sim.includes('boss.allAttacksAoe')
   && sim.includes('CFG.ALL_ATTACKS_AOE_NORMAL_MULT')

@@ -2507,10 +2507,10 @@ function coopFallbackBuild(colorHex: number): () => any {
   return () => {
     const g = new THREE.Group();
     const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), coopMat(colorHex, 0.7));
-    body.position.y = 0.65;
+    body.position.y = 0.55; // 2026/12/24 横展開: 球底が0.10浮いていた(半径0.55)
     body.castShadow = true;
     g.add(body);
-    coopAddEyes(g, 0.75, 0.18, 0.45, false);
+    coopAddEyes(g, 0.65, 0.18, 0.45, false);
     return g;
   };
 }
@@ -5786,6 +5786,9 @@ async function coopPlayBossBigAttack(bannerEv: CoopEvent, hits: CoopEvent[]): Pr
     }
   }
   if (typeof w.logAction === 'function') w.logAction(s.bossEnemy.type.name, bannerEv.skillName || '大技');
+  // 2026/12/24 修正: 協力ボス4体の専用セリフ(config BOSS_SPEECH_LINES)が
+  // 未配線だった。大技は必殺セリフをボス本人だけに出す(表示のみ)。
+  if (typeof w.showBossSpeech === 'function') w.showBossSpeech(s.bossEnemy, 'ultimate', 1, 2300);
   const timing = coopMotionTiming('smash', true);
   if (typeof w.triggerAttackMotion === 'function') {
     w.triggerAttackMotion(bossMesh, { x: 0, z: 1 }, 'smash', {
@@ -5885,6 +5888,9 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
     w.playCoverStepMotion(allyModel, coveredModel);
   }
   if (typeof w.logAction === 'function') w.logAction(enemy.type.name, 'こうげき', fighter.name);
+  // 2026/12/24 修正: 通常攻撃のセリフはボス本人のときだけ(しもべは出さない)。
+  // 確率は通常戦闘と同じ0.5。
+  if (enemy === s.bossEnemy && typeof w.showBossSpeech === 'function') w.showBossSpeech(enemy, 'attack', 0.5);
   // 2026/12/09 変更: ボス・しもべの通常攻撃も、そのキャラの得意な動きを使う
   const enemyMotion = typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(enemy) : 'normal';
   const timing = coopMotionTiming(enemyMotion, true);

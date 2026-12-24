@@ -998,6 +998,9 @@ function equipmentBodyLocalBox(model: any): any {
   return box;
 }
 
+// 2026/12/24: フィールドボス・祭壇の寸法測定でも本体だけを測れるよう公開する。
+if (typeof window !== 'undefined') (window as any).equipmentBodyLocalBox = equipmentBodyLocalBox;
+
 /**
  * モデルの中から「頭(帽子を乗せるべき場所)」の実際のてっぺんを推定する。
  * 2026/09/29 追加: 以前は単純にモデル全体のバウンディングボックス上端(box.max.y)を

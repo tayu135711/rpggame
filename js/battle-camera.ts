@@ -494,11 +494,20 @@ function resetAllAllyPoses(): void {
     if (!m) return;
     // loop54: 大きさ・奥行きは強調/コマンドの寄せが戻す(直接戻すと跳ぶ)。
     // 横位置だけはかばう飛び出しの残りを消すため従来どおり即時戻す
-    if (m.userData.baseX !== undefined) m.position.x = m.userData.baseX;
+    // loop8: ただし進行中モーション(かばう保持・反撃・被弾等)がある味方は
+    // 横位置・向きを即時戻さない。戻すと1フレームだけ定位置へ跳んでから
+    // 加算演出が再び書き、flickerになっていた。姿勢は各モーション終了と
+    // 待機復帰ブレンドに任せる。
+    const poseMotionActive = !!(m.userData.atkAnim || m.userData.hitAnim || m.userData.defendAnim
+      || m.userData.settleAnim || m.userData.coverAnim || m.userData.coverGatherAnim
+      || m.userData.counterAnim || m.userData.mimicAnim || m.userData.chargeStartAnim
+      || m.userData.coopAnim || m.userData.victoryAnim || m.userData.enterAnim
+      || (m.userData.overlayMotionCount > 0));
+    if (!poseMotionActive && m.userData.baseX !== undefined) m.position.x = m.userData.baseX;
     const baseRotationY = m.userData.baseRotationY ?? Math.PI;
-    if (m.rotation && typeof m.rotation.set === 'function') {
+    if (!poseMotionActive && m.rotation && typeof m.rotation.set === 'function') {
       m.rotation.set(0, baseRotationY, 0);
-    } else if (m.rotation) {
+    } else if (!poseMotionActive && m.rotation) {
       // 軽量なテスト用モックや簡易モデルにも対応する。
       m.rotation.x = 0;
       m.rotation.y = baseRotationY;

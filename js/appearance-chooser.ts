@@ -712,6 +712,7 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
     TRAINER.formColor = 0;
     TRAINER._iconUrl = null;
     TRAINER._portraitUrl = null;
+    TRAINER._statusPreviewUrl = null; // loop8: モンスター形態でもステータス画像を作り直す(他経路とそろえる)
     if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
   };
 

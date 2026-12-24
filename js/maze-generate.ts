@@ -5339,27 +5339,34 @@ function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
       g.add(fruit);
     }
   } else if (kind === 'tree') {
+    // loop8: 使用はステージ3の隠しだけ。文言「ヤシの木をゆらす」に合わせ、
+    // 丸い樹冠+緑の実ではなくヤシ葉+茶色いココナッツの実にする(idは不変)。
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.2, 1.1, 6),
-      new THREE.MeshStandardMaterial({ color: 0x5a4028, flatShading: true, roughness: 0.9 })
+      new THREE.CylinderGeometry(0.11, 0.17, 1.5, 6),
+      new THREE.MeshStandardMaterial({ color: 0x8a6a44, flatShading: true, roughness: 0.9 })
     );
-    trunk.position.y = 0.55;
+    trunk.position.y = 0.75;
+    trunk.rotation.z = 0.06;
     trunk.castShadow = true;
     g.add(trunk);
-    const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(0.85, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0x4a8a3a, flatShading: true, roughness: 0.8 })
-    );
-    canopy.position.y = 1.7;
-    canopy.castShadow = true;
-    g.add(canopy);
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f9e4d, flatShading: true, roughness: 0.8 });
+    for (let i = 0; i < 7; i++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.35, 5), leafMat);
+      const ang = (i / 7) * Math.PI * 2;
+      leaf.scale.set(1, 1, 0.28);
+      leaf.position.set(Math.cos(ang) * 0.5, 1.78, Math.sin(ang) * 0.5);
+      leaf.rotation.set(Math.sin(ang) * 1.15, -ang, -Math.cos(ang) * 1.15);
+      leaf.castShadow = true;
+      g.add(leaf);
+    }
     for (let i = 0; i < 3; i++) {
-      const melon = new THREE.Mesh(
-        new THREE.SphereGeometry(0.2, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0x9fd06a, flatShading: true, roughness: 0.6 })
+      const nut = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x8a5a33, flatShading: true, roughness: 0.6 })
       );
-      melon.position.set(Math.cos(i * 2.1) * 0.6, 1.45, Math.sin(i * 2.1) * 0.6);
-      g.add(melon);
+      nut.position.set(Math.cos(i * 2.1) * 0.34, 1.42, Math.sin(i * 2.1) * 0.34);
+      nut.castShadow = true;
+      g.add(nut);
     }
   } else if (kind === 'coal') {
     // coal: 炭の山 (黒い塊の集まりに、赤く光る炭を少し混ぜる。ステージ7の炭掘り用)

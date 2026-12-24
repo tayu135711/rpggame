@@ -2228,7 +2228,7 @@ function normalizeEquipmentOwners(): void {
       if (!playerEquipInventory.includes(item)) playerEquipInventory.push(item);
       fighter.equips[part] = null;
     });
-    fighter._iconUrl = null; fighter._statusPreviewUrl = null;
+    fighter._iconUrl = null; fighter._statusPreviewUrl = null; fighter._portraitUrl = null; // loop8: 編成画像も作り直す
   });
 }
 window.normalizeEquipmentOwners = normalizeEquipmentOwners;
@@ -2980,7 +2980,7 @@ function equipSignatureItem(fighter: Fighter, item: SignatureEquipItem | null | 
   unequipSignatureItem(fighter);
   fighter.signatureEquip = item;
   item.equippedTo = fighter;
-  fighter._iconUrl = null; fighter._statusPreviewUrl = null;
+  fighter._iconUrl = null; fighter._statusPreviewUrl = null; fighter._portraitUrl = null; // loop8: 編成画像も作り直す
   return true;
 }
 
@@ -2989,7 +2989,7 @@ function unequipSignatureItem(fighter: Fighter | null | undefined): boolean {
   if (!fighter || !fighter.signatureEquip) return false;
   fighter.signatureEquip.equippedTo = null;
   fighter.signatureEquip = null;
-  fighter._iconUrl = null; fighter._statusPreviewUrl = null;
+  fighter._iconUrl = null; fighter._statusPreviewUrl = null; fighter._portraitUrl = null; // loop8: 編成画像も作り直す
   return true;
 }
 

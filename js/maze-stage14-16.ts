@@ -6052,7 +6052,7 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number, registerT
         group.userData.assetFallbackPending = model.userData.assetFallbackPending;
         if (registerToScene && typeof (window as any).registerAssetPendingModel === 'function') {
           (window as any).registerAssetPendingModel(group, () => {
-            const fresh = buildStage17BossStatue(typeIdx, 0, 0, false);
+            const fresh = buildStage17BossStatue(typeIdx, x, 0, false); // loop8: 素材到着の作り直しでも元の左右を渡し、道を向く向きを保つ(x=0だと左側が反転していた)
             if (fresh) { fresh.position.set(0, 0, 0); fresh.rotation.set(0, 0, 0); }
             return fresh;
           });

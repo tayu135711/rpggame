@@ -3995,7 +3995,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
       : 1);
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍。
   // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを優先する
-  const expBoostBase = ((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1);
+  const expBoostBase = (typeof e.type.rewardBaseHp === 'number' ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1);
   const expBoost = (typeof resolveExpBoostForBattle === 'function') ? resolveExpBoostForBattle(expBoostBase > 0) : { mult: 1, gold: false };
   const expBoostGoldActive = expBoost.gold;
   const expBoostMult = expBoost.mult;
@@ -4306,7 +4306,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
         : 1);
     // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍(総攻撃・連携で倒したときも同じ)。
     // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを優先する
-    const expBoostBase = ((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1);
+    const expBoostBase = (typeof e.type.rewardBaseHp === 'number' ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1);
     const expBoost = (typeof resolveExpBoostForBattle === 'function') ? resolveExpBoostForBattle(expBoostBase > 0) : { mult: 1, gold: false };
     const expBoostGoldActive = expBoost.gold;
     const expBoostMult = expBoost.mult;

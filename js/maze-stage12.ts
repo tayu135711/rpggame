@@ -91,6 +91,17 @@ let stage12ActiveRoom: string | null = null;
 
 /** 現在の部屋に浮かんでいる人魂(will-o-wisp)一覧。main.js側のupdateWillOWisps()で毎フレーム漂わせる */
 let stage12Wisps: any[] = [];
+
+/**
+ * 2026/12/24 修正(周O・ギミックの終わったあと): 部屋固有の毎フレーム処理は
+ * stage12ActiveRoom だけで判定していたため、部屋の途中で島へ戻って別ステージへ
+ * 移ると、見えない松明・石板・落とし穴が座標の重なる場所で反応し続けていた
+ * (順番違いで敵まで湧く)。ステージ12の探索中だけに絞る(判定・順番は不変)。
+ */
+function stage12FieldActive(): boolean {
+  return typeof currentStageNo !== 'undefined' && currentStageNo === 12
+    && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage';
+}
 let stage12BogZones: any[] = [];
 let stage12BogHintUntil = 0;
 
@@ -449,7 +460,7 @@ function stage12LightTorch(torch: { mesh: any; dir: string; lit: boolean }) {
 
 /** 部屋1の松明インタラクション判定(毎フレーム呼び出す) */
 function updateStage12TorchPuzzle() {
-  if (stage12ActiveRoom !== 'room1' || !stage12Torches.length) return;
+  if (!stage12FieldActive() || stage12ActiveRoom !== 'room1' || !stage12Torches.length) return;
   // 点火中のちらつきと点火・消灯フェード(基準光量は点火時の1.1)
   stage12UpdateTorchFades(stage12Torches, stage12TorchFadeDt());
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
@@ -604,7 +615,7 @@ function setupStage12Room2() {
 }
 
 function getStage12MovementSpeedMult() {
-  if (currentStageNo !== 12 || !stage12BogZones.length) return 1;
+  if (!stage12FieldActive() || !stage12BogZones.length) return 1;
   const inBog = stage12BogZones.some(b => Math.hypot(player.position.x - b.x, player.position.z - b.z) < b.r);
   if (inBog && performance.now() > stage12BogHintUntil) {
     stage12BogHintUntil = performance.now() + 2500;
@@ -615,6 +626,7 @@ function getStage12MovementSpeedMult() {
 
 function updateStage12BogAnimations(dt = 0.016) {
   void dt;
+  if (!stage12FieldActive()) return; // 別場面で破棄済みの沼地を書き続けない
   // 環境時計基準(会話・メニュー・戦闘復帰時に泡の位相が跳ばない)
   const envSec = (typeof (window as any).fieldEnvTimeSec === 'function')
     ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
@@ -640,6 +652,15 @@ function stage12TriggerPitfallFall(entranceX: number, entranceZ: number): void {
 
 /** 部屋2の罠マス判定(毎フレーム呼び出す)。踏むと入口まで押し戻される */
 function updateStage12Pitfall(dt = 0.016) {
+  // 2026/12/24 修正(周O): 落下の途中で場面が変わったら、別場面で落下を
+  // 続けてステージ12の入口へ跳ばない。沈んだ高さも戻す。
+  if (!stage12FieldActive()) {
+    if (stage12PitfallFall) {
+      clearStage12PitfallTimer();
+      if (typeof player !== 'undefined' && player && player.position.y < 0) player.position.y = 0;
+    }
+    return;
+  }
   if (stage12PitfallFall) {
     stage12PitfallFall.t += Math.max(0, dt) / 0.24;
     const fall = stage12PitfallFall;
@@ -663,6 +684,7 @@ function updateStage12Pitfall(dt = 0.016) {
 
 /** 部屋5の罠マス判定(毎フレーム呼び出す)。部屋2と同じ仕組み（罠の配置と入口が違うだけ） */
 function updateStage12Room5Pitfall(dt = 0.016) {
+  if (!stage12FieldActive()) { updateStage12Pitfall(dt); return; }
   if (stage12PitfallFall) { updateStage12Pitfall(dt); return; }
   if (stage12ActiveRoom !== 'room5' || stage12PitfallActive) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
@@ -965,7 +987,7 @@ function stage12LightTorchRoom4(torch: { mesh: any; dir: string; lit: boolean })
 
 /** 部屋4の松明インタラクション判定(毎フレーム呼び出す。main.ts から呼ばれる) */
 function updateStage12Room4TorchPuzzle() {
-  if (stage12ActiveRoom !== 'room4' || !stage12Room4Torches.length) return;
+  if (!stage12FieldActive() || stage12ActiveRoom !== 'room4' || !stage12Room4Torches.length) return;
   // 点火中のちらつきと点火・消灯フェード(部屋1と同じ。基準光量1.1)
   stage12UpdateTorchFades(stage12Room4Torches, stage12TorchFadeDt());
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;

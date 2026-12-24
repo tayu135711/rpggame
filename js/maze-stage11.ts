@@ -59,17 +59,18 @@ function setupStage11() {
   stage11TimeLeftMs = STAGE11_TIME_LIMIT_MS;
   stage11TimeWarned = false;
 
-  // 画面中央だけが見えるスポットライト演出と、残り時間バッジを表示する
-  const vignetteEl = document.getElementById('stage11-vignette');
-  if (vignetteEl) vignetteEl.style.display = 'block';
-  const timerBadgeEl = document.getElementById('stage11-timer-badge');
-  if (timerBadgeEl) timerBadgeEl.style.display = 'flex';
-  updateStage11TimerBadge();
-
   if (typeof playBgm === 'function') playBgm(getStageBgm(11));
 
   withSeededRandom(STAGE11_SEED, () => {
     clearStageObjects();
+    // 画面中央だけが見えるスポットライト演出と、残り時間バッジを表示する
+    // (2026/12/24 周O: 場面片付けが暗転・バッジを消すようになったため、
+    // 片付けの後に表示する。制限時間・表示内容は不変)
+    const vignetteEl = document.getElementById('stage11-vignette');
+    if (vignetteEl) vignetteEl.style.display = 'block';
+    const timerBadgeEl = document.getElementById('stage11-timer-badge');
+    if (timerBadgeEl) timerBadgeEl.style.display = 'flex';
+    updateStage11TimerBadge();
     setupMazeFloor();
     setVoidAtmosphere();
 
@@ -559,9 +560,32 @@ function onStage11GhostCaught(): void {
 }
 window.onStage11GhostCaught = onStage11GhostCaught;
 
+/**
+ * 2026/12/24 修正(周O): 追跡の途中で場面が変わったら(島から別ステージ・
+ * 学びの回廊・ボスの間)、亡霊の姿は場面片付けで消えているのに追跡フラグと
+ * 赤い縁だけ残っていた。報酬なしで静かに終わらせる(再入場で仕掛け直す)。
+ */
+function resetStage11ChaseAfterSceneChange(): void {
+  stage11ChaseActive = false;
+  stage11ChaseArmed = false;
+  stage11ChaseEnemy = null;
+  stage11ChaseElapsed = 0;
+  stage11GhostFadeIn = null;
+  stage11GhostFades = [];
+  stage11ChaseSetVignette(false);
+}
+
 /** 追跡イベントの進行(毎フレーム)。出現条件とゴール到達を判定する(捕獲は main.ts のエンカウント判定から onStage11GhostCaught)。 */
 function updateStage11Chase(dt: number): void {
-  if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
+  if (currentStageNo !== 11 || currentMapMode !== 'stage') {
+    if (stage11ChaseActive || stage11ChaseArmed) resetStage11ChaseAfterSceneChange();
+    return;
+  }
+  // 場面が作り直されて亡霊が敵一覧から消えていたら、見えない追跡を残さない
+  if (stage11ChaseActive && (!stage11ChaseEnemy || !enemies.includes(stage11ChaseEnemy))) {
+    resetStage11ChaseAfterSceneChange();
+    return;
+  }
   updateStage11GhostFades(dt);
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;

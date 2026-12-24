@@ -49,6 +49,11 @@ function disposeStage13Object(obj: any): void {
 function updateStage13MemoryDoorPanelAnim(dt: number): void {
   const anim = stage13MemoryDoorPanelAnim;
   if (!anim) return;
+  // 2026/12/24 修正(周O): 場面が変わったら破棄済みの扉板を動かし続けない
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 13) {
+    stage13MemoryDoorPanelAnim = null;
+    return;
+  }
   anim.t = Math.min(1, anim.t + Math.max(0, dt || 0) / 0.5);
   const k = anim.t * anim.t * (3 - 2 * anim.t);
   // 扉板(高さ2.25)が地面へ沈んで金箱が見える形。開く条件・中身は不変。

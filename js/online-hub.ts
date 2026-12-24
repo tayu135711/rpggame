@@ -2162,7 +2162,7 @@ record.append(onlineArenaEl2('span', 'arena-record-text', eligible
 body.append(record);
 const battleSection = onlineArenaEl2('section', 'arena-section arena-battle-section');
 battleSection.append(onlineArenaEl2('h3', 'arena-section-title', '対戦'));
-battleSection.append(onlineArenaEl2('p', 'arena-p', '相手の編成は、相手の技や見た目そのままで登場します。アイテム・捕獲・にげる・栄養コンボは使えません（総攻撃は使えます）。'));
+battleSection.append(onlineArenaEl2('p', 'arena-p', 'アイテム・捕獲・にげる・栄養コンボは使えません（総攻撃は使えます）。相手の登録編成にそうびの固有効果は付きません（自分には付きます）。'));
 const findBtn = document.createElement('button');
 findBtn.type = 'button';
 findBtn.className = 'btn arena-main-btn arena-find-btn';

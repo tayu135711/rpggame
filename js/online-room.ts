@@ -247,6 +247,9 @@ function pvpExitBattleStage(): void {
 
 function pvpReset(): void {
   pvpExitBattleStage();
+  // 2026/12/24 修正(周N): 相手退出の猶予タイマーが残ると、閉じてすぐ
+  // 開き直した新しい部屋を古いタイマーが中断していた。
+  if (pvpLeftGraceTimer !== null) { window.clearTimeout(pvpLeftGraceTimer); pvpLeftGraceTimer = null; }
   pvpFinished = false;
   pvpStopPing();
   pvpClearTimeout();
@@ -2557,6 +2560,10 @@ function pvpFinish(message: string, outcome?: PvpOutcome, skipWipeSe?: boolean):
     // 中断された場合も、画面のHPは正しい状態に合わせる
     pvpView = pvpCloneState(pvpBattleState);
     pvpResolving = false;
+    // 2026/12/24 修正(周N): 演出中に決着(退出・リタイア・時間切れ)すると
+    // 味方が強調・向きの途中で止まって結果画面の裏に残った。待機へ戻す
+    // (倒れている味方は resetAllAllyPoses が倒れた姿勢を付け直す)。
+    if (typeof (window as any).resetAllAllyPoses === 'function') (window as any).resetAllAllyPoses();
     pvpCloseSkillPanel();
     pvpUpdateCommandUI();
     pvpActionStatus(message, 'result');
@@ -2878,11 +2885,19 @@ function pvpWarmBackend(): void {
 }
 
 function pvpClose(): void {
-  pvpExitBattleStage();
+  // 2026/12/24 修正(周N): 対戦中に閉じても pvpBattleState が残り、
+  // isPvpBattleActive が true のままだった(次の通常戦闘のリタイアが
+  // 対戦リタイア扱いになる)。戦闘BGMも島で流れ続けた。閉じたら
+  // 状態を初期化し、対戦中だった場合は島の曲へ戻す。
+  const wasBattle = !!pvpBattleState && !pvpFinished;
+  pvpReset();
   pvpStopPing();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
   pvpClearTimeout();
   pvpStopTimerHud();
+  if (wasBattle && typeof (window as any).playBgm === 'function' && (window as any).BGM_PATHS) {
+    (window as any).playBgm((window as any).BGM_PATHS.island);
+  }
   if (pvpOverlay) pvpOverlay.hidden = true;
   pvpSocket = null;
 }

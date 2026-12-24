@@ -2751,7 +2751,7 @@ window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;
  * 敵のうに大王・仲間のうに大王(進化形「深海のうに大王」を含む)の両方に付く。
  */
 const URCHIN_THORN_PCT = 0.02;
-const URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる';
+const URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる（部屋コード対戦では効かない）';
 
 function urchinThornDamage(maxHp: number | null | undefined): number {
   return Math.max(1, Math.round((maxHp || 1) * URCHIN_THORN_PCT));

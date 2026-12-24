@@ -2207,7 +2207,7 @@ window.switchPartyScreenTab = function(tab: 'party' | 'equip'): void {
   let idx = denpaSelectedFighter ? fighters.indexOf(denpaSelectedFighter) : -1;
   if (idx < 0 || !equippable(fighters[idx]!)) idx = fighters.findIndex(equippable);
   if (idx < 0) {
-    showToast('そうびできるのは 主人公と タケオだけだよ');
+    showToast('そうびできるのは 主人公・タケオ・桜餅だけだよ'); // 2026/12/24修正(周K): canUseEquipmentは桜餅も可なのに案内が除外していた
     return;
   }
   openEquipManager(idx, false, !inEquipMode);
@@ -2342,7 +2342,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
   const fighters = getAllFighters();
   const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
-    showToast('そうびできるのは 主人公と タケオだけだよ');
+    showToast('そうびできるのは 主人公・タケオ・桜餅だけだよ'); // 2026/12/24修正(周K): canUseEquipmentは桜餅も可なのに案内が除外していた
     renderPartyRoster({ locked: explorationPartyLocked });
     return;
   }
@@ -2512,7 +2512,7 @@ window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
   const fighters = getAllFighters();
   const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
-    showToast('そうびできるのは 主人公と タケオだけだよ');
+    showToast('そうびできるのは 主人公・タケオ・桜餅だけだよ'); // 2026/12/24修正(周K): canUseEquipmentは桜餅も可なのに案内が除外していた
     return;
   }
   unequipItem(fighter, part);
@@ -2526,7 +2526,7 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
   const fighters = getAllFighters();
   const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
-    showToast('そうびできるのは 主人公と タケオだけだよ');
+    showToast('そうびできるのは 主人公・タケオ・桜餅だけだよ'); // 2026/12/24修正(周K): canUseEquipmentは桜餅も可なのに案内が除外していた
     return;
   }
   const item = playerEquipInventory.find(eq => eq.id === itemId);
@@ -3289,12 +3289,12 @@ function buildDexThornCounterHtml(type: any): string {
   if (type.allAttacksAoe) {
     lines.push((typeof (window as any).ALL_ATTACKS_AOE_DESC === 'string')
       ? (window as any).ALL_ATTACKS_AOE_DESC
-      : 'とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（対戦では単体）');
+      : 'とくせい「全攻撃全体」：こうげき・とくぎ・必殺のすべてが全体こうげき（部屋コード対戦では単体）');
   }
   if (type.thornCounter) {
     lines.push((typeof (window as any).URCHIN_THORN_DESC === 'string')
       ? (window as any).URCHIN_THORN_DESC
-      : 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる');
+      : 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる（部屋コード対戦では効かない）');
   }
   return `
     <div class="dex-signature-box" style="padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,247,214,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
@@ -3363,7 +3363,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
     <div class="dex-detail-name">${displayName}</div>
     <div style="display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
       ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}
-      ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}</span>` : ''}
+      ${recommendedLv != null ? `<span style="background:#fff; color:var(--ink); font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">推奨Lv ${recommendedLv}（${(idx === 81 || idx === 82 || type.uncatchable) ? '強さの目安' : 'つかまえた時の目安'}）</span>` : ''}
       ${btn3DHtml}
     </div>
     ${tabsHtml}

@@ -6526,6 +6526,10 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   // 再戦=装備1品)。開封済みでも出すので、開封記録による抑制はボス報酬には掛けない。
   // 初回かどうかは「このIDをまだ開けていない」で判定し、宝箱オブジェクトに持たせる。
   const isFirstClearReward = isBossReward && !(id && openedChestIds.has(id));
+  // 2026/12/24修正(周P): 勝利処理が重なっても、同じIDの未開封箱を場面に
+  // 二つ置かない。既にある箱が正規の報酬なので true を返し、呼び出し側の
+  // 案内・帰還見張りはその箱に対して従来どおり働かせる。
+  if (id && chests.some((c: any) => c.id === id && !c.opened)) return true;
   // 2026/11/10 修正: 開封済みで出さなかったときは false を返す。呼び出し側(ボス撃破処理)が
   // 「金の宝箱が出現した！」と案内して宝箱を開けるのを待ち続け、宝箱が無いのに島へ戻れなくなっていた。
   if (!isBossReward && id && openedChestIds.has(id)) return false;

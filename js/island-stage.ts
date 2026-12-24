@@ -2885,6 +2885,19 @@ function openIslandOverlay() {
   }
   if (typeof bossReturnScheduled !== 'undefined') bossReturnScheduled = false;
 
+  // 2026/12/24修正(周P): 試練EXの宝箱を開けず島へ戻る経路では、祭壇帰還の
+  // 保留フラグと実タイマーが残っていた。残ると次の通常ボス宝箱まで試練扱い
+  // になり、クリア演出・島帰還の分岐を外す。裏ボスゲート待ちも同じく、
+  // 場面を離れた時点で持ち越さない(報酬・解放条件は変えない)。
+  (window as any).exBossReturnPending = false;
+  if (typeof (window as any).cancelAltarReturnTimer === 'function') {
+    (window as any).cancelAltarReturnTimer();
+  }
+  (window as any).golemGatePending = false;
+  (window as any).dragonGatePending = false;
+  (window as any).golemBossActive = false;
+  (window as any).dragonBossActive = false;
+
   // 2026/12/09 追加(会話選択肢の拡大): 新しいステージをクリアして島へ戻ったときは、
   // 桜餅の出迎えを出す(ステージごとに1回。タイトル表示中は出さない)
   // 2026/12/15 修正(モーション点検): 900ms固定で発火していたため、帰還直後に

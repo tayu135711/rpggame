@@ -716,6 +716,13 @@ function updateAltarGateProximity(dt: number = 0.016) {
   altarInteractLastCallMs = nowMs;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { hideAltarInfoPanel(); return; }
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { hideAltarInfoPanel(); return; }
+  // 2026/12/24修正(周J): 確認「はい」から実処理までの待ち時間(約300ms)に
+  // 鳥居を再調査すると確認が重なり、解放の証が二重に消費され得た。
+  // 実処理が始まるまで(triggered中)は調べ直し・神様への話しかけを受け付けない。
+  // 実処理側(unlockExStage / enterExArena)でtriggeredを戻すので、
+  // 解放直後の挑戦確認や祭壇帰還後の再挑戦は従来どおり出せる。
+  const altarActionPending = typeof bossGate !== 'undefined' && !!bossGate
+    && bossGate.kind === 'altar' && bossGate.triggered;
 
   // 2026/10/23 変更: 鳥居を半円に並べ直して隣との間隔が約3.3になったので、「最初に見つかった鳥居」ではなく
   // 「いちばん近い鳥居(2.0以内)」を選ぶ(判定の円が隣と重なっても、目の前の鳥居が選ばれる)
@@ -731,14 +738,14 @@ function updateAltarGateProximity(dt: number = 0.016) {
   if (godDist < ALTAR_GOD_TALK_RADIUS && (nearIdx === null || godDist <= nearDist)) {
     hinted = true;
     if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
-    if (justPressed) {
+    if (justPressed && !altarActionPending) {
       showAltarGodDialogue();
       return;
     }
   } else if (nearIdx !== null) {
     hinted = true;
     if (typeof updateCorridorHint === 'function') updateCorridorHint(true);
-    if (justPressed) {
+    if (justPressed && !altarActionPending) {
       openAltarGatePrompt(nearIdx);
       return;
     }
@@ -786,10 +793,16 @@ function openAltarGatePrompt(exIdx: number) {
 
 /** 証を1つ消費してEXステージを解放する(以後ずっと解放されたまま) */
 function unlockExStage(exIdx: number) {
-  if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない……'); return; }
+  // 2026/12/24修正(周J): 実処理が始まったので鳥居の待ち状態を解く
+  // (解放直後に続けて挑戦確認を出せるように。島のEX選択経路でも無害)。
+  if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'altar') bossGate.triggered = false;
   const ex = EX_STAGES[exIdx];
   const st = exStageState[exIdx];
   if (!ex || !st) return;
+  // 解放済みなら証を消費しない(確認の重なり・二重呼び出し対策)。
+  // 証不足の案内より先に見る: 解放済みなのに「たりない」と言わないため。
+  if (st.unlocked) return;
+  if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない……'); return; }
   stageProofs -= EX_STAGE_PROOF_COST;
   st.unlocked = true;
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
@@ -802,6 +815,9 @@ function unlockExStage(exIdx: number) {
 
 /** EXステージの決戦アリーナへ入る */
 function enterExArena(exIdx: number) {
+  // 2026/12/24修正(周J): 実処理が始まったので鳥居の待ち状態を解く
+  // (祭壇へ戻ったあと再挑戦の確認を出せるように)。
+  if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'altar') bossGate.triggered = false;
   const ex = EX_STAGES[exIdx];
   if (!ex) return;
   // 前のEX戦の自動帰還が残っていたら止める(新しいアリーナから祭壇へ戻されない)

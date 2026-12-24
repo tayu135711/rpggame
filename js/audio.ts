@@ -190,10 +190,16 @@ function preloadSeSamples(): void {
 // 声素材(v〜)は onEnded でダッキングを戻すため、止めた側の onEnded は呼ばない
 // (呼び出し側の世代トークンでも二重に守っている)。
 const activeSampleVoices = new Map<string, { src: AudioBufferSourceNode; gain: GainNode }>();
+// 2026/12/25 修正(周Z): 重ね再生(overlap)・遅延予約分も含め、再生中・予約中の
+// 実音源を全て追跡する。ミュートで止める・音量スライダーを再生中にも効かせるため。
+// absoluteBase はボスの声のように効果音音量でなくボイス音量に連動する音の基準値。
+interface ActiveSampleVoice { src: AudioBufferSourceNode; gain: GainNode; gainScale: number; absoluteBase: number | null }
+const allActiveSampleVoices = new Set<ActiveSampleVoice>();
 function stealSampleVoice(name: string): void {
   const prev = activeSampleVoices.get(name);
   if (!prev) return;
   activeSampleVoices.delete(name);
+  allActiveSampleVoices.delete(prev as ActiveSampleVoice);
   try {
     const ctx = ensureAudioCtx();
     if (ctx) {
@@ -208,9 +214,20 @@ function stealSampleVoice(name: string): void {
   } catch { /* 止められなくても再生は続ける */ }
 }
 
+// 2026/12/25 修正(周Z): 合成音(beep/sweep/noiseBurst)も再生中・予約中を追跡し、
+// ミュートで止められるようにする(ゲームオーバーの長い下降音等がミュート後も
+// 鳴り続けていた)。終了時刻の stop 予約は従来どおりで、ミュート時は
+// stop の呼び直しで終了時刻を前倒しする。
+const activeSynthVoices = new Set<{ src: OscillatorNode | AudioBufferSourceNode; gain: GainNode }>();
+function trackSynthVoice(src: OscillatorNode | AudioBufferSourceNode, gain: GainNode): void {
+  const voice = { src, gain };
+  activeSynthVoices.add(voice);
+  src.onended = () => { activeSynthVoices.delete(voice); };
+}
+
 /** 実音源を鳴らす。鳴らせたら true、まだ読み込めていなければ false (呼び出し側が合成音へフォールバック) */
 function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 0, delay: number = 0,
-  opts?: { absoluteGain?: number; onEnded?: () => void; rate?: number; overlap?: boolean }): boolean {
+  opts?: { absoluteGain?: number; absoluteBase?: number; onEnded?: () => void; rate?: number; overlap?: boolean }): boolean {
   if (audioMuted) return true; // ミュート時は合成音も鳴らさない
   const ctx = ensureAudioCtx();
   if (!ctx) return false;
@@ -223,10 +240,15 @@ function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 
   const gain = ctx.createGain();
   gain.gain.value = Math.max(0.0001, opts && typeof opts.absoluteGain === 'number' ? opts.absoluteGain : gainScale * sfxVolume);
   src.connect(gain).connect(ctx.destination);
-  const voice = { src, gain };
+  const voice: ActiveSampleVoice = {
+    src, gain, gainScale,
+    absoluteBase: (opts && typeof opts.absoluteBase === 'number') ? opts.absoluteBase : null,
+  };
   if (!opts?.overlap) activeSampleVoices.set(name, voice);
+  allActiveSampleVoices.add(voice);
   src.onended = () => {
     if (activeSampleVoices.get(name) === voice) activeSampleVoices.delete(name);
+    allActiveSampleVoices.delete(voice);
     if (opts && opts.onEnded) opts.onEnded();
   };
   src.start(ctx.currentTime + delay);
@@ -254,6 +276,7 @@ function beep(freq: number, duration: number, type: OscType = 'square', startGai
   gain.gain.linearRampToValueAtTime(Math.max(0.0001, startGain * sfxVolume), t0 + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   osc.connect(gain).connect(ctx.destination);
+  trackSynthVoice(osc, gain);
   osc.start(t0);
   osc.stop(t0 + duration + 0.03);
 }
@@ -273,6 +296,7 @@ function sweep(freqFrom: number, freqTo: number, duration: number, type: OscType
   gain.gain.linearRampToValueAtTime(Math.max(0.0001, startGain * sfxVolume), t0 + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   osc.connect(gain).connect(ctx.destination);
+  trackSynthVoice(osc, gain);
   osc.start(t0);
   osc.stop(t0 + duration + 0.03);
 }
@@ -302,6 +326,7 @@ function noiseBurst(duration: number, freqFrom: number, freqTo: number, type: Bi
   gain.gain.linearRampToValueAtTime(Math.max(0.0001, startGain * sfxVolume), t0 + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   src.connect(filter).connect(gain).connect(ctx.destination);
+  trackSynthVoice(src, gain);
   src.start(t0);
   src.stop(t0 + duration + 0.03);
 }
@@ -484,9 +509,10 @@ const SFX: Record<string, (...args: any[]) => void> = {
     const token = ++voiceDuckToken;
     const played = playSample(name, 0.85, 0, 0, {
       absoluteGain: 0.85 * vol,
-      onEnded: () => { if (token === voiceDuckToken) setBgmDucking(false); },
+      absoluteBase: 0.85,
+      onEnded: () => { if (token === voiceDuckToken) setBgmDucking(false, 'bossVoice'); },
     });
-    if (played) setBgmDucking(true);
+    if (played) setBgmDucking(true, 'bossVoice');
   },
 
   captureThrow(){ if (!playSample('cloth1', 0.5, 0.04, 0, { rate: 1.15 })) sweep(260, 700, 0.25, 'sine', 0.15); },
@@ -739,6 +765,10 @@ function getBgmEl(slot: 1 | 2 = bgmActiveSlot): HTMLAudioElement | null {
 // どの経路でもダッキングが外れないようにする。
 let bgmDuckFactor = 1;
 let voiceDuckToken = 0; // ボイスのダッキング世代 (重なった声の後始末用)
+// 2026/12/25 修正(周Z): ダッキングは声の系統(タケオ/ボスの声)ごとに数える。
+// 1つの係数を共有していたため、会話送りの stopTakeoVoice がボスの声の
+// 再生中でも音量を戻し、逆にボスの声の終了がタケオ再生中の音量を戻していた。
+const bgmDuckSources = new Set<string>();
 // 2026/12/08 追加(監視監査): BGMのラウドネスが曲ごとに最大10.45dBばらついていたため、
 // 実測LUFSから -16 LUFS 基準の曲別ゲインを掛ける(音源ファイル自体は変更しない)。
 // HTMLAudioElementのvolumeは1.0が上限のため、基準より小さい曲はそのまま(下げ方向のみ補正)。
@@ -882,14 +912,58 @@ function applyBgmLoopPoint(el: HTMLAudioElement, file: string, loop: boolean): v
 function effectiveBgmVolume(): number {
   return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor * bgmTrackGainFactor);
 }
-function setBgmDucking(on: boolean): void {
-  const next = on ? 0.35 : 1;
+function setBgmDucking(on: boolean, source: string = 'takeo'): void {
+  if (on) bgmDuckSources.add(source); else bgmDuckSources.delete(source);
+  const next = bgmDuckSources.size > 0 ? 0.35 : 1;
   if (next === bgmDuckFactor) return;
   bgmDuckFactor = next;
   const el = getBgmEl();
   if (el) fadeBgmVolume(el, effectiveBgmVolume(), on ? 120 : 250, bgmFadeToken, undefined, true);
 }
 window.setBgmDucking = setBgmDucking;
+
+// 2026/12/25 追加(周Z): 再生中・予約中のSE(実音源+合成音)を全部止める。
+// ミュート時に呼び、長い環境音・ボスの声・ゲームオーバー音が
+// ミュート後も鳴り続けないようにする。ダッキングも残さない。
+function stopAllSeVoices(): void {
+  voiceDuckToken++; // 止めた声の onEnded でダッキングを戻し直さない
+  const ctx = audioCtx;
+  const stopVoice = (src: AudioBufferSourceNode | OscillatorNode, gain: GainNode) => {
+    try {
+      if (ctx) {
+        const now = ctx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+        src.stop(now + 0.02);
+      } else {
+        src.stop();
+      }
+    } catch { /* 止められなくてもミュート自体は続ける */ }
+  };
+  allActiveSampleVoices.forEach((v) => stopVoice(v.src, v.gain));
+  allActiveSampleVoices.clear();
+  activeSampleVoices.clear();
+  activeSynthVoices.forEach((v) => stopVoice(v.src, v.gain));
+  activeSynthVoices.clear();
+  bgmDuckSources.clear();
+  bgmDuckFactor = 1;
+}
+
+// 2026/12/25 追加(周Z): 音量スライダーを再生中のSE・ボスの声へ即時反映する
+// (表示と実態を一致させる。合成音は音量包絡を予約済みのため対象外で、
+// 従来どおり次の音から効く。ミュートは合成音も止める)。
+function refreshActiveSampleGains(): void {
+  allActiveSampleVoices.forEach((v) => {
+    if (v.absoluteBase === null) v.gain.gain.value = Math.max(0.0001, v.gainScale * sfxVolume);
+  });
+}
+window.refreshBossVoiceVolume = (vol: number): void => {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(vol) ? vol : 0));
+  allActiveSampleVoices.forEach((v) => {
+    if (v.absoluteBase !== null) v.gain.gain.value = Math.max(0.0001, v.absoluteBase * clamped);
+  });
+};
 
 // 2026/12/06 追加(タケオのボイス): ファイル再生用の Audio 要素はここで作る。
 // 音の生成を audio.ts に集約し、ミュート・音量の扱いを一か所で見られるようにする
@@ -907,12 +981,22 @@ window.createFileAudio = createFileAudio;
  * 2026/12/10 修正(設定の効き点検): フェード中に音量スライダーを動かすと、開始時点の
  * 目標値で上書きされ続けて変更が消えていた(次の曲切り替えまで古い音量のまま)。
  */
+// 2026/12/25 修正(周Z): フェードは要素ごとに世代を持つ。同じ要素へ新しい
+// フェードや音量確定(同曲再指定・スライダー・ダッキング)が来たら、古い
+// フェードループが毎フレーム上書きして音量を沈め直さないようにする。
+const bgmFadeGenByEl = new WeakMap<object, number>();
+function cancelBgmFade(el: HTMLAudioElement): void {
+  bgmFadeGenByEl.set(el, (bgmFadeGenByEl.get(el) || 0) + 1);
+}
 function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void, followEffective: boolean = false): void {
   const from = clampAudioVolume(el.volume);
   const safeDuration = Math.max(1, duration);
   const start = performance.now();
+  const gen = (bgmFadeGenByEl.get(el) || 0) + 1;
+  bgmFadeGenByEl.set(el, gen);
   const step = (now: number) => {
     if (token !== bgmFadeToken) return; // 途中で別の曲切り替えが割り込んだら打ち切る
+    if (gen !== bgmFadeGenByEl.get(el)) return; // 同じ要素への新しい指示が優先
     const t = Math.min(1, Math.max(0, (now - start) / safeDuration));
     const target = followEffective ? effectiveBgmVolume() : clampAudioVolume(to);
     el.volume = clampAudioVolume(from + (target - from) * t);
@@ -1027,6 +1111,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopK
   if (!sourceChanged) {
     // 2026/09/24 修正: BGMの切り替えがおかしい(同じ曲を再開するたびに最初からになる)問題を修正
     applyBgmLoopPoint(currentEl, loopKey || (src ? (src.split('/').pop() || '') : ''), loop);
+    cancelBgmFade(currentEl); // 周Z: クロスフェード途中の同曲再指定で音量を沈め直さない
     currentEl.volume = effectiveBgmVolume();
     // if (src) currentEl.currentTime = 0; // ← 同じ曲の場合に最初から再生し直すのをやめる
     currentEl.play().catch(() => {});
@@ -1081,6 +1166,7 @@ function stopBgm(): void {
   // 曲も破棄する(止めた後に復号が終わって鳴り出すのを防ぐ)。
   bgmIntentPlaying = false;
   encodedBgmToken++;
+  bgmFadeToken++; // 周Z: クロスフェード途中でも止めた曲の音量が裏で上がり続けない
   const a = getBgmEl(1);
   const b = getBgmEl(2);
   if (a) a.pause();
@@ -1123,6 +1209,7 @@ function resumeBgmAfterAway(): void {
   } else if (Math.abs(el.volume - effectiveBgmVolume()) > 0.02) {
     // 鳴ってはいるが音量が実効値からずれている場合(rAF停止でフェードが止まった等)は
     // 実効値へそろえる。二重再生はしない。
+    cancelBgmFade(el); // 周Z: 残ったフェードが確定した音量を沈め直さない
     el.volume = effectiveBgmVolume();
   }
 }
@@ -1147,6 +1234,9 @@ function setAudioMuted(v: boolean): void {
   if (v && typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
   // 2026/12/10 追加(設定の効き点検): 主人公の読み上げ(TTS)もミュートで止める
   if (v && typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
+  // 2026/12/25 修正(周Z): 再生中・予約中のSE(環境音・ボスの声・合成音)も止める。
+  // 以前はタケオの声とTTSだけ止まり、長いSEがミュート後も鳴り続けていた。
+  if (v) stopAllSeVoices();
   bgmFadeToken++; // 進行中のフェードがあれば打ち切り、ミュート状態を確実に反映する
   // 2026/09/17 修正(バグ): 打ち切るだけだと、クロスフェードの最中にミュート操作が割り込んだ場合、
   // フェードアウト中だった非アクティブ側の<audio>要素がpause()も音量確定もされないまま
@@ -1169,7 +1259,11 @@ function setAudioVolumes(next: { bgm?: number; sfx?: number }): void {
     localStorage.setItem('capture-rpg-sfx-volume', String(sfxVolume));
   } catch { /* localStorage不可環境でもゲーム音は使える */ }
   const activeEl = getBgmEl();
-  if (activeEl) activeEl.volume = effectiveBgmVolume();
+  if (activeEl) {
+    cancelBgmFade(activeEl); // 周Z: クロスフェード中でもスライダー値を古いフェードで上書きしない
+    activeEl.volume = effectiveBgmVolume();
+  }
+  if (typeof next.sfx === 'number') refreshActiveSampleGains(); // 周Z: 再生中のSEへも即時反映
 }
 window.setAudioVolumes = setAudioVolumes;
 

@@ -3479,8 +3479,9 @@ function renderEventStageCard(): void {
     const card = document.createElement('div');
     card.className = `stage-list-item event-stage-item direct-event-stage${unlocked ? (openToday ? '' : ' weekday-closed') : ' locked'}`;
     if (!unlocked) {
-      // 未解放のうちは敵名を出さない。目的1行と解放条件だけにして、詳細の「？？？」と食い違わせない。
-      card.innerHTML = `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>${event.desc}<br>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
+      // 2026/12/24修正(周E未解放漏れ): 未解放のうちは実名も目的文も出さない。
+      // 解放条件だけにして、詳細の「？？？」と食い違わせない。
+      card.innerHTML = `<div class="stage-item-check">🔒</div><div class="stage-item-text">？？？</div><small>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
     } else if (openToday) {
       // 解放済みのカードも目的1行だけ。敵名は右の詳細で出す(カードと詳細で重ねない)。
       card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}<span class="event-stage-today-badge">今日！</span></div><small>${event.desc}</small>`;
@@ -3535,7 +3536,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   previewHero?.classList.remove('event-stage-preview');
   previewHero?.classList.toggle('stage-preview-locked', !unlocked);
   const setText = (id: string, value: string) => { const el = document.getElementById(id); if (el) el.textContent = value; };
-  setText('stage-detail-name', `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}`);
+  setText('stage-detail-name', unlocked ? `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}` : '？？？');
   setText('stage-detail-stamina-cost', `${typeof stamina === 'number' ? stamina : 0} / ${typeof MAX_STAMINA !== 'undefined' ? MAX_STAMINA : 3}`);
   // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。

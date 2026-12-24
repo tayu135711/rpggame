@@ -146,7 +146,7 @@ check('行き先: 拠点の島は港の船着き場',
   })()`) === true);
 
 /* ================= 海図マーカー ================= */
-check('海図: 未解放の港は名前なし、解放済み・発見済みは名前つき',
+check('海図: 未解放・未発見の港はマーカー自体なし、解放済み・発見済みは名前つき',
   S(`(() => {
     const panels = sailChartLayout(800, 240);
     const markers = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 2, { areaId: 1, x: 0, z: 0 }, n => n <= 1);
@@ -155,7 +155,7 @@ check('海図: 未解放の港は名前なし、解放済み・発見済みは�
     // 解放済み未発見 (2) は名前つきでワープできる (2026/12/13)
     const markers2 = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 2, { areaId: 1, x: 0, z: 0 }, n => n <= 2);
     const p2b = markers2.find(m => m.kind === 'port' && m.stageNo === 2);
-    return p1.name === 'ケーキのしま' && p2 && p2.name === null && p2b.name !== null && p2b.visited === false;
+    return p1.name === 'ケーキのしま' && !p2 && p2b.name !== null && p2b.visited === false;
   })()`) === true);
 check('海図: ステージ11は姿が見えるまで出さない',
   S(`(() => {
@@ -164,13 +164,13 @@ check('海図: ステージ11は姿が見えるまで出さない',
     const shown = sailChartBuildMarkers(panels, new Set(), true, () => true, { areaId: 1, x: 0, z: 0 }, n => n <= 11);
     return !hidden.some(m => m.stageNo === 11) && shown.some(m => m.stageNo === 11 && m.name !== null);
   })()`) === true);
-check('海図: 未解放ステージの港は黒く伏せて名前なし・未開海域のゲート名は伏せる',
+check('海図: 未解放ステージの港は出さない・未開海域のゲート名は伏せる',
   S(`(() => {
     const panels = sailChartLayout(800, 240);
     const markers = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 1, { areaId: 1, x: 0, z: 0 }, no => no <= 2);
     const hasLocked = markers.some(m => m.kind === 'port' && m.stageNo >= 3);
     const g12 = markers.find(m => m.kind === 'gate' && m.areaId === 1 && m.toAreaId === 2);
-    return hasLocked && markers.filter(m => m.kind === 'port' && m.stageNo >= 3).every(m => m.name === null) && markers.some(m => m.kind === 'port' && m.stageNo === 2) && g12.name === null;
+    return !hasLocked && markers.some(m => m.kind === 'port' && m.stageNo === 2) && g12.name === null;
   })()`) === true);
 check('海図: 巨大生物の気配は開いている海域だけ出る',
   S(`(() => {

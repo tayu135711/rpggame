@@ -1396,7 +1396,7 @@ function openCapturePractice(onProceed: (() => void) | null): void {
           <li>HPが少ないほど、弁当に入りやすい</li>
           <li>倒しきると、つめられなくなる</li>
           <li>失敗すると、つめる回数（×N）が1回減る</li>
-          <li>ボスは初回の戦いではつめられない。再戦でつめられる</li>
+          <li>ボスは初回の戦いではつめられない。再戦でつめられる（菌王のように、つめられない相手もいる）</li>
           <li>成功すると、バトルがおわってから仲間になる</li>
         </ul>
         <div class="fridge-practice-actions">
@@ -2990,7 +2990,19 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     if (existingSelect) {
       if (existingSelect.value !== dexFilter) existingSelect.value = dexFilter;
     } else {
+      // 2026/12/24修正(周E未解放漏れ): 絞り込み選択肢は解放済みステージ分だけ出す。
+      // 全種の出現ステージから無条件に作ると、開始直後から総ステージ数と
+      // イベントの存在が分かってしまう。イベント(100番台)は解放済みがあるときだけ。
+      const dexStageUnlocked = (stageNo: number): boolean => {
+        if (stageNo >= 100) return typeof isEventStageUnlocked === 'function'
+          ? [101, 102, 103, 104, 105, 106].some(no => isEventStageUnlocked(no)) : false;
+        const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : ((window as any).STAGES || []);
+        const st = stages.find((s: any) => s.no === stageNo);
+        return !!(st && st.unlocked);
+      };
+      (window as any).__dexStageUnlocked = dexStageUnlocked;
       const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
+        .filter((stage: any) => dexStageUnlocked(stage as number))
         .sort((a, b) => (a as number) - (b as number));
       dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">
       <option value="all" ${dexFilter === 'all' ? 'selected' : ''}>すべて</option>
@@ -3020,7 +3032,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     allyCells.push(`
       <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
         ${sweetPotatoSeen
-          ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="桜餅">`
+          ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="${sweetPotatoJoined ? '桜餅' : '？？？'}">`
           : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
         <div class="dex-cell-num">No.SP</div>
         <div class="dex-cell-name">${sweetPotatoJoined ? '桜餅' : '？？？'}</div>
@@ -3050,7 +3062,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
           <div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>
           <div class="dex-cell-num">No.${idx + 1}</div>
           <div class="dex-cell-name">？？？</div>
-          ${homeStage ? `<div class="dex-cell-home">出現：${formatStageLabel(homeStage)}</div>` : ''}
+          ${homeStage && (typeof (window as any).__dexStageUnlocked !== 'function' || (window as any).__dexStageUnlocked(homeStage)) ? `<div class="dex-cell-home">出現：${formatStageLabel(homeStage)}</div>` : ''}
         </div>`;
     }
     const iconUrl = getMonsterTypeIconUrl(type as unknown as Parameters<typeof getMonsterTypeIconUrl>[0], false);
@@ -3060,7 +3072,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     const bossTierClass = (type as any).captureRarityTier ? 'tier-boss-frame' : '';
     return `
       <div class="dex-cell ${seenOnlyClass} ${bossTierClass}" onclick="openDexDetail(${idx})">
-        <img class="dex-cell-icon" src="${iconUrl}" alt="${type.name}">
+        <img class="dex-cell-icon" src="${iconUrl}" alt="${isCaught ? type.name : '？？？'}">
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
       </div>`;

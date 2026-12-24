@@ -583,7 +583,10 @@ function pvpReadModelDescriptor(value: unknown, fallbackName: string): PvpModelD
         || typeof value.evolved !== 'boolean') {
       throw new Error('相手のモンスター表示情報が正しくありません。');
     }
-    return { kind: 'monster', typeName: value.typeName, evolved: value.evolved };
+    // loop13: 旧名の表示情報を新名へ寄せる
+    const resolvedTypeName = (typeof (window as any).resolveMonsterTypeNameAlias === 'function')
+      ? (window as any).resolveMonsterTypeNameAlias(value.typeName) : value.typeName;
+    return { kind: 'monster', typeName: resolvedTypeName, evolved: value.evolved };
   }
   if (value.color !== undefined && (!Number.isInteger(value.color) || Number(value.color) < 0 || Number(value.color) > 0xffffff)) {
     throw new Error('相手のキャラクター色が正しくありません。');

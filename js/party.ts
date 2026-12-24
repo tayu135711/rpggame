@@ -1225,7 +1225,7 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
 function captureGroupPhotoUrl(fighters: Fighter[]): string {
   const list = (fighters || []).filter(f => !!f);
   if (list.length === 0) return '';
-  const placed: Array<{ model: any; w: number; h: number; isTrainer: boolean; cx: number; cz: number }> = [];
+  const placed: Array<{ model: any; w: number; h: number; d: number; isTrainer: boolean; cx: number; cz: number }> = [];
   try {
     for (const fighter of list) {
       const model = buildFighterPhotoModel(fighter);
@@ -1244,7 +1244,7 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
       const cx = (measuredPhoto ? (measuredPhoto.centerX || 0) : (box.min.x + box.max.x) / 2) * s;
       const cz = (measuredPhoto ? (measuredPhoto.centerZ || 0) : (box.min.z + box.max.z) / 2) * s;
       model.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
-      placed.push({ model, w: Math.max(size.x * s, 0.5), h: size.y * s, isTrainer: !!fighter.isTrainer, cx, cz });
+      placed.push({ model, w: Math.max(size.x * s, 0.5), h: size.y * s, d: Math.max(size.z * s, 0.5), isTrainer: !!fighter.isTrainer, cx, cz }); // loop13: 奥行きも配置に使う
       _groupPhotoScene.add(model);
     }
     if (placed.length === 0) return '';
@@ -1278,11 +1278,15 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
       return totalW;
     };
     const frontW = layoutRow(front, 0, 0);
-    const backW = back.length ? layoutRow(back, -1.15, 0.5) : 0;
+    // loop13: 奥行きの大きい仲間(カニ等)が段差からはみ出し前列へ届いていた。
+    // 列間隔と段差奥行きを最大表示奥行きに合わせる。
+    const maxDepth = Math.max(...placed.map(p => p.d));
+    const backZ = -(Math.max(1.15, maxDepth * 0.75 + 0.35));
+    const backW = back.length ? layoutRow(back, backZ, 0.5) : 0;
     _groupPhotoStep.visible = back.length > 0;
     if (back.length > 0) {
-      _groupPhotoStep.scale.set(backW + 0.8, 1, 1);
-      _groupPhotoStep.position.set(0, 0.25, -1.15);
+      _groupPhotoStep.scale.set(backW + 0.8, 1, Math.max(1, (maxDepth + 0.5) / 1.4));
+      _groupPhotoStep.position.set(0, 0.25, backZ);
     }
     const totalW = Math.max(frontW, backW);
     // 影カメラを列の幅に合わせる(端の人の影が切れないように)

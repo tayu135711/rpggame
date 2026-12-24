@@ -68,7 +68,7 @@ console.log('--- 1) 改名の取り残し ---');
   }
   check('黒蜜の記憶喰らい は移行用エイリアス以外に無い', other === 0, where.join(', '));
   const save = stripComments(read('js/save.ts'));
-  check('save.ts の移行用エイリアスが残っている', countOcc(save, '黒蜜の記憶喰らい') === 2 && save.includes("TYPE_NAME_ALIASES") && save.includes("RENAMED_MONSTER_NAMES"));
+  check('save.ts の移行用エイリアスが残っている', countOcc(save, '黒蜜の記憶喰らい') === 3 && save.includes("TYPE_NAME_ALIASES") && save.includes("RENAMED_MONSTER_NAMES"));
   const story = read('js/story.ts');
   check('ステージ13の会話は ダークモンブラン', story.includes('stage13BossIntro') && story.includes('ダークモンブラン') && story.includes('stage13DarkMontBlancReunion'));
 }

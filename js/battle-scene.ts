@@ -3279,7 +3279,8 @@ function placeBattleModels(): void {
     'dragonQueue', 'dragonCharging', 'dragonRoarUntil', 'dragonRoarStart',
     'dragonRoarKind', 'dragonRoarDurationMs', 'dragonSkillChargeUntil',
     'dragonCharge', 'dragonRoar', 'dragonAtkSeen', 'dragonUltSeen',
-    'dragonBreathSeen', 'dragonEnterSeen', 'dragonSupportSeen',
+    'dragonBreathSeen', 'dragonEnterSeen', 'dragonHitSeen',
+    'dragonRoarSeen', 'dragonChargeSeen', 'dragonSupportChargeSeen',
     'blockyMixerPaused'];
   interface CarryEntry {
     anims: Record<string, any>; resident: Record<string, any>;

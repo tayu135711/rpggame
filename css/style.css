@@ -13858,6 +13858,41 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .appearance-choice-number { position: absolute; top: 5px; left: 6px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: rgba(9,20,35,.9); color: var(--c-amber-50); font-size: var(--fs-xs); font-weight: 950; }
 .appearance-skin.selected .appearance-choice-number { background: var(--c-amber-400c); color: var(--ink); } /* 2026/12/07: 白文字は2.1:1のため濃色文字へ (7.9:1) */
 @media (max-width: 560px) { #appearance-options.skin-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }.appearance-skin .appearance-choice-thumb { height: 58px; }.appearance-skin .appearance-choice-copy small { display: none; }.appearance-current-selection { font-size: var(--fs-xs); } }
+/* 2026/12/25 修正(周AD): PC 1280x720の新規開始で主人公選択の下段(見た目4〜6の名前と
+   プレビュー名)が切れてスクロールになっていた。一画面で全部見えるよう、
+   高さ521〜820pxでは余白とサムネイルを詰める(スマホ横の520px以下は従来どおり)。 */
+@media (min-height: 521px) and (max-height: 820px) {
+  #appearance-box { padding: 14px 24px; }
+  .appearance-heading h2 { margin: 2px 0 3px; font-size: 22px; }
+  .appearance-body { gap: 12px; margin: 10px 0 8px; }
+  .appearance-stage { min-height: 240px; }
+  .appearance-controls { gap: 5px; }
+  .appearance-group-label + div { margin-bottom: 3px; }
+  .appearance-gender { min-height: 40px; }
+  #appearance-name-input { padding: 7px 10px; }
+  .appearance-current-selection { min-height: 22px; padding: 3px 8px; margin-bottom: 3px; }
+  .appearance-skin { padding: 5px 5px 6px; }
+  .appearance-skin .appearance-choice-thumb { height: 52px; }
+  .appearance-footer { padding-top: 8px; }
+}
+/* 2026/12/25 修正(周AD): スマホ横740x360の新規開始では見た目選択が画面外にあり、
+   開始ボタンが選択肢に重なっていた。すがたを4列1行にし、補助文を畳んで一画面に収める。 */
+@media (max-height: 520px) {
+  #appearance-box { padding: 10px 14px; }
+  .appearance-body { margin: 6px 0; gap: 10px; }
+  .appearance-stage { min-height: 120px; }
+  .appearance-controls { gap: 3px; }
+  #appearance-form-options { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  #appearance-form-options .appearance-gender { min-height: 38px; padding: 4px 2px; font-size: 11px; }
+  .appearance-name-note { display: none; }
+  #appearance-name-input { padding: 6px 9px; }
+  .appearance-current-selection { display: none; }
+  .appearance-skin { padding: 4px 3px 5px; }
+  .appearance-skin .appearance-choice-thumb { height: 38px; }
+  .appearance-skin .appearance-choice-copy small { display: none; }
+  .appearance-footer { padding-top: 6px; }
+  .appearance-footer .btn { padding: 7px 11px; }
+}
 
 /* ===== 装備変更画面の見やすさ(2026/11/14 追加) =====
    部位の得意な能力(こうげき型など)・「いまより」の差・3Dモデルの主人公の「みため」の名前 */
@@ -21951,4 +21986,22 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
     background-position: center, center !important;
     background-repeat: no-repeat, no-repeat !important;
   }
+}
+
+/* 2026/12/25 修正(周AD): 主人公選択を一画面に収める最終調整。
+   後段の固定フッター用 padding-bottom と skin-grid の3列指定が勝ち、
+   スマホ横740x360で見た目4〜6がフッターの下に隠れていた。
+   フッターは flex 列の末尾で常に見えるため余白は最小にし、
+   低い画面では見た目を6列1行にする。 */
+@media (min-height: 521px) and (max-height: 820px) {
+  #appearance-box .appearance-body { padding-bottom: 8px; }
+}
+@media (max-height: 520px) {
+  #appearance-box .appearance-body { padding-bottom: 6px; }
+  #appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .appearance-skin .appearance-choice-thumb { height: 30px; }
+  .appearance-skin .appearance-choice-copy strong { font-size: 11px; line-height: 1.15; }
+  #appearance-form-options { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  #appearance-form-options .appearance-gender { min-height: 36px; padding: 3px 2px; font-size: 11px; }
+  .appearance-current-selection { display: none; }
 }

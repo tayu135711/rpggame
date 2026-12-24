@@ -826,6 +826,13 @@ function arenaTimeoutGuard(): void {
   activeFighter = null;
   for (const f of remaining) {
     if (!f || f.hp <= 0) continue;
+    // 2026/12/25 修正(周AD): nextActorと同じく離脱中は足止め回数を消費しない。
+    if ((f as any).rotting) {
+      log((f as any).coconutTaken
+        ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！`
+        : `${escapeHtml(f.name)} は 腐敗して うごけない！`);
+      continue;
+    }
     if (f.bound) {
       // 2026/12/12 修正(戦闘点検): 時間切れでも足止めの残り回数を1回ぶん消費する
       // (nextActor と同じ扱い。回数を持たない足止めは1回で解ける)。
@@ -840,12 +847,6 @@ function arenaTimeoutGuard(): void {
         log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
         f.chargingSkill = null; f.chargeTargetRef = null;
       }
-      continue;
-    }
-    if ((f as any).rotting) {
-      log((f as any).coconutTaken
-        ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！`
-        : `${escapeHtml(f.name)} は 腐敗して うごけない！`);
       continue;
     }
     if ((f.confuseTurns || 0) > 0 && Math.random() < 0.5) {
@@ -3681,6 +3682,18 @@ function nextActor(): void {
   }
   const f = turnQueue.shift();
   if (!f) return;
+  // 2026/12/04 追加(eb): 腐敗(仮死状態)。コマンドは選べず、このラウンドは行動しない。
+  // 束縛と違い、菌王の形態変化か撃破まで解けない(ここでは消費しない)。
+  // 2026/12/25 修正(周AD): 足止めより先に判定する。離脱中(ココナッツ化・腐敗)は
+  // タイマー凍結が仕様のため、足止めの残り回数を消費したり
+  // 「からみつかれて」と誤表示したりしない。
+  if ((f as any).rotting) {
+    log((f as any).coconutTaken
+      ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！`
+      : `${escapeHtml(f.name)} は 腐敗して うごけない！`);
+    nextActor();
+    return;
+  }
   if (f.bound) {
     // 2026/12/12 修正(戦闘点検): 足止めの残り回数 (boundTurns) を味方側でも消費する。
     // 以前は回数を見ずに1回で解けていたため、大福おばけ「もちもちバインド」
@@ -3698,15 +3711,6 @@ function nextActor(): void {
       log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
       f.chargingSkill = null; f.chargeTargetRef = null;
     }
-    nextActor();
-    return;
-  }
-  // 2026/12/04 追加(eb): 腐敗(仮死状態)。コマンドは選べず、このラウンドは行動しない。
-  // 束縛と違い、菌王の形態変化か撃破まで解けない(ここでは消費しない)。
-  if ((f as any).rotting) {
-    log((f as any).coconutTaken
-      ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！`
-      : `${escapeHtml(f.name)} は 腐敗して うごけない！`);
     nextActor();
     return;
   }

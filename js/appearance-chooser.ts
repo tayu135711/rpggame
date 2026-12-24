@@ -660,6 +660,8 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     if (canvas) canvas.style.display = ok ? 'block' : 'none';
     if (fallback) { fallback.hidden = ok; if (!ok) fallback.src = `images/models/blocky/Previews/character-${skin}.png`; }
     if (nameEl) nameEl.textContent = `選択中：${labelOf(skin)}`;
+    // 2026/12/25 修正(周AD): 初期表示でも選択中を出す(従来は選び直すまで空の箱だった)
+    if (currentEl) currentEl.textContent = `選択中：${labelOf(skin)} （${skins.findIndex(s => s.id === skin) + 1}番）`;
   };
   appearanceSchedulePreviewStart(modal, startPreview);
   applyToGame();

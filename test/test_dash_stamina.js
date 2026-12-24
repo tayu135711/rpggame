@@ -89,7 +89,7 @@ check('島の移動がマウスダッシュを見る', islandStageSrc.includes('
 check('チュートリアルでBキーとマウス左ボタンのダッシュを案内する', storySrc.includes('ダッシュは Bキー（ShiftでもOK）か、マウスの左ボタンを押しながら移動だよ'));
 check('タッチ端末向けにダッシュ案内を読み替える', storySrc.includes('画面を押しながらスティックで移動'));
 // 2026/12/08 追加: 島プレビュー(ジオラマ)の立体感
-check('ジオラマに影とトーンマッピングがある', islandStageSrc.includes('renderer.shadowMap.enabled = true') && islandStageSrc.includes('ACESFilmicToneMapping'));
+check('ジオラマに影があり、色は本編と同じトーンマッピング無し', islandStageSrc.includes('renderer.shadowMap.enabled = true') && islandStageSrc.includes('NoToneMapping') && !islandStageSrc.includes('ACESFilmicToneMapping'));
 check('ジオラマに島の土台と海がある', islandStageSrc.includes('islandBase') && islandStageSrc.includes('const sea ='));
 
 console.log(`\nダッシュのスタミナ: ${passed} passed, ${failed} failed`);

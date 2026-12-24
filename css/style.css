@@ -4190,7 +4190,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 #stage-preview-title-plate #stage-detail-boss-name {
   flex-shrink: 1;
   min-width: 0;
-  color: #ffd98a;
+  color: var(--gold-pale);
   font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.04em;

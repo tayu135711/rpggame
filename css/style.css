@@ -16956,7 +16956,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 横向き(高さ520px以下)で試練・船ボタンも出る場合: 下部バーが2段になる分、
    プレビューと出現枠を詰めて説明が初期表示で見えるようにする */
 @media (orientation: landscape) and (max-height: 520px) {
-  #stage-detail-pane:has(#btn-open-ex-stage-select:not([style*="none"]), #btn-sail-depart:not([style*="none"])) #stage-preview-hero { flex-basis: 40px; min-height: 40px; }
+  #stage-detail-pane:has(#btn-open-ex-stage-select:not([style*="none"]), #btn-sail-depart:not([style*="none"])) #stage-preview-hero { flex-basis: 64px; min-height: 64px; } /* loop11: 40px帯ではボスの胴しか見えなかった */
   #stage-detail-pane:has(#btn-open-ex-stage-select:not([style*="none"]), #btn-sail-depart:not([style*="none"])) #stage-detail-scene-preview span { top: 3px; left: 7px; padding: 1px 6px; line-height: 1.1; }
   #stage-detail-pane:has(#btn-open-ex-stage-select:not([style*="none"]), #btn-sail-depart:not([style*="none"])) #stage-preview-title-plate { padding: 2px 8px; }
   #stage-detail-pane:has(#btn-open-ex-stage-select:not([style*="none"]), #btn-sail-depart:not([style*="none"])) #stage-preview-title-plate #stage-detail-name { font-size: 12px; line-height: 1.15; }
@@ -21941,3 +21941,14 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 .nt-stage .nt-field { position: absolute; inset: 0; height: 100%; border-radius: 0; }
 .nt-stage .nt-field-bar { position: absolute; left: 12px; right: 12px; bottom: 44px; z-index: 3; }
 .nt-stage .nutrition-trial-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 3; }
+
+/* loop11: 短い横持ち帯の探索プレビューは全身が入るcontainを前景にし、
+   同じ画像のぼかしcoverを背面に敷く(頭・足切り防止。PC表示は不変)。 */
+@media (orientation: landscape) and (max-height: 520px) {
+  #stage-detail-scene-preview {
+    background-image: var(--stage-diorama, none), var(--stage-diorama, none) !important;
+    background-size: contain, cover !important;
+    background-position: center, center !important;
+    background-repeat: no-repeat, no-repeat !important;
+  }
+}

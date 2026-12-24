@@ -3549,6 +3549,9 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     ? (window as any).getStagePreviewDioramaUrl(stageNo)
     : null;
   if (scenePreview) {
+    // loop11: 短い横持ち帯ではcoverだとボスの頭・足が切れるため、CSS側が
+    // 前景contain/背面ぼかしcoverを組めるよう画像URLを変数でも渡す。
+    scenePreview.style.setProperty('--stage-diorama', diorama ? `url('${diorama}')` : 'none');
     scenePreview.style.background = diorama
       ? `url('${diorama}') center 40%/cover no-repeat`
       : 'linear-gradient(135deg, #33485c, #121820)';
@@ -4831,6 +4834,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const activeBg = dioramaUrl || bgImage;
 
   if (scenePreviewEl) {
+    scenePreviewEl.style.setProperty('--stage-diorama', activeBg ? `url('${activeBg}')` : 'none'); // loop11
     scenePreviewEl.style.background = activeBg
       ? `url('${activeBg}') center 40%/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;

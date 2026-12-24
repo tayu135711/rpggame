@@ -3114,6 +3114,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   discardPendingActions(); // 2026/10/13 修正: 前の戦闘のキューが残っていたら、消費済みアイテムを返してから空にする
   window.lastBattleRewardExp = 0;   // 2026/10/13 追加: リザルト用の獲得量は戦闘ごとに0から足し合わせる
   window.lastBattleRewardCoins = 0;
+  (window as any).expBoostConsumedKind = null; // 2026/12/24追加(周M): けいけんブースト消費は戦闘ごとに1回
   bossReturnScheduled = false;
   // 栄養総攻撃の有効属性は戦闘をまたいでステージ中は維持する。
   // ステージ終了(openIslandOverlay)でだけリセットする。
@@ -4207,18 +4208,13 @@ function showBattleVictoryResults(onDone: () => void): void {
   const gainedExp   = typeof window.lastBattleRewardExp   === 'number' ? window.lastBattleRewardExp   : 0;
   const gainedCoins = typeof window.lastBattleRewardCoins === 'number' ? window.lastBattleRewardCoins : 0;
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブーストは勝利した戦い1回ぶん使う。
-  // けいけんちをもらえた戦いだけ減らす(けいけんち0の戦いでは減らない)。
+  // 2026/12/24修正(周M): 消費は経験値を得た時点で済んでいる
+  // (battle-commands.ts resolveExpBoostForBattle)。ここでは残り表示だけを行い、
+  // 二重に減らさない。逃走・全滅でも消費済みのため、ブースト残量は表示と一致する。
   const expBoostShop = (typeof (window as any).consumables !== 'undefined') ? (window as any).consumables : null;
-  // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを先に減らす
-  const expBoostGoldActive = !!expBoostShop && expBoostShop.expBoostGoldBattles > 0;
-  const expBoostActive = !!expBoostShop && expBoostShop.expBoostBattles > 0;
-  if (expBoostGoldActive && gainedExp > 0) {
-    expBoostShop.expBoostGoldBattles--;
-    if (typeof saveGame === 'function') saveGame(false);
-  } else if (expBoostActive && gainedExp > 0) {
-    expBoostShop.expBoostBattles--;
-    if (typeof saveGame === 'function') saveGame(false);
-  }
+  const expBoostKind = (window as any).expBoostConsumedKind as ('gold' | 'normal' | null | undefined);
+  const expBoostGoldActive = !!expBoostShop && expBoostKind === 'gold';
+  const expBoostActive = !!expBoostShop && expBoostKind === 'normal';
   const rewardsEl = document.getElementById('battle-victory-rewards');
   if (rewardsEl) {
     // 2026/09/16 修正: 「コイン/経験値の獲得数字が一瞬で確定表示されるのは味気ない」との

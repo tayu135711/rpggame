@@ -53,7 +53,9 @@ check('もういっかい！ゴールドは5ダイヤ・成功率+15ポイント
   cfg.includes('const DIAMOND_CATCH_INSURANCE_GOLD_PRICE = 5;') && cfg.includes('const CATCH_INSURANCE_GOLD_BONUS = 0.15;'));
 check('ゴールド系の行はステージ13到達後だけ', shop.includes('btn-buy-exp-boost-gold') && shop.includes('btn-buy-catch-insurance-gold') && shop.includes('isStageReachedNo(13)'));
 check('経験値はゴールドを優先して計算する', battleCmd.includes('const expBoostGoldActive') && battleCmd.includes('EXP_BOOST_GOLD_MULT'));
-check('勝利時にゴールドの残り戦数を先に減らす', battleUi.includes('expBoostShop.expBoostGoldBattles--'));
+// 2026/12/24修正(周M): 消費は勝利時ではなく経験値を得た時点(逃走・全滅でも減る)。
+// ゴールド優先の消費は battle-commands.ts の resolveExpBoostForBattle が担う。
+check('経験値取得時にゴールドの残り戦数を先に減らす', battleCmd.includes('consumables.expBoostGoldBattles--') && battleCmd.includes('resolveExpBoostForBattle'));
 check('捕獲の投げなおしに成功率の上乗せが付く',
   battleCmd.includes('rateBonus: number = 0') && battleCmd.includes('chance = Math.min(0.95, chance + rateBonus);'));
 check('ゴールド保険は通常保険より先に聞く',

@@ -86,23 +86,23 @@ check('パーティ枠の表示切り替えがある', islandStage.includes("par
 
 // --- ジオラマ: 縦に大きく、寄り気味 ---
 check('ジオラマの高さが460', /const height = 460;/.test(islandStage));
-check('ジオラマの引きが1.08', /PULL_BACK = stageNo >= 100 \? 0\.9 : 1\.08/.test(islandStage));
+check('ジオラマのカメラが全ステージ共通', islandStage.includes('camera.position.set(1.05, 1.3, 4.35)'));
 check('プレビュー画像の位置が40%', (islandStage.match(/center 40%\/cover/g) || []).length >= 2);
 
 // --- プレビューの霧: 島の形が読み取れる濃さ(全ステージ同じ基準) ---
-check('ジオラマの霧が島の範囲に掛からない距離', islandStage.includes('new THREE.Fog(skyColor, 12, 30)'));
+check('ジオラマの霧がボスにはほぼ掛からない距離', islandStage.includes('new THREE.Fog(skyColor, 9, 26)'));
 check('空の色が影色寄りで白っぽくない', islandStage.includes("lerp(new THREE.Color(theme?.shade || '#c98270'), 0.62)"));
 check('未解放ステージの目隠し表示が残る', islandStage.includes('st.unlocked && !sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null'));
 
 // --- ボスをデカデカと見せる (2026/12/24 ユーザー意見) ---
 check('ボスの種族を STAGE_BOSS_TYPE_IDX から引く', islandStage.includes('function getStagePreviewBossIdx') && islandStage.includes('STAGE_BOSS_TYPE_IDX'));
 check('ステージ11のボス(バーガーファイター)を補う', /stageNo === 11\) return 95/.test(islandStage));
-check('ボスを中央に大きく置く', islandStage.includes('bossModel.position.set(0, 0, 0.2)') && islandStage.includes('Math.min(1.85 / bossH, 3.3 / bossW)'));
-check('ボスがカメラの方を向く', islandStage.includes('bossModel.rotation.y = Math.atan2(camera.position.x'));
+check('ボスを中央に大きく置く', islandStage.includes('bossModel.position.set(0, 0, 0)') && islandStage.includes('Math.min(2.0 / bossH, 4.8 / bossW)'));
+check('ボスがカメラへ斜めに向く', islandStage.includes('bossModel.rotation.y = 0.22'));
 check('ボスだけを見せ、代表てきと群れを出さない',
   islandStage.includes('const m1 = bossModel ? null') && islandStage.includes('const m2 = bossModel ? null')
   && islandStage.includes('const crowdList = bossModel ? []'));
-check('ボスは黒いシルエットで出す', islandStage.includes('MeshBasicMaterial') && islandStage.includes('color: 0x17121c') && islandStage.includes('fog: false'));
+check('未クリアのボスは黒いシルエットで出す', islandStage.includes('MeshBasicMaterial') && islandStage.includes('color: 0x1a1420') && islandStage.includes('if (!revealBoss) toSilhouetteModel(bossModel)'));
 check('色は本編と同じレンダリング設定', islandStage.includes('renderer.toneMapping = THREE.NoToneMapping') && islandStage.includes('renderer.outputEncoding = THREE.LinearEncoding') && !islandStage.includes('ACESFilmicToneMapping'));
 check('ライティングが本編並みの強さ', islandStage.includes('stageNo >= 100 ? 0.85 : 0.78') && islandStage.includes('stageNo >= 100 ? 0.6 : 0.52'));
 check('白い覆いと彩度補正が無い', !css.includes('linear-gradient(180deg, rgba(255,255,255,.08)') && !css.includes('filter: saturate(1.1)'));

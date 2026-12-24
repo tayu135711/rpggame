@@ -170,6 +170,10 @@ function buildBehemothModel(): any {
   }
   const g = new THREE.Group();
   g.add(root);
+  // 2026/12/24 追加(リリース前チェック3周目): bind poseの横幅(腕広げ約4.65)は
+  // 待機実体(約2.05)の約2.27倍あり、フィールドで約8.5%低く、戦闘カメラが
+  // 余分に引いていた。Idle実測寸法を付けて実体基準で正規化する。
+  g.userData.measuredSize = { width: 2.05, height: 2.58, depth: 1.51, bottom: 0, centerX: 0.03 };
   g.userData.isBehemoth = true;
   g.userData.noHeldWeapon = true;
   // 手足の自動追加(ensureModelArmNodes)を防ぐ。素材の骨を指す。

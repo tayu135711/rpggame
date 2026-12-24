@@ -1877,8 +1877,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         ? (pvpBattleState[event.side].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName)
           || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters.flatMap((entry) => entry.skills).find((entry) => entry.name === event.moveName))
         : undefined);
-      const pvpType = (window.ENEMY_TYPES || []).find((entry: any) => entry && entry.name === fighter.name);
-      const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
+      // 2026/12/24 修正(リリース前チェック3周目): 進化後は fighter.name が
+      // 進化後名になり種族が引けず、おこげ龍は技名が ultimateName のため
+      // moveName と一致せず、必殺の体の動きと武器FXが落ちていた。
+      const pvpTypeName = (fighter as any).model?.typeName || fighter.name;
+      const pvpType = (window.ENEMY_TYPES || []).find((entry: any) => entry && (entry.name === pvpTypeName || entry.name === fighter.name));
+      const pvpUltimateMotion = (pvpSkill && pvpType && ((pvpType.ultimateName || pvpType.moveName) === pvpSkill.name || pvpType.moveName === pvpSkill.name))
         ? String(pvpType.ultimateMotion || '') : '';
       const PVP_SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
       // 2026/12/17 修正: 旧版の相手から一本釣りスラッシュが slash で届いても、

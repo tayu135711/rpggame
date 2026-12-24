@@ -130,6 +130,9 @@ interface SkillDef {
   targetKind?: SkillTargetKind;
   effectElement?: ElementKey;
   motion?: SkillMotion;
+  // 2026/12/24 追加(リリース前チェック3周目): 仲間ボスの必殺技の印。協力・アリーナでも
+  // 通常戦闘と同じ必殺モーション+武器召喚(必殺だけ)で再生するための表示用。数値は変えない。
+  ultimateMotion?: string;
   // 2026/12/11 追加: 爆発系の技の目印。モーション側が「溜め→爆発→反動」の
   // 見せ方を重ねるためのもので、数値・攻撃時間・当たる瞬間は変えない。
   explosion?: boolean;

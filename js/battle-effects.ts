@@ -6229,6 +6229,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   const ultAngleOffset = ultProfile && typeof ultProfile.slashAngle === 'number' ? ultProfile.slashAngle * 0.12 : 0;
 
   const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
+  const attackerWasListed = isEnemyAttacker || (window.allyModels || []).includes(mesh as any);
   const forwardZ = (dir.z || 0) < 0 ? -1 : 1;
   const sideSign = isEnemyAttacker ? 1 : -1;
   let bodyW = 1.1, bodyH = 1.4, bodyD = 1.1;
@@ -6452,7 +6453,13 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
 
     // loop55: 戦闘が途中で終わると仮想時計が止まって終了処理へ届かず、
     // 隠した常駐武器が次の戦闘まで消えたまま残っていた
-    if (t >= 1 || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
+    // 2026/12/24 修正(リリース前チェック3周目): 第2形態化などでモデルが
+    // 作り直されると、破棄された旧モデルの凍結位置で武器だけ振り続け、
+    // 新モデルの常駐武器と合わせて2本に見えていた。攻撃者が現在の
+    // 味方/敵モデル一覧に居なくなったら終了処理へ入る。
+    const attackerGone = attackerWasListed && !((window.allyModels || []).includes(mesh as any)
+      || (window.enemyBattleModels || []).includes(mesh));
+    if (t >= 1 || attackerGone || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
       try {
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
@@ -6640,10 +6647,14 @@ function playMagicForkAttackEffect(
       const dist = forkGeo.camDist - 0.9 * push + 0.7 * pull;
       return { px: to.x - side * 1.3, py: forkGeo.lookY + 0.2 * pull, pz: to.z + dist, lx: to.x, ly: forkGeo.lookY, lz: to.z };
     };
-    window.battleCinematic = {
+    // 2026/12/24 修正(リリース前チェック3周目): 自分が設定したシネマティックを
+    // 控える。余韻終了時に次行動(連携総攻撃等)が設定済みのカメラ・バナー・FXを
+    // 無条件に消していたため、自分のものの場合だけ片付ける。
+    const forkCinematic = {
       active: true, start, compute: camPose,
       pos: new THREE.Vector3(), look: new THREE.Vector3(),
     };
+    window.battleCinematic = forkCinematic;
     if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
 
     const sfx = (name: string) => { const f = window.SFX && window.SFX[name]; if (typeof f === 'function') f(); };
@@ -6655,10 +6666,13 @@ function playMagicForkAttackEffect(
     const finish = () => {
       if (finished) return;
       finished = true;
-      if (window.battleCinematic) window.battleCinematic.active = false;
-      window.battleCinematic = null;
-      if (typeof removeCoopBanner === 'function') removeCoopBanner();
-      if (typeof removeCoopAnimeFx === 'function') removeCoopAnimeFx();
+      const forkOwnsCinematic = window.battleCinematic === forkCinematic;
+      if (forkOwnsCinematic) {
+        forkCinematic.active = false;
+        window.battleCinematic = null;
+        if (typeof removeCoopBanner === 'function') removeCoopBanner();
+        if (typeof removeCoopAnimeFx === 'function') removeCoopAnimeFx();
+      }
       [outer, ring, ...trail.map(t => t.sp)].forEach((o: any) => {
         try { scene.remove(o); if (typeof window.disposeModel === 'function') window.disposeModel(o); } catch (e) { /* noop */ }
       });
@@ -11286,6 +11300,7 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered(nextType.name);
   // モデルは新しい形態のものへ作り直す(placeBattleModels は全モデルを再構築する。召喚・分身と同じ経路)
   if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   // 形態変化した個体だけに入場姿勢(既存個体は動かさない)
   triggerBattleEntranceForModels([(typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null]);
 

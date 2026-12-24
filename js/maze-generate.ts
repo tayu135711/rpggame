@@ -7250,8 +7250,9 @@ if (typeof window !== 'undefined') (window as any).goldenChestRingPulse = golden
 
 /**
  * ショーケースをdt積算で進める (2026/12/16 修正・モーション点検ループ12)。
- * main.ts のフィールド分岐だけから呼ぶので、戦闘・メニュー・会話・縦持ち
- * の間は止まり、戻ってから続きが見える。報酬・抽選・開封条件は不変。
+ * 2026/12/24修正(周I): 会話・メニュー中も宝箱の蓋・主人公の喜びと
+ * 同じく進める(金箱だけ蓋とお宝が凍結し、会話後に残りが再生されていた)。
+ * 戦闘・縦持ちの間は従来どおり止まる。報酬・抽選・開封条件は不変。
  */
 function updateGoldenChestShowcase(dt: number): void {
   const sc = goldenChestShowcase;
@@ -13443,6 +13444,9 @@ function spawnTrainerAt(stageNo: number, floorNo: number, x: number, z: number):
   }
   mesh.position.set(x, 0, z);
   mesh.rotation.y = Math.random() * Math.PI * 2;
+  // 2026/12/24修正(周I終了後状態): 配置時の向きを控え、会話・戦闘が
+  // 終わったら元の向きへ戻す(村人の villagerHomeYaw と同じ作法)。
+  mesh.userData.trainerHomeYaw = mesh.rotation.y;
   if (window.scene) window.scene.add(mesh);
   // 見つかったときの赤い「！」マーカー(敵の追跡マーカーと同じ作り)。最初は隠しておく。
   const marker = (typeof buildEnemyAlertMarker === 'function') ? buildEnemyAlertMarker(false) : null;
@@ -13551,6 +13555,19 @@ function updateMazeTrainers(dt: number = 0.016): void {
       } else {
         t.mesh.rotation.z = idleTilt;
       }
+    }
+    // 2026/12/24修正(周I終了後状態): 勝負の会話・戦闘が終わったら
+    // 配置時の向きへなめらかに戻す。以前は主人公を向いたまま残り、
+    // 勝った相手に話しかけた後もずっとこちらを向いて待機していた。
+    // 視界で見つけて勝負待ち(challengeRemainMs)の間は戻さない。
+    if (typeof tud.trainerHomeYaw === 'number' && !t.inBattle && !(t.challengeRemainMs > 0)
+      && !(typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)
+      && !(typeof window.battleState !== 'undefined' && window.battleState)
+      && typeof t.mesh.userData.faceTargetYaw !== 'number') {
+      const homeDiff = Math.atan2(
+        Math.sin(tud.trainerHomeYaw - t.mesh.rotation.y),
+        Math.cos(tud.trainerHomeYaw - t.mesh.rotation.y));
+      if (Math.abs(homeDiff) > 0.01) t.mesh.userData.faceTargetYaw = tud.trainerHomeYaw;
     }
     if (typeof t.mesh.userData.faceTargetYaw === 'number') {
       let diff = t.mesh.userData.faceTargetYaw - t.mesh.rotation.y;

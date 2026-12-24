@@ -5997,7 +5997,7 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number, registerT
       model.scale.setScalar(0.7);
       model.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // 道の中央を向く
       group.add(model);
-      // 歴代ボスには素材キャラ(バースデーケーキ王・マスクメロン将軍)がいる。
+      // 歴代ボスには素材キャラ(バースデーケーキ王・ココナッツ大将軍)がいる。
       // 読み込み前の手組み姿を結合して固定しないよう、素材到着後に作り直す。
       if (model.userData && model.userData.assetFallbackPending) {
         group.userData.assetFallbackPending = model.userData.assetFallbackPending;

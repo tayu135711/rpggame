@@ -346,11 +346,11 @@ console.log('--- 8) 分身 ---');
   const ctx = vm.createContext({ window: {} });
   const build = runJsIn(ctx, fn, 'battle-ui.ts', 'buildBossClone');
   const boss = {
-    type: { name: 'マスクメロン将軍', baseHp: 115, atk: 19, bodySlam: true, summonAllyIndices: [12, 10], canClone: true },
+    type: { name: 'ココナッツ大将軍', baseHp: 115, atk: 19, bodySlam: true, summonAllyIndices: [12, 10], canClone: true },
     hp: 1000, maxHp: 1000, alive: true, isBoss: true,
   };
   const clone = build(boss);
-  check('分身は本体と同じ種族のコピー', clone.type.name === 'マスクメロン将軍');
+  check('分身は本体と同じ種族のコピー', clone.type.name === 'ココナッツ大将軍');
   check('分身のHPは本体の30%(1000→300)', clone.maxHp === 300 && clone.hp === 300);
   check('分身はボスではない(倒してもクリアにならない)', clone.isBoss === false);
   check('分身は分身フラグと本体への参照を持つ', clone.isClone === true && clone.cloneOf === boss);
@@ -360,7 +360,7 @@ console.log('--- 8) 分身 ---');
   const hasClone = (name) => new RegExp(`'${name}'[\\s\\S]{0,1200}canClone: true`).test(enemyTypesSrc);
   check('水しぶきの分身が分身を出せる', hasClone('水しぶきの分身'));
   check('ぶどう妖精トリオが分身を出せる', hasClone('ぶどう妖精トリオ'));
-  check('マスクメロン将軍が分身を出せる', hasClone('マスクメロン将軍'));
+  check('ココナッツ大将軍が分身を出せる', hasClone('ココナッツ大将軍'));
   check('分身の確率は12%・1戦闘で最大2体', num(/const BOSS_CLONE_CHANCE\s*=\s*([\d.]+)/, uiSrc) === 0.12 && num(/const BOSS_CLONE_MAX\s*=\s*(\d+)/, uiSrc) === 2);
   check('分身の抽選が敵の行動に入っている', uiSrc.includes('canClone') && uiSrc.includes('performBossClone'));
   check('ボスがたおれたら分身も消える', commandsSrc.includes('isClone') && commandsSrc.includes('分身が 消えた'));
@@ -382,7 +382,7 @@ console.log('--- 9) 召喚の拡大 ---');
   check('5回呼んだらもう呼べない', can(mkBoss(5, false)) === false);
   check('第2形態では呼べない', can(mkBoss(0, true)) === false);
   check('召喚できるボスが増えている(カニロード以外に13体)', (() => {
-    const names = ['羊羹将軍', 'マスクメロン将軍', 'うに大王', '溶岩ステーキ王', '大あくびフランスパン将軍',
+    const names = ['羊羹将軍', 'ココナッツ大将軍', 'うに大王', '溶岩ステーキ王', '大あくびフランスパン将軍',
       'おにぎりロード', 'マロンライダー', 'キーンとひめ', '高野豆腐将軍', 'ぷくぷく菌王', 'のこりび菌王', 'カビカビ船長', 'たな卸し大佐'];
     return names.every((n) => new RegExp(`'${n}'[\\s\\S]{0,1200}summonAllyIndices: \\[`).test(enemyTypesSrc));
   })());

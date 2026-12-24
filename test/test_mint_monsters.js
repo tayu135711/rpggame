@@ -35,8 +35,8 @@ const expected = [
   ['期限切れ卵兵', 'egg', null],
   ['バースデーケーキ王', 'cheesecake', 'cheesecake'],
   ['くるくるクロワッサン', 'croissant', 'croissant'],
-  // 2026/12/17: マスクメロン将軍はアボカド素材姿が名前と合わず対応付けを外し、
-  // 手組みの網目メロンへ戻したため、置き換え表には無い。
+  // 2026/12/17: ココナッツ大将軍はアボカド素材姿が名前と合わず対応付けを外し、
+  // Mint素材ではないため、置き換え表には無い。
 ];
 expected.forEach(([name, build, evolved]) => {
   check(`${name} が置き換え表にある`, models.includes(`'${name}':`));

@@ -75,19 +75,19 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.4, moveName: 'パープルミスト',
     canClone: true, cloneMoveName: 'ふえる！',
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
-  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 254, atk: 19, catchMod: 0.6, element: 'nature',
-    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'あみめディバイド', ultimateMotion: 'dualblade',
-    // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から spdDown に変更。双剣の乱舞で
-    // 目がくらみ反応が遅れる、という演出に合わせた
+  { name: 'ココナッツ大将軍', color: 0x9a5a2e, build: buildCoconutGeneral,      baseHp: 115, captureBaseHp: 254, atk: 19, catchMod: 0.6, element: 'nature',
+    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ころころ突進', ultimateMotion: 'coconutdrop',
+    // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から spdDown に変更。
+    // 2026/12/24: ココナッツ落下の衝撃で目がくらみ反応が遅れる演出に合わせた(数値は不変)
     ultimateEffect: 'spdDown', debuffSpdMult: 0.65, debuffTurns: 2,
     allyDebuffSpdMult: 0.55, allyDebuffTurns: 3,
-    ultimateDesc: '双剣の乱舞。すばやさを下げ、こんらんさせる',
-    allyUltimateDesc: '双剣の乱舞。すばやさを大きく下げ（3ターン）、こんらんさせる',
+    ultimateDesc: '大きなココナッツを落とす。すばやさを下げ、こんらんさせる',
+    allyUltimateDesc: '大きなココナッツを落とす。すばやさを大きく下げ（3ターン）、こんらんさせる',
     summonAllyIndices: [12, 10], // ぶどう妖精トリオ・いちごスライム(くだもの)
     summonMoveName: 'くだものを よぶ',
-    canClone: true, cloneMoveName: 'あみめの分身',
+    canClone: true, cloneMoveName: 'ココナッツの分身',
     ultimateConfuseChance: 0.28, ultimateConfuseTurns: 2,
-    evolvedName: '大将軍マスクメロン',    evolvedBuild: buildMelonGeneralEvolved },
+    evolvedName: '大将軍ココナッツ',    evolvedBuild: buildCoconutGeneralEvolved },
   // 2026/07/28 追加: ステージ4(カニ軍団のしま)専用モンスター。雑魚はカニマン1種に絞る方針
   // 2026/12/05 調整(敵カーブ監査): 旧値(56/10)はステージ3の全種を全項目で下回る「V字の底」
   // だった。監査案(68/13)だと編成合計・1戦闘EXPがステージ3平均とほぼ同値までしか戻らないため、
@@ -575,7 +575,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     allyUltimateDesc: '大地をふみならして全体攻撃。ぼうぎょも上がる' },
   // --- Mint素材4点の新種(idx 83〜86) 2026/12/14 ---
   // Mint無料GLB(CC0)に目・口・頬を付けたモンスター。既存キャラの見た目置換
-  // (期限切れ卵兵・バースデーケーキ王・くるくるクロワッサン・マスクメロン将軍)
+  // (期限切れ卵兵・バースデーケーキ王・くるくるクロワッサン・ココナッツ大将軍)
   // とは飾り・色味で差別化する(models-mint-monsters.ts)。進化形は無し。
   // 出現: ゆでたまご=イベント102(倉庫)、チーズケーキ=イベント103(市場)、
   // バタークロワッサン=ステージ8(パン屋)、アボカド=ステージ3(フルーツ)。

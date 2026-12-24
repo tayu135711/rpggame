@@ -54,7 +54,7 @@ expected.forEach(([name, build, evolved]) => {
 
 // --- 2. 素材ファイル(GLB・静止モデル・軽量化) ---
 const defs = [...models.matchAll(/(\w+):\s*\{\s*url: '([^']+)',\s*height: [\d.]+/g)];
-check('素材定義が14点ある(2026/12/19 Sketchfab6点+とうもろこし・ニワトリ追加)', defs.length === 14, String(defs.length));
+check('素材定義が15点ある(2026/12/19 Sketchfab6点+とうもろこし・ニワトリ、2026/12/24 ココナッツ追加)', defs.length === 15, String(defs.length));
 let totalBytes = 0;
 defs.forEach(([, key, url]) => {
   const file = path.join(root, url);

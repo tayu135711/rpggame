@@ -566,6 +566,9 @@ function deserializeMonster(
     '抹茶アイスの精': '抹茶アイス侍',
     'どら焼きぼうや': 'どら焼き職人',
     'カステラぼうや': 'ふわふわカステラ',
+    // 2026/12/24 改名: マスクメロン将軍→ココナッツ大将軍 (ユーザー決定。旧名セーブの仲間を新名へ寄せる)
+    'マスクメロン将軍': 'ココナッツ大将軍',
+    '大将軍マスクメロン': '大将軍ココナッツ',
   };
   // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
@@ -2046,7 +2049,7 @@ function loadGame(showMsg: boolean = true): boolean {
       '抹茶ロール': { old: 40, oldBoss: false, newBoss: false },
       '毒きのこ': { old: 58, oldBoss: true, newBoss: true },
       '羊羹将軍': { old: 86, oldBoss: true, newBoss: true },
-      'マスクメロン将軍': { old: 104, oldBoss: true, newBoss: true },
+      'ココナッツ大将軍': { old: 104, oldBoss: true, newBoss: true },
       'ケガ二マン': { old: 117, oldBoss: true, newBoss: true },
       '海の精霊': { old: 140, oldBoss: true, newBoss: true },
       'うに大王': { old: 189, oldBoss: true, newBoss: true },
@@ -2310,6 +2313,11 @@ function loadGame(showMsg: boolean = true): boolean {
     '怒りのどら焼きぼうや': '怒りのどら焼き職人',
     'カステラぼうや': 'ふわふわカステラ',
     '怒りのカステラぼうや': '怒りのふわふわカステラ',
+    // 2026/12/24 改名: マスクメロン将軍→ココナッツ大将軍 (図鑑・捕獲・撃破回数などの名前記録を新名へ寄せる)
+    'マスクメロン将軍': 'ココナッツ大将軍',
+    '怒りのマスクメロン将軍': '怒りのココナッツ大将軍',
+    '大将軍マスクメロン': '大将軍ココナッツ',
+    '怒りの大将軍マスクメロン': '怒りの大将軍ココナッツ',
   };
   const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);

@@ -2262,7 +2262,7 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   // 2・3の将軍は威厳のある立ち姿なので 'wake' のまま跳ばせない。
   1:  { caption: 'ろうそくの炎が燃え上がり、バースデーケーキ王が目覚める', element: 'fire', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: 0.2, startZ: 0.5, turn: 0.2, motion: 'jump', flash: '#e8a34c', flashPeak: 0.25, shake: 0.08 },
   2:  { caption: '焼きたての香りとともに、ジンジャーブレッド将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
-  3:  { caption: 'フルーツの山の頂で、マスクメロン将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#3f7a3a', flashPeak: 0.24, shake: 0.06 },
+  3:  { caption: 'フルーツの山の頂で、ココナッツ大将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#8a5a2a', flashPeak: 0.24, shake: 0.06 },
   4:  { caption: '荒波を割り、ケガ二マンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
   5:  { caption: '幻の水面から、ぷかぷかいかが姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
   6:  { caption: '深い潮の底から、クラーケン大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
@@ -2793,7 +2793,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ぎょうざ忍者': { signatureMotion: 'spin', flavor: 'corkscrew', idleStyle: 'nod', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral' },
   // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
   '羊羹将軍': { skillMotion: 'spin', signatureMotion: 'slash' },
-  'マスクメロン将軍': { skillMotion: 'spin', signatureMotion: 'slash', swingSharp: true },
+  'ココナッツ大将軍': { skillMotion: 'wobble', signatureMotion: 'headbutt', swingSharp: true, flavor: 'wave', idleStyle: 'sway', armStyle: 'none', hitStyle: 'recoil', defendStyle: 'brace', fxShape: 'sphere', fxPattern: 'scatter', fxColor: 0xd88a4a },
   '溶岩ステーキ王': { signatureMotion: 'slash' },
   'プレッツェルの騎士': { signatureMotion: 'slash' },
   '岩塩の聖騎士プレッツェル': { signatureMotion: 'slash' },
@@ -2814,7 +2814,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // 進化形と、別キャラで1項目しか違わなかった組み合わせだけ、見た目に合う
   // 既存の型へ寄せて差を作る。攻撃の長さ・当たる瞬間・数値は変えない。
   '大将軍羊羹': { skillMotion: 'thrust', signatureMotion: 'slash', flavor: 'bowDip', idleStyle: 'nod', fxShape: 'octa', fxPattern: 'fountain' },
-  '大将軍マスクメロン': { skillMotion: 'doubleSlap', signatureMotion: 'slash', swingSharp: true, flavor: 'stompSteps', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'fountain' },
+  '大将軍ココナッツ': { skillMotion: 'wobble', signatureMotion: 'headbutt', swingSharp: true, flavor: 'wave', idleStyle: 'sway', armStyle: 'none', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xffb03a },
   'ビッグクロー・カニマン': { flavor: 'sideSway', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'wave' },
   '骨付きニワトリ番長': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'cone', fxPattern: 'fountain' },
   '灼熱の溶岩ステーキ王': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', fxShape: 'cone', fxPattern: 'scatter' },
@@ -5922,10 +5922,13 @@ const ULTIMATE_WEAPON_CONFIGS = {
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の必殺技「カビの大砲」用。
   // style は 'smash'(撃ち出す衝撃)に寄せ、武器メッシュは下の buildUltimateWeaponMesh で組む。
   cannon:       { style: 'smash',  color: 0x3a3a44 },
+  // 2026/12/24 ユーザー決定: ココナッツ大将軍の必殺は大きなココナッツを落とす。
+  // style smash の「振りかぶって落とす」包絡線をそのまま落下に使う。
+  coconutdrop:  { style: 'smash',  color: 0x9a5a2e },
 };
 
 /** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
-function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject3DLike {
+function buildUltimateWeaponMesh(weaponKey: string, color: number, phase2 = false): BattleObject3DLike {
   const g = new THREE.Group();
   const mat = (c: number, opts: { metalness?: number; roughness?: number } = {}) => new THREE.MeshStandardMaterial({
     color: c, flatShading: true, metalness: opts.metalness ?? 0.35, roughness: opts.roughness ?? 0.5,
@@ -5990,6 +5993,14 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
       sub.rotation.z = side * 0.42;
       g.add(sub);
     });
+  } else if (weaponKey === 'coconutdrop') {
+    // 大きなココナッツ: 承認姿の実そのもの。第1形態は黒丸目、第2形態は
+    // くぼみ付き濃い赤の斜め睨み目。口・眉・手は付けない。
+    const nut = typeof (window as any).makeCoconutNutModel === 'function'
+      ? (window as any).makeCoconutNutModel(0.42, 0xcd8038, phase2)
+      : new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14), mat(color, { roughness: 0.85, metalness: 0 }));
+    nut.position.y = 0.55;
+    g.add(nut);
   } else if (weaponKey === 'cannon') {
     // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の「カビの大砲」。
     // 黒い砲身+金の砲口リング+台車。style:'smash' の振りかぶりモーションに合わせ、
@@ -6266,12 +6277,36 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     const parts = buildUltimateClampParts(weaponKey, color);
     group = parts.group; left = parts.left; right = parts.right;
   } else {
-    group = buildUltimateWeaponMesh(weaponKey, color);
+    const coconutPhase2 = weaponKey === 'coconutdrop'
+      && !!((mesh as any).userData?.coconutPhase2 || (mesh as any).userData?.enemy?.isPhase2);
+    group = buildUltimateWeaponMesh(weaponKey, color, coconutPhase2);
   }
   markBattleTransient(group);
   const a0 = anchorFor();
   group.position.set(a0.x, a0.y, a0.z);
   group.scale.set(0.001, 0.001, 0.001);
+  // 2026/12/24: ココナッツ落としの落下予告。着弾点へ影と赤い輪を先に出し、
+  // 着弾後は消す。攻撃時間・着弾時刻・ダメージは smash のまま変えない。
+  let coconutWarning: any = null;
+  if (weaponKey === 'coconutdrop') {
+    coconutWarning = new THREE.Group();
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.78, 40),
+      new THREE.MeshBasicMaterial({ color: 0x4a341f, transparent: true, opacity: 0.42, depthWrite: false, depthTest: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    coconutWarning.add(shadow);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.78, 0.92, 40),
+      new THREE.MeshBasicMaterial({ color: 0xe04a3a, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    coconutWarning.add(ring);
+    coconutWarning.position.set(a0.x, mesh.position.y, a0.z);
+    coconutWarning.scale.setScalar(Math.max(0.8, weaponScale * 0.72));
+    coconutWarning.renderOrder = 20;
+    shadow.renderOrder = 20; ring.renderOrder = 21;
+    markBattleTransient(coconutWarning);
+    battleScene.add(coconutWarning);
+  }
   if (style === 'slash') { group.rotation.z = sideSign * 0.95; group.rotation.y = -sideSign * 0.22; group.rotation.x = -0.12; }
   battleScene.add(group);
 
@@ -6368,6 +6403,31 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         group.position.set(anchor.x, anchor.y, anchor.z + forwardZ * (0.7 - tp * 0.7));
         const fade = 1 - tp * 0.4;
         group.scale.setScalar(weaponScale * (fade + impactPulse));
+      }
+    } else if (style === 'smash' && weaponKey === 'coconutdrop') {
+      // 実は回転させず、目が見える向きのまま頭上から落とす。
+      (group as any).rotation.set(-0.06, 0, -0.06);
+      if (t < 0.28) {
+        group.position.set(anchor.x, anchor.y + 1.25, anchor.z);
+      } else if (t < strikeAt) {
+        const rawTp = (t - 0.28) / Math.max(0.01, strikeAt - 0.28);
+        const drop = Math.pow(rawTp, 2.2);
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
+        group.position.set(anchor.x, anchor.y + 1.25 - drop * 1.9, anchor.z);
+      } else {
+        const tp = easeOutCubic((t - strikeAt) / Math.max(0.01, 1 - strikeAt));
+        group.position.set(anchor.x, anchor.y - 0.65 + tp * 0.25, anchor.z);
+        group.scale.setScalar(weaponScale * (1 - tp * 0.4 + impactPulse));
+      }
+      if (coconutWarning) {
+        coconutWarning.position.set(anchor.x, mesh.position.y, anchor.z);
+        const warnFade = t < strikeAt ? Math.min(1, t / 0.28) : Math.max(0, 1 - (t - strikeAt) / 0.18);
+        coconutWarning.visible = warnFade > 0.01;
+        coconutWarning.children.forEach((child: any) => {
+          if (child.material) child.material.opacity = (child.geometry?.type === 'RingGeometry' ? 0.95 : 0.42) * warnFade;
+        });
+        const pulse = 1 + Math.sin(t * Math.PI * 8) * 0.035;
+        coconutWarning.scale.setScalar(Math.max(0.8, weaponScale * 0.72) * pulse);
       }
     } else if (style === 'smash') {
       const windupEnd = 0.4;
@@ -6470,6 +6530,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
         battleScene.remove(group); disposeModel(group);
+        if (coconutWarning) { battleScene.remove(coconutWarning); disposeModel(coconutWarning); }
         if (slashArc) { battleScene.remove(slashArc); slashArc.geometry.dispose(); slashArc.material.dispose(); }
         if (slashArcTrail) { battleScene.remove(slashArcTrail); slashArcTrail.material.dispose(); }
         if (smashArc) { battleScene.remove(smashArc); smashArc.geometry.dispose(); smashArc.material.dispose(); }
@@ -8148,7 +8209,7 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   'カニロード': 'snap', 'ケガ二マン': 'snap',
   '海の精霊': 'float', '龍のひげ飴の精': 'float', 'ダークモンブラン': 'float',
   '溶岩ステーキ王': 'flare',
-  'マスクメロン将軍': 'sway', '大あくびフランスパン将軍': 'sway', 'キーンとひめ': 'sway',
+  'ココナッツ大将軍': 'sway', '大あくびフランスパン将軍': 'sway', 'キーンとひめ': 'sway',
   'マロンライダー': 'gallop',
   'カビカビ船長': 'wobble', 'たな卸し大佐': 'wobble', 'ベタベタ菌王': 'wobble', '寄生虫ビブリオ': 'wobble',
   'うに大王': 'turn',
@@ -11024,6 +11085,8 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
 
   e.isPhase2 = true;
   e.alive = true;
+  // 2026/12/24: ココナッツ大将軍は第2形態直後の最初の行動でココナッツ化する。
+  if ((e.enemyTypeIdx as number) === 13) (e as any).coconutTakeoverPending = true;
   // 2026/12/13 追加: 第2形態で防御が上がるボス(ロックゴーレム)は、
   // 防御バフ枠に永続(99ターン)で入れる。バッジは「ぼうぎょりょく↑」で表示。
   if (typeof (cfg as any).defMult === 'number') {

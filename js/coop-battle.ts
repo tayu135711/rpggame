@@ -4845,6 +4845,18 @@ function coopRenderBossModel(canvas: HTMLCanvasElement, def: CoopBossDef): void 
     dir.position.set(2, 4, 3);
     scene.add(dir);
     const model = def.build();
+    // 2026/12/24 修正(リリース前チェック6周目): 固定構図だとカビの皇帝の
+    // 王冠が画面上端で切れていた。カードに収まる大きさへ寄せて中心に置く。
+    const coopCardBox = new THREE.Box3().setFromObject(model);
+    if (!coopCardBox.isEmpty()) {
+      const coopCardSize = new THREE.Vector3(); coopCardBox.getSize(coopCardSize);
+      const coopCardCenter = new THREE.Vector3(); coopCardBox.getCenter(coopCardCenter);
+      const coopCardScale = Math.min(1, 2.05 / Math.max(coopCardSize.y, 0.1), 2.6 / Math.max(coopCardSize.x, 0.1));
+      model.scale.multiplyScalar(coopCardScale);
+      model.position.x -= coopCardCenter.x * coopCardScale;
+      model.position.y += (-0.1 - coopCardBox.min.y) * coopCardScale;
+      model.position.z -= coopCardCenter.z * coopCardScale;
+    }
     scene.add(model);
     renderer.render(scene, camera);
     // 素材読み込み前の手組み姿はキャッシュに固定しない(他カードと同じ保護)

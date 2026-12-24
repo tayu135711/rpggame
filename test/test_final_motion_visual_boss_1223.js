@@ -40,7 +40,8 @@ ok(battleUi.includes("ultimateMotionStr === 'breath' ? 'breath'"),
 // 4. EXボスの待機・プロファイルは素の種族と同じ
 ok(battleEffects.includes("name.startsWith('怒りの')"),
   'モーション同一性解決で怒りの〜を素の種族へ寄せる');
-ok(battleEffects.includes("replace(/^怒りの/, '')] || null"),
+ok(battleEffects.includes("const bossIdleName = String(mesh.userData.bossName || '').replace(/^怒りの/, '');")
+  && battleEffects.includes('BOSS_IDLE_STYLES[bossIdleName]'),
   'ボス専用待機表も怒りの〜を外して引く');
 
 // 5. 祭壇EX表示は実測寸法優先

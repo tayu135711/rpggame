@@ -83,6 +83,8 @@ function canIslandStepTo(fromHeight: number, toX: number, toZ: number): boolean 
   return true;
 }
 (window as any).getIslandGroundHeightAt = getIslandGroundHeightAt;
+// 2026/12/24 追加(6周目): 島住民の徘徊も主人公と同じ障害物判定を使う
+(window as any).collidesWithIslandObstacles = collidesWithIslandObstacles;
 (window as any).canIslandStepTo = canIslandStepTo;
 
 function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?: number, fromZ?: number) {

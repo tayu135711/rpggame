@@ -3241,7 +3241,11 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     } else if ((enemy as any).isNightmareClown) {
       // ピエロ戦闘(悪夢のポップコーンピエロ): PeriTune「Conjurer」
       window.playBgm(window.BGM_PATHS.clown || window.BGM_PATHS.battle);
-    } else if (!enemy.isBoss) {
+    } else if (!enemy.isBoss
+      // 2026/12/24 修正(リリース前チェック6周目): 衛兵隊長・旧ボス中ボスは
+      // isGuardBossのみで、ボスの間で通常戦闘曲へ切り替わっていた。
+      // 戦闘タイトルと同じくボスの種の守り配置はボスBGMのままにする。
+      && !((enemy as any).isGuardBoss && isBossSpeciesForCapture(enemy))) {
       const battleBgm = (typeof window.getBattleBgm === 'function')
         ? window.getBattleBgm(currentStageNo ?? 1)
         : window.BGM_PATHS.battle;

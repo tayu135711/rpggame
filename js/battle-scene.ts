@@ -3473,13 +3473,13 @@ function buildRoomBattleFallbackModel(fighter: PvpFighter): any {
     : (window.getCharacterAccentColor?.(fighter.element, 0x86c9ff) ?? 0x86c9ff);
   const bodyMaterial = new THREE.MeshStandardMaterial({ color, roughness: 0.72 });
   const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.52, 1), bodyMaterial);
-  body.position.y = 0.68;
+  body.position.y = 0.52; // 2026/12/24 修正(6周目): 半径0.52の球を地面に接地させる(従来は浮いていた)
   group.add(body);
 
   const eyeMaterial = new THREE.MeshStandardMaterial({ color: 0x29233a, roughness: 0.6 });
   [-0.16, 0.16].forEach((x) => {
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMaterial);
-    eye.position.set(x, 0.78, 0.45);
+    eye.position.set(x, 0.62, 0.45);
     group.add(eye);
   });
   return group;
@@ -3523,7 +3523,8 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
         : type.build({ ally: side === 'ally' });
     }
   }
-  if (!model) model = buildRoomBattleFallbackModel(fighter);
+  let isRoomFallback = false;
+  if (!model) { model = buildRoomBattleFallbackModel(fighter); isRoomFallback = true; }
 
   // 2026/12/16 変更: 対戦でも足元のアクセント光輪を付けない。
   if (typeof window.enhanceCharacterModel === 'function') {
@@ -3569,7 +3570,8 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   model.userData.baseX = 0;
   model.userData.baseZ = side === 'ally' ? 0.12 : -2.95;
   // 2026/12/02 追加(常時武器): 対戦のモデルは名前しか持っていないので、名前から武器を決める。
-  ensureModelArmNodes(model, { name: fighter.name, weaponKind: weaponKindForName(descriptor?.typeName || fighter.name) });
+  // 2026/12/24 修正(6周目): 不明種族の丸い代替モデルに手足・武器を足さない
+  if (!isRoomFallback) ensureModelArmNodes(model, { name: fighter.name, weaponKind: weaponKindForName(descriptor?.typeName || fighter.name) });
   stripBattleFootRings(model);
   return model;
 }
@@ -4042,7 +4044,13 @@ function hideBossSpeech(): void {
 
 /** ボス(isBoss / isGuardBoss / isExBoss)だけがしゃべる。chance<1 のときはその確率でだけ出す(通常こうげきが毎回うるさくならないように) */
 function showBossSpeech(e: BattleEnemy, kind: 'attack' | 'skill' | 'ultimate', chance: number = 1, holdMs: number = 1900): void {
-  if (!e || !(e.isBoss || e.isGuardBoss || e.isExBoss)) return;
+  // 2026/12/24 修正(リリース前チェック6周目): 通常種の守り配置(隠し部屋の番人・
+  // もち兵隊等)にも isGuardBoss が付き、汎用ボスセリフをしゃべっていた。
+  // 捕獲ロック・戦闘タイトルと同じくボスの種で絞る。
+  const guardBossSpeech = !!e?.isGuardBoss
+    && typeof (window as any).isBossSpeciesForCapture === 'function'
+    && (window as any).isBossSpeciesForCapture(e);
+  if (!e || !(e.isBoss || guardBossSpeech || e.isExBoss)) return;
   if (chance < 1 && Math.random() > chance) return;
   const overlay = document.getElementById('battle-overlay');
   if (!overlay) return;

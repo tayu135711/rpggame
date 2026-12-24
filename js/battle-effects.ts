@@ -3590,11 +3590,15 @@ function resolveBossActionMotion(enemyType: any, action: 'normal' | 'skill' | 'u
   }
   let motion = profile.skillMotion || 'spin';
   const banned = isFighter ? ['slash', 'thrust', 'bolt'] : ['bolt'];
-  if (motion === profile.signatureMotion || motion === ultStyle || banned.includes(motion)) {
+  // 2026/12/24 修正(リリース前チェック6周目): 通常が代替プールへ回るボス
+  // (キーンとひめ等)は、とくぎの代替選択が通常と同じ動きを選ぶことがあった。
+  // 確定した通常の動きも避けて、通常/とくぎ/必殺を3種類に分ける。
+  const normalMotion = resolveBossActionMotion(enemyType, 'normal');
+  if (motion === profile.signatureMotion || motion === ultStyle || motion === normalMotion || banned.includes(motion)) {
     const seed = hashCharacterMotionKey(baseName || profile.name);
     for (let i = 0; i < BOSS_SKILL_MOTION_POOL.length; i++) {
       const cand = BOSS_SKILL_MOTION_POOL[(seed + i) % BOSS_SKILL_MOTION_POOL.length]!;
-      if (cand !== profile.signatureMotion && cand !== ultStyle && !banned.includes(cand)) { motion = cand; break; }
+      if (cand !== profile.signatureMotion && cand !== ultStyle && cand !== normalMotion && !banned.includes(cand)) { motion = cand; break; }
     }
   }
   if (isFighter && banned.includes(motion)) motion = 'doubleSlap';
@@ -7154,6 +7158,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
     if (!bScene || !model) { resolve(); return; }
     const origScale = (typeof model.userData.baseScale === 'number') ? model.userData.baseScale : 1;
     const origX = model.position.x;
+    const origY = model.position.y;
     const origZ = model.position.z;
     const box = buildBentoBoxMesh();
     const lidGroup = box.userData.lidGroup;
@@ -7209,6 +7214,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
           model.userData.baseScale = origScale;
           model.scale.set(origScale, origScale, origScale);
           model.position.x = origX;
+          model.position.y = origY;
           model.position.z = origZ;
         } catch (e) { /* noop */ }
       }
@@ -7245,6 +7251,9 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
           model.userData.baseScale = s;
           model.scale.set(s, s, s);
           model.position.x = origX + (to.x - origX) * e;
+          // 2026/12/24 修正(リリース前チェック6周目): 浮遊待機の高さのまま
+          // 箱へ入っていた。箱の高さ(y=0)へ寄せ、失敗時は元の高さへ戻す。
+          model.position.y = origY * (1 - e);
           model.position.z = origZ + (to.z - origZ) * e;
         } else {
           if (!hidden) { hidden = true; model.visible = false; }
@@ -7290,6 +7299,7 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
               model.userData.baseScale = s;
               model.scale.set(s, s, s);
               model.position.x = to.x + (origX - to.x) * uo;
+              model.position.y = origY * uo;
               model.position.z = to.z + (origZ - to.z) * uo;
               const ub = (elapsed - (SHAKE_END + FAIL_POP_MS)) / FAIL_BOX_MS;
               if (ub > 0) {
@@ -8152,6 +8162,12 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   'パンプキンナイト': 'stomp', 'わたあめおばけ': 'float',
   // 2026/12/24: 未登録で通常待機になっていたボスへ既存スタイルを割り当てる
   'あおカニ大王': 'snap', 'おこげ龍': 'float', 'ロックゴーレム': 'stomp', 'ムキムキマン': 'flare',
+  // 2026/12/24 追加(リリース前チェック6周目): 同条件で未登録だった衛兵隊長・
+  // イベント/協力ボス・無限の島30Fへ既存スタイルを割り当てる。
+  'カニ衛兵隊長・壱': 'snap', 'カニ衛兵隊長・弐': 'snap', 'カニ衛兵隊長・参': 'snap',
+  'ねむたげフランスパン元帥': 'sway', '冷凍庫の番人': 'flare',
+  'でかプリン': 'wobble', 'カビ寿司職人': 'stomp', 'れいぞうこの魔神': 'flare', 'カビの皇帝': 'lord',
+  '海苔塩ポセイドン': 'turn',
 };
 
 function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, kind: string): void {
@@ -9645,7 +9661,9 @@ function updateAttackMotions() {
           const tp = t / windupEnd;
           mesh.rotation.z = Math.sin(tp * Math.PI * 8) * 0.15;
           mesh.scale.set(baseScale * (1 + tp * 0.1), baseScale * (1 - tp * 0.2), baseScale * (1 + tp * 0.1));
-          mesh.position.z = a.baseZ - a.dir.z * 0.1;
+          // 2026/12/24 修正(リリース前チェック6周目): 溜め開始1フレーム目で
+          // 後退全量へ跳んでいた。溜めの進みに比例して引く(着弾位置・時刻不変)。
+          mesh.position.z = a.baseZ - a.dir.z * 0.1 * tp;
           mesh.position.x = a.baseX;
         } else {
           const tp = (t - windupEnd) / (1 - windupEnd);
@@ -9670,7 +9688,8 @@ function updateAttackMotions() {
         if (t < windupEnd) {
           const tp = t / windupEnd;
           mesh.rotation.x = -tp * 0.3;
-          mesh.position.z = a.baseZ - a.dir.z * 0.2;
+          // 2026/12/24 修正(リリース前チェック6周目): wobbleと同じく開始時の跳びをなくす
+          mesh.position.z = a.baseZ - a.dir.z * 0.2 * tp;
           mesh.position.x = a.baseX;
         } else {
           const tp = (t - windupEnd) / (1 - windupEnd);
@@ -10529,7 +10548,13 @@ function updateAttackMotions() {
       // loop54: 対象拡大・溜め拡大は基準大きさ(baseScale)へ寄せて織り込み済み
       const idleProfile: any = mesh.userData.characterMotionProfile
         || (typeof characterMotionProfileForMesh === 'function' ? characterMotionProfileForMesh(mesh) : null);
-      const bossKind = (!isAllyIdle && mesh.userData.isBoss) ? (BOSS_IDLE_STYLES[String(mesh.userData.bossName || '').replace(/^怒りの/, '')] || null) : null;
+      const bossIdleName = String(mesh.userData.bossName || '').replace(/^怒りの/, '');
+      const bossKind = (!isAllyIdle && mesh.userData.isBoss)
+        ? (BOSS_IDLE_STYLES[bossIdleName]
+          // 2026/12/24 追加: アリーナの進化形素材ボス(真紅のカニロード等)は
+          // 進化名が表に無く通常待機になっていた。素の種族名でも引く。
+          || BOSS_IDLE_STYLES[bossIdleName.replace(/^(真紅の|黄金|虹色|深海の|よるの|大将軍|怒り)/, '')]
+          || null) : null;
       if (bossKind) {
         // 2026/12/24 修正(リリース前チェック): ボス待機は position.y・scale・回転だけを
         // 絶対値で決め、x/z を戻していなかった。状態文法(攻撃バフ/デバフの前後ずれ)や

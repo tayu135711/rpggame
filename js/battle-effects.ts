@@ -2515,7 +2515,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   // 裏ボス(龍/ゴーレム)・ボスラッシュ(衛兵隊長/ムキムキマン)では別ボス名が出ていた。
   // 実際の敵名と合わない場合は実名の汎用文面へ、EXは「怒りの〜」名へ差し替える。
   const entranceBossName = String(mesh.userData.bossName || mesh.userData.fighter?.name || '');
-  const stageProfile = BOSS_ENTRANCE_PROFILES_BY_NAME[entranceBossName] || BOSS_ENTRANCE_PROFILES[stageNo];
+  const stageProfile = (typeof BOSS_ENTRANCE_PROFILES_BY_NAME !== 'undefined' ? BOSS_ENTRANCE_PROFILES_BY_NAME[entranceBossName] : undefined) || BOSS_ENTRANCE_PROFILES[stageNo];
   const profile = stageProfile ? {
     ...stageProfile,
     caption: !entranceBossName || stageProfile.caption.includes(entranceBossName)

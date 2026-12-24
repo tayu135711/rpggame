@@ -20,7 +20,7 @@ const pkg = JSON.parse(read('package.json'));
 for (const name of ['カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参', 'ムキムキマン', 'おこげ龍', 'ロックゴーレム']) {
   ok(fx.includes(`'${name}': { caption:`), `A ${name}専用登場プロフィール`);
 }
-ok(fx.includes('BOSS_ENTRANCE_PROFILES_BY_NAME[entranceBossName] || BOSS_ENTRANCE_PROFILES[stageNo]'),
+ok(fx.includes('BOSS_ENTRANCE_PROFILES_BY_NAME[entranceBossName]') && fx.includes('|| BOSS_ENTRANCE_PROFILES[stageNo]'),
   'A 名前キー優先・通常/EXはステージ側を維持');
 ok(fx.includes("'カニ衛兵隊長・壱': { caption: '玉座を守る衛兵隊長・壱が、はさみを構える', element: 'dark', duration: 1750, cameraDistance: 5.0"),
   'A 衛兵隊長は自前の距離・属性を使う');

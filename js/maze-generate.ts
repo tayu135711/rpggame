@@ -11481,6 +11481,15 @@ function updateVillagerIdle(dt: number): void {
   villagerIdlePhaseSec += Math.max(0, dt);
   const t0 = villagerIdlePhaseSec;
   villagerNPCs.forEach((v, villagerIndex) => {
+    // 2026/12/24 修正(リリース前チェック): 仲良し2人組は素材クリップ・呼吸・
+    // まばたきが止まり、相方は完全静止だった。本人と相方の両方を進める
+    // (傾きは下の待機処理が後から書くため競合しない)。
+    if (v.mesh && typeof v.mesh.userData?.friendlyPairStageNo === 'number'
+      && typeof (window as any).updateCharacterPresentation === 'function') {
+      (window as any).updateCharacterPresentation(v.mesh, performance.now());
+      const partner = v.mesh.userData.friendlyPairPartner;
+      if (partner) (window as any).updateCharacterPresentation(partner, performance.now());
+    }
     // 2026/11/19 追加: ブロックキャラの村人は、待機の動き(idle)を進める。ゆらゆらの傾きは従来モデルだけ
     if (v.mesh && v.mesh.userData.blockyMixer && typeof window.updateBlockyHeroMixer === 'function') {
       window.updateBlockyHeroMixer(v.mesh, performance.now());
@@ -11771,6 +11780,7 @@ function spawnMonsterConvoNPCs(
         // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
         applyFieldLimbPolicy(m, pairName);
         m.scale.set(1.1, 1.1, 1.1);
+        m.userData.baseScale = 1.1; // 2026/12/24: 呼吸更新で1倍へ戻らないよう基準を控える
         // 友好的モンスターはイベントの種類ごとのマーカーを頭上に表示
         const canvas = document.createElement('canvas');
         canvas.width = 64; canvas.height = 64;
@@ -12656,25 +12666,27 @@ const MONSTER_DIALOGUES: Record<number, {
       ],
     },
   ],
+  // 2026/12/24 修正(リリース前チェック): ステージ104は星くず宇宙ステーションで
+  // ボスは冷凍庫の番人のため、うに大王・海の文面を場所とボスへ合わせた(報酬不変)。
   104: [
     {
       pairA: { name: 'ぷかぷかいか', buildKey: 'buildSquidBoss' },
       pairB: { name: 'まぐろ一太刀', buildKey: 'buildMaguroIttachi' },
       kind: 'hint',
       intro: [
-        { name: 'ぷかぷかいか', text: 'うに大王の城は、海の流れに守られています。' },
-        { name: 'まぐろ一太刀', text: '流れに逆らわず、進む道を見極めるんだ。' },
+        { name: 'ぷかぷかいか', text: 'この宇宙ステーションは、星くずの流れに守られています。' },
+        { name: 'まぐろ一太刀', text: '冷凍庫の番人は、冷たい風をまとって立っている。進む道を見極めるんだ。' },
         { name: 'ぷかぷかいか', text: '聞きたいことがあれば、どうぞ。' },
       ],
       prompt: '2人に なんて聞く？',
       options: [
-        { tone: 'serious', label: 'うに大王の攻略を教えて', reaction: [
-          { name: 'ぷかぷかいか', text: 'うに大王は、トゲを広げたあとに隙ができます。その時を狙ってください。' },
+        { tone: 'serious', label: '冷凍庫の番人の攻略を教えて', reaction: [
+          { name: 'ぷかぷかいか', text: '冷凍庫の番人は、冷たい風を吹き出したあとに隙ができます。その時を狙ってください。' },
           { name: '', text: '（ぷかぷかいかの加護で、少し回復した。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { tone: 'normal', label: '海の流れって 何？', reaction: [
-          { name: 'まぐろ一太刀', text: '城の周りの潮の流れだ。逆らうと押し戻される。' },
-          { name: 'ぷかぷかいか', text: 'これは、海辺で摘んだ野いちごです。' },
+        { tone: 'normal', label: '星くずの流れって 何？', reaction: [
+          { name: 'まぐろ一太刀', text: 'ステーションの周りを流れる星くずだ。逆らうと押し戻される。' },
+          { name: 'ぷかぷかいか', text: 'これは、星空で摘んだ野いちごです。' },
         ], reward: { kind: 'berries', n: 3 } },
         { tone: 'funny', label: 'ぷかぷかいかって きれいだね', reaction: [
           { name: 'ぷかぷかいか', text: 'あら、ありがとうございます。' },
@@ -12682,7 +12694,7 @@ const MONSTER_DIALOGUES: Record<number, {
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'ぷかぷかいか', text: '海の流れに、気をつけてくださいね。' },
+        { name: 'ぷかぷかいか', text: '星くずの流れに、気をつけてくださいね。' },
         { name: 'まぐろ一太刀', text: '隙を狙うんだ。' },
       ],
     },
@@ -14296,6 +14308,10 @@ function spawnTakeoEnemy(x: number, z: number): void {
  * 見つからなければ null(会話演出は出さず、従来どおり会話だけ流す)。
  */
 function bossDialogueTypeIdxForStage(stageNo: number): number | null {
+  // 2026/12/24 修正(リリース前チェック): ステージ17のフィールド配置は仮の姿
+  // 寄生虫ビブリオ(idx68)だが、STAGE_BOSS_TYPE_IDX[17] は最終形態のこりび菌王
+  // (idx54)のため、向かい合う会話の相手が見つからず出ていなかった。
+  if (stageNo === 17) return 68;
   const map = (typeof window !== 'undefined' && window.STAGE_BOSS_TYPE_IDX) ? window.STAGE_BOSS_TYPE_IDX : null;
   if (map && typeof map[stageNo] === 'number') return map[stageNo];
   if (stageNo === 11 && typeof window !== 'undefined' && Array.isArray(window.ENEMY_TYPES)) {
@@ -14329,12 +14345,12 @@ function buildBossDialoguePreviewMesh(stageNo: number): { mesh: any; name: strin
     // 大きさは spawnBoss() と同じ決まり(おにぎりロード・おこげ龍は巨大なまま)
     const isFieldGiantBoss = baseType.name === 'おにぎりロード' || baseType.name === 'バーガーファイター';
     const isFieldDragonBoss = baseType.name === ((window as any).DRAGON_TYPE_NAME || 'おこげ龍');
-    const targetHeight = isFieldDragonBoss ? 4.6
+    const targetHeight = isFieldDragonBoss ? 4.0 // 2026/12/24: spawnBoss と同じ決まりへそろえた(旧4.6)
       : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number' ? window.ONIGIRI_LORD_GIANT_HEIGHT : 4.3)
       : (typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number' ? window.FIELD_BOSS_TARGET_HEIGHT : 3.6);
     // 2026/12/19 サイズ感点検: バーガーは腕の幅が大きいため幅上限5.6(おにぎりロード7.6より控えめ)。
     // 横に広い素材ボスは LIBRARY_BOSS_FIELD_SPAN で広げる。spawnBoss と同じ決まりにする。
-    const maxSpan = isFieldDragonBoss ? 6.2
+    const maxSpan = isFieldDragonBoss ? 5.2 // 2026/12/24: spawnBoss と同じ決まりへそろえた(旧6.2)
       : baseType.name === 'バーガーファイター' ? 5.6
       : isFieldGiantBoss ? (typeof window.ONIGIRI_LORD_GIANT_SPAN === 'number' ? window.ONIGIRI_LORD_GIANT_SPAN : 7.6)
       : LIBRARY_BOSS_FIELD_SPAN[baseType.name]

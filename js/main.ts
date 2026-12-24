@@ -1475,8 +1475,11 @@ function updateBossArenaIntroDialogue(): void {
     // 2026/12/20 修正(全体バグ点検): 撃破記録は種族名で入るため、話者名
     // (ステージ17は「寄生虫ビブリオ」)ではなくボス本人の種族名
     // (「のこりび菌王」)で引く。話者名で引くと再戦セリフが出なかった。
-    const rematchBossName = ((boss as any).type && (boss as any).type.name)
+    const rematchBossNameRaw = ((boss as any).type && (boss as any).type.name)
       || (lines && lines[0] ? lines[0].name : '');
+    // 2026/12/24 修正: ステージ17の配置名は仮の姿「寄生虫ビブリオ」だが
+    // 撃破記録は最終形態「のこりび菌王」で入るため、記録名へ寄せる。
+    const rematchBossName = rematchBossNameRaw === '寄生虫ビブリオ' ? 'のこりび菌王' : rematchBossNameRaw;
     const defeatCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
       ? (loreBossDefeatCounts[String(rematchBossName).replace(/^怒りの/, '')] || 0) : 0;
     if (defeatCount < 1) return;

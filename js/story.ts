@@ -843,10 +843,9 @@ if (dialogueBoxEl) {
   });
 }
 
-// 会話中は決定キーでも読み進められるようにする。初回のタケオ講座では
-// キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
-window.addEventListener('keydown', (e: KeyboardEvent) => {
-  if (!dialogueOpen) return;
+// 2026/12/24修正(周S): 共有クイズモーダル表示中のキー操作。
+// 表示中なら true を返し、会話送りへ進ませない。
+function handleShrineQuizKey(e: KeyboardEvent): boolean {
   // 2026/12/24修正(周S): 共有クイズモーダル表示中は会話送りではなく
   // 選択肢の焦点移動/決定として扱う(会話ボックス内選択肢の周D対応と同系統)。
   // 以前はEnter/Space/Zが会話送りに食われ、キーボードでは選べなかった。
@@ -862,7 +861,7 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
         }
         return true;
       });
-    if (!btns.length) return;
+    if (!btns.length) return true;
     const key = e.key.toLowerCase();
     if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright' || key === 'tab') {
       e.preventDefault();
@@ -873,17 +872,25 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
         : btns[(idx + (back ? btns.length - 1 : 1)) % btns.length];
       next?.focus();
       if (typeof window.SFX !== 'undefined' && window.SFX && typeof window.SFX.cursor === 'function') window.SFX.cursor();
-      return;
+      return true;
     }
     if (['z', 'enter', ' '].includes(key)) {
       e.preventDefault();
       e.stopPropagation();
       const focused = document.activeElement as HTMLButtonElement | null;
       if (focused && btns.includes(focused)) focused.click();
-      return;
+      return true;
     }
-    return;
+    return true;
   }
+  return false;
+}
+
+// 会話中は決定キーでも読み進められるようにする。初回のタケオ講座では
+// キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
+window.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (!dialogueOpen) return;
+  if (handleShrineQuizKey(e)) return;
   // 2026/12/24修正(周D): 選択肢表示中はキーボードでも選べるようにする。
   // 旧: Tabで選択肢へ焦点を当てても、この会話送りが preventDefault して
   // ボタンのクリックを潰し、矢印キーは後ろの画面のボタンを動かしていた。

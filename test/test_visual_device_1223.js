@@ -23,7 +23,7 @@ for (const m of block.matchAll(/^\s+(\d+):\s+\{([^}]+)\}/gm)) {
   const body = m[2];
   if (!body.includes('skyTop')) continue;
   const num = (k) => { const x = body.match(new RegExp(k + ': ([0-9.]+)')); return x ? Number(x[1]) : null; };
-  themes.push({ stage: Number(m[1]), fogNear: num('fogNear') ?? 6, fogFar: num('fogFar') ?? 14, body });
+  themes.push({ stage: Number(m[1]), fogNear: num('fogNear') ?? 9, fogFar: num('fogFar') ?? 22, body });
 }
 check('テーマが20件以上ある', themes.length >= 20);
 for (const t of themes) {
@@ -31,6 +31,7 @@ for (const t of themes) {
   check(`ステージ${t.stage}: 距離10の霧係数が0.1以下(${fogAt10.toFixed(2)})`, fogAt10 <= 0.1);
   check(`ステージ${t.stage}: 霧は遠景演出として残る`, t.fogFar > t.fogNear);
 }
+check('既定テーマも霧9〜22で沈まない', /STAGE_SKY_THEME_DEFAULT[^}]*fogNear: 9, fogFar: 22/.test(block) && !scene.includes('fogNear ?? 6'));
 check('ステージ2の地平線は茶色ボスと分離する明るさ', block.includes("skyHorizon: '#7a4e2a'"));
 check('ステージ5の地平線を持ち上げた', block.includes("skyHorizon: '#5a2a8a'"));
 check('ステージ7の地平線と光を持ち上げた', block.includes("skyHorizon: '#7a2410'") && block.includes('hemiIntensity: 0.78, sunColor: \'#ff9a5a\', sunIntensity: 0.6'));

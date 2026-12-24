@@ -66,7 +66,7 @@ check('被弾ののけぞりを短く重ねる',
   dragon.includes('-0.35 * Math.exp(-opts.hitElapsedMs / 180)'));
 check('reduced-motionでは振幅0.35倍',
   dragon.includes('const DRAGON_SPINE_REDUCED_AMP = 0.35;')
-  && dragon.includes('reducedMotion ? DRAGON_SPINE_REDUCED_AMP : 1'));
+  && dragon.includes('dragonReducedMotion() ? DRAGON_SPINE_REDUCED_AMP : 1'));
 
 console.log('--- 加算の作法・不変条件 ---');
 check('骨を捕捉しMixer更新後に加算、止まったフレームでは前回分を引く',

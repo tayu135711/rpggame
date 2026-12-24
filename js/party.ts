@@ -233,6 +233,13 @@ const TRAINER: Fighter = {
  * = 「腐らない」がそのまま彼の個性として活きる。
  */
 function recruitTakeoPermanently(): Fighter {
+  // 2026/12/24修正(周M・報酬経路): 加入フラグ(takeoRecruited)だけが欠けた
+  // 旧セーブでステージ12を再クリアすると、パーティ/ボックスにいるタケオと
+  // 別に2体目が加入し得た。桜餅(recruitSweetPotatoPermanently)と同じく
+  // 実在を確認して、既にいればその個体を返す(二重加入防止)。
+  const existingTakeo = party.find(f => f.isTakeoAlly)
+    || (typeof box !== 'undefined' && Array.isArray(box) ? box.find(f => f.isTakeoAlly) : undefined);
+  if (existingTakeo) return existingTakeo;
   const fighters: Fighter[] = [TRAINER, ...party];
   const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
   const avgMaxHp = Math.max(20, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));

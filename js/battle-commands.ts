@@ -3876,6 +3876,37 @@ function lateStageTrashExpMult(e: BattleEnemy): number {
   return (window as any).lateStageExpMult(typeof currentStageNo === 'number' ? currentStageNo : null);
 }
 
+/**
+ * 2026/12/24修正(周M・報酬経路): けいけんブーストの消費を「勝利リザルト表示時」
+ * から「その戦闘で最初に経験値を得た時点」へ移す。従来は敵を倒して経験値を
+ * 得たあと逃げる/全滅する/リタイアすると、ブーストが減らないまま経験値だけ
+ * 2倍・3倍で残り、1回ぶんで何戦でも稼げた。消費は1戦闘に1回だけ
+ * (expBoostConsumedKind に種類を覚え、同じ戦闘の2体目以降も同じ倍率で
+ * 経験値を得られる)。経験値0の敵(分身・召喚など)だけでは消費しない。
+ * 倍率・残り戦数の数値自体は変えない。
+ */
+function resolveExpBoostForBattle(willGainExp: boolean): { mult: number; gold: boolean } {
+  const w = window as any;
+  const kind = w.expBoostConsumedKind as ('gold' | 'normal' | null | undefined);
+  if (kind === 'gold') return { mult: typeof w.EXP_BOOST_GOLD_MULT === 'number' ? w.EXP_BOOST_GOLD_MULT : 3, gold: true };
+  if (kind === 'normal') return { mult: typeof w.EXP_BOOST_MULT === 'number' ? w.EXP_BOOST_MULT : 2, gold: false };
+  if (!willGainExp || typeof consumables === 'undefined' || !consumables) return { mult: 1, gold: false };
+  if (consumables.expBoostGoldBattles > 0) {
+    consumables.expBoostGoldBattles--;
+    w.expBoostConsumedKind = 'gold';
+    if (typeof w.saveGame === 'function') w.saveGame(false);
+    return { mult: typeof w.EXP_BOOST_GOLD_MULT === 'number' ? w.EXP_BOOST_GOLD_MULT : 3, gold: true };
+  }
+  if (consumables.expBoostBattles > 0) {
+    consumables.expBoostBattles--;
+    w.expBoostConsumedKind = 'normal';
+    if (typeof w.saveGame === 'function') w.saveGame(false);
+    return { mult: typeof w.EXP_BOOST_MULT === 'number' ? w.EXP_BOOST_MULT : 2, gold: false };
+  }
+  return { mult: 1, gold: false };
+}
+window.resolveExpBoostForBattle = resolveExpBoostForBattle;
+
 /** 敵を倒したときの共通処理 (経験値・コイン獲得・ステージクリア判定) */
 /**
  * 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備のドロップ抽選。
@@ -3964,11 +3995,10 @@ function handleEnemyDefeated(e: BattleEnemy): void {
       : 1);
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍。
   // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを優先する
-  const expBoostGoldActive = (typeof consumables !== 'undefined' && consumables.expBoostGoldBattles > 0);
-  const expBoostMult = expBoostGoldActive
-    ? ((typeof window.EXP_BOOST_GOLD_MULT === 'number') ? window.EXP_BOOST_GOLD_MULT : 3)
-    : ((typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
-      ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1);
+  const expBoostBase = ((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1);
+  const expBoost = (typeof resolveExpBoostForBattle === 'function') ? resolveExpBoostForBattle(expBoostBase > 0) : { mult: 1, gold: false };
+  const expBoostGoldActive = expBoost.gold;
+  const expBoostMult = expBoost.mult;
   const gainedExp = Math.round(((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
   if (expBoostMult > 1) log(expBoostGoldActive ? 'けいけんブースト・ゴールド！ けいけんちが 3倍になった！' : 'けいけんブースト！ けいけんちが 2倍になった！');
   if (e.isDiscountSticker) log(`${e.discountTier === '50' ? '半額' : '3割引き'}！ 経験値${rareExpMult * 100}％！`);
@@ -4276,11 +4306,10 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
         : 1);
     // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍(総攻撃・連携で倒したときも同じ)。
     // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを優先する
-    const expBoostGoldActive = (typeof consumables !== 'undefined' && consumables.expBoostGoldBattles > 0);
-    const expBoostMult = expBoostGoldActive
-      ? ((typeof window.EXP_BOOST_GOLD_MULT === 'number') ? window.EXP_BOOST_GOLD_MULT : 3)
-      : ((typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
-        ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1);
+    const expBoostBase = ((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1);
+    const expBoost = (typeof resolveExpBoostForBattle === 'function') ? resolveExpBoostForBattle(expBoostBase > 0) : { mult: 1, gold: false };
+    const expBoostGoldActive = expBoost.gold;
+    const expBoostMult = expBoost.mult;
     const gainedExp = Math.round(((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
     // 2026/12/03 修正(小バグB8): ログ・リザルトには食中毒の倍率を掛けたあとの値を出す。
     // gainExp() の中で倍率を掛けるため、掛ける前の値だと実際に増えた量と合わない。

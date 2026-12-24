@@ -2956,6 +2956,10 @@ function reportStageTelemetry(event: string): void {
 (window as any).reportStageTelemetry = reportStageTelemetry;
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
+  // 周S: NPCのそばで戦闘が始まると「話す」/村の案内ヒントが戦闘画面に残っていた
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
+  const villageHintEl = document.getElementById('village-town-hint');
+  if (villageHintEl) { villageHintEl.style.opacity = '0'; villageHintEl.style.pointerEvents = 'none'; }
   battleRetireInProgress = false; // 2026/12/09 追加(戦闘リタイア): 前の戦闘のリタイア状態を持ち越さない
   arenaBattleHalted = false; // 2026/12/16 修正(loop6): 前のアリーナ確定停止を持ち越さない
   // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/

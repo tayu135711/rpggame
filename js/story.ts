@@ -384,7 +384,8 @@ if (typeof window !== 'undefined') (window as any).isDialogueStartPending = isDi
 
 /** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果・金の宝箱の発表バナーを表示中か */
 function isBattleResultUiOpen(): boolean {
-  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration', 'golden-chest-fx'].some(id => {
+  // 周S: 共有クイズ/結果モーダル表示中に来た会話も、裏に積んで消さず閉じてから出す
+  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration', 'golden-chest-fx', 'shrine-quiz-modal', 'shrine-result-modal'].some(id => {
     const el = document.getElementById(id);
     if (!el) return false;
     // どちらも JS が style.display を 'flex' にして表示する(class で開くものは .show)
@@ -492,8 +493,19 @@ function localizeDialogueKeyText(text: string): string {
     .split('Bキー（ShiftでもOK）か、マウスの左ボタンを押しながら移動').join('画面を押しながらスティックで移動');
 }
 
+function isShrineQuizModalOpen(): boolean {
+  const modal = document.getElementById('shrine-quiz-modal');
+  return !!modal && modal.style.display === 'flex';
+}
+
 /** 次の行へ進む。もう無ければ会話を終了してコールバックを呼ぶ */
 function advanceDialogue(): void {
+  // 2026/12/24修正(周S): 共有クイズモーダル(ペア返事/掲示板/隠し部屋/
+  // 荷物仕分け/回廊)は dialogueOpen を立てて開くが、会話キューは空のため
+  // 決定キーで advanceDialogue が走ると会話終了扱いになり、モーダルが
+  // 開いたままロックだけ解けてNPCの向き復帰などが裏で進んでいた。
+  // モーダル表示中は会話送りをしない(選択は下のキーボード処理/クリック)。
+  if (isShrineQuizModalOpen()) return;
   // 2026/12/05 追加: 選択肢の表示中は、クリックや決定キーで会話を送らない(選ぶまで止める)
   if (dialogueChoiceOpen) {
     // 2026/12/08 追加: 選択肢ボタンが消えているのに開いたままの状態では会話が永久に止まる。
@@ -831,10 +843,54 @@ if (dialogueBoxEl) {
   });
 }
 
+// 2026/12/24修正(周S): 共有クイズモーダル表示中のキー操作。
+// 表示中なら true を返し、会話送りへ進ませない。
+function handleShrineQuizKey(e: KeyboardEvent): boolean {
+  // 2026/12/24修正(周S): 共有クイズモーダル表示中は会話送りではなく
+  // 選択肢の焦点移動/決定として扱う(会話ボックス内選択肢の周D対応と同系統)。
+  // 以前はEnter/Space/Zが会話送りに食われ、キーボードでは選べなかった。
+  if (isShrineQuizModalOpen()) {
+    const modal = document.getElementById('shrine-quiz-modal')!;
+    const btns = Array.from(modal.querySelectorAll<HTMLButtonElement>('button'))
+      .filter((btn) => {
+        if (btn.disabled) return false;
+        let el: HTMLElement | null = btn;
+        while (el && el !== modal) {
+          if (el.style && el.style.display === 'none') return false;
+          el = el.parentElement;
+        }
+        return true;
+      });
+    if (!btns.length) return true;
+    const key = e.key.toLowerCase();
+    if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright' || key === 'tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+      const back = key === 'arrowup' || key === 'arrowleft' || (key === 'tab' && e.shiftKey);
+      const next = idx < 0 ? (back ? btns[btns.length - 1] : btns[0])
+        : btns[(idx + (back ? btns.length - 1 : 1)) % btns.length];
+      next?.focus();
+      if (typeof window.SFX !== 'undefined' && window.SFX && typeof window.SFX.cursor === 'function') window.SFX.cursor();
+      return true;
+    }
+    if (['z', 'enter', ' '].includes(key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const focused = document.activeElement as HTMLButtonElement | null;
+      if (focused && btns.includes(focused)) focused.click();
+      return true;
+    }
+    return true;
+  }
+  return false;
+}
+
 // 会話中は決定キーでも読み進められるようにする。初回のタケオ講座では
 // キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
 window.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!dialogueOpen) return;
+  if (handleShrineQuizKey(e)) return;
   // 2026/12/24修正(周D): 選択肢表示中はキーボードでも選べるようにする。
   // 旧: Tabで選択肢へ焦点を当てても、この会話送りが preventDefault して
   // ボタンのクリックを潰し、矢印キーは後ろの画面のボタンを動かしていた。

@@ -46,7 +46,7 @@ const near = (a, b, eps = 1e-12) => Math.abs(a - b) < eps;
     css.includes('animation: goldenChestFxBannerIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both,')
     && css.includes('goldenChestFxBannerOut 1.75s ease-out forwards;')
     && css.includes('animation: goldenChestFxLife 1.75s ease-out forwards;')
-    && maze.includes('}, 1750);'));
+    && maze.includes('}, 1750, typeof chestPresentationHeldByMenu'));
   // reduced-motion停止・縦持ちpausedは既存指定がバナー全体に効く
   check('1 reduced停止/縦持ちpausedの対象にバナーが入る',
     css.includes('#golden-chest-fx-banner,')

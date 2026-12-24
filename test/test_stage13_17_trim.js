@@ -76,7 +76,7 @@ check('17石像: 未読は消えたまま・既読で暖色',
   && statue.includes('if (flagsAtSpawn && flagsAtSpawn[flag]) lightPedestalLamp();')
   && statue.includes('lightPedestalLamp(); // 読んだ石像の台座の灯りを暖色にする'));
 check('17石像: 既読フラグと宝箱IDは不変',
-  s1416.includes('`stage17StatueRead${statueIndex + 1}`')
+  s1416.includes('`stage17StatueRead${flagIndex + 1}`')
   && s1416.includes("const STAGE17_CHEST_ID = 'stage17-road-chest'")
   && s1416.includes("const STAGE17_HIDDEN_ID = 'hidden-17-road'"));
 

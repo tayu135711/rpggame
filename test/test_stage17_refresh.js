@@ -57,7 +57,7 @@ check('色の混ぜ方: 端点は元の色そのまま', lerp(0x112233, 0x445566
 // ---- 石像の回想会話 ----
 const statueLabels = [];
 const statueMemories = [];
-for (let idx = 0; idx < 14; idx++) {
+for (let idx = 0; idx < 15; idx++) {
   const lines = statueDialogue('テストボス', idx);
   const choice = lines.find((l) => l && Array.isArray(l.choice));
   check(`石像${idx + 1}: 3択が真面目/普通/面白の順`,
@@ -76,10 +76,22 @@ for (let idx = 0; idx < 14; idx++) {
   if (choice) statueLabels.push(...choice.choice.map((c) => c.label));
   statueMemories.push(String(lines[0]));
 }
-check('石像14体: 選択肢ラベル42件がすべて石像ごとに違う',
-  statueLabels.length === 42 && new Set(statueLabels).size === 42);
-check('石像14体: 回想文も石像ごとに違う',
-  new Set(statueMemories).size === 14);
+check('石像15体: 選択肢ラベル45件がすべて石像ごとに違う',
+  statueLabels.length === 45 && new Set(statueLabels).size === 45);
+check('石像15体: 回想文も石像ごとに違う',
+  new Set(statueMemories).size === 15);
+// 2026/12/24 点検: ステージ11バーガーファイターの石像が抜けていた。
+// ステージ10は証の祭壇(ボスなし)なので、歴代ボスは1〜9・11〜16の15体。
+check('石像: ステージ11バーガーファイター(idx95)が並びに入る',
+  src.includes('const bossStages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16];')
+  && src.includes('const idx = stageNo === 11 ? 95'));
+check('石像: ステージ3の回想はココナッツ大将軍(メロンの文が残っていない)',
+  statueMemories[2].includes('ヤシの木の将軍')
+  && !statueMemories.join('').includes('メロン'));
+check('石像: ステージ11の回想はバーガーファイターの拳',
+  statueMemories[9].includes('バンズ') && statueMemories[9].includes('拳'));
+check('石像: 既読フラグ番号は従来維持(新規は15番・12以降はずらさない)',
+  src.includes('const flagIndex = stageNo === 11 ? bossStages.length - 1 : (stageNo > 11 ? i - 1 : i);'));
 // 薄い会話選択肢3か所は外し、セリフ自体は残す(2026/12/14 全ステージ点検)
 const stage7Src = read('js/maze-stage7.ts');
 const stage8Src = read('js/maze-stage8.ts');
@@ -92,9 +104,9 @@ check('薄い選択肢: ステージ8「焼き色の棚」は選択肢なし・�
 check('薄い選択肢: ステージ8「窯の置物」は選択肢なし・セリフあり',
   !stage8Src.includes("choiceTitle: '窯の置物のメモ'")
   && stage8Src.includes('窯の置物を見つけた！ 島に飾れる家具だ。'));
-check('全部読んだ判定', allRead(14, 14) === true && allRead(13, 14) === false && allRead(0, 0) === false);
+check('全部読んだ判定', allRead(15, 15) === true && allRead(14, 15) === false && allRead(0, 0) === false);
 check('全部読んだときの限定会話がある', storySrc.includes('stage17StatueAllRead: ['));
-check('石像の既読は storyFlags に保存される', src.includes('stage17StatueRead${statueIndex + 1}'));
+check('石像の既読は storyFlags に保存される', src.includes('stage17StatueRead${flagIndex + 1}'));
 
 // ---- 宝箱と隠し ----
 check('隠しの金箱は★4上限の対象(hidden-17-road-chest)',

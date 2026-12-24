@@ -2438,6 +2438,9 @@ function animate() {
     // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
     // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
     if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
+    // 2026/12/24修正(周I終了後状態): 金箱ショーケースも蓋・喜びと
+    // 同じく会話・メニュー中に進める(金箱だけ凍結していた)。
+    if (typeof (window as any).updateGoldenChestShowcase === 'function') (window as any).updateGoldenChestShowcase(dt);
     // 2026/12/16 追加(モーション点検ループ14): ステージ5暗転の復帰・石像発光は
     // 会話が開いた直後に始まるため、表示の寄せだけ会話中も進める(判定は止めたまま)。
     if (typeof (window as any).updateStage5SpiritLightVisuals === 'function') (window as any).updateStage5SpiritLightVisuals(dt);
@@ -2456,6 +2459,23 @@ function animate() {
     // タイマーを進める(メニュー・会話・戦闘中は関数側で保留する)。
     // ルーレット等は同じ関数側の保留判定で止まったままになる。
     if (typeof (window as any).updateClownFieldTimers === 'function') (window as any).updateClownFieldTimers(dt);
+    // 2026/12/24修正(周I終了後状態): 歩きながら話しかけ・ゲート確認・
+    // メニューを開くと主人公と仲間が歩行姿勢のまま静止していた。
+    // 位置・判定は止めたまま、待機姿勢への復帰と表示だけ進める。
+    // ボス会話の滑り込みは後段の updateCamera が上書きする。
+    if (typeof player !== 'undefined' && player) {
+      if (typeof updateWalkAnimation === 'function') updateWalkAnimation(player, dt, false);
+      // 入場・会話で外から向きを変えられた分をミニマップ用変数へ取り込む
+      // (宝箱の喜びでカメラを向いている間は基準の向きを保つ)
+      if (!(player.userData && player.userData.chestOpenAnim)
+        && typeof player.rotation?.y === 'number') {
+        playerAngle = player.rotation.y;
+        window.playerAngle = playerAngle;
+      }
+    }
+    if (typeof (window as any).updateFieldFollowersIdle === 'function') {
+      (window as any).updateFieldFollowersIdle(dt);
+    }
     if (typeof window.updateCharacterPresentation === 'function' && typeof player !== 'undefined' && player) {
       window.updateCharacterPresentation(player, performance.now());
     }

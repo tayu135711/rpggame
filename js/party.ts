@@ -1828,6 +1828,38 @@ function snapFieldFollowersBehindPlayer(): void {
 }
 (window as any).snapFieldFollowersBehindPlayer = snapFieldFollowersBehindPlayer;
 
+/**
+ * 会話・確認・メニューで操作が止まっている間の追従仲間の待機復帰
+ * (2026/12/24修正・周I終了後状態)。位置と判定は動かさず、歩行姿勢を
+ * 基準へ戻し、呼吸・まばたき・素材クリップと向きの寄せだけ進める。
+ * 以前は主人公・村人・トレーナーだけ動いて仲間が歩行姿勢のまま
+ * 静止し、入場直後の会話では前の向きのまま固まっていた。
+ */
+function updateFieldFollowersIdle(dt: number): void {
+  const leader = (typeof player !== 'undefined' && player) ? player : (window as any).player;
+  // 宝箱の喜びで主人公だけカメラを向いている間、仲間まで回らないよう
+  // 基準の向き(playerAngle)を優先する。入場直後は main 側が先に同期する。
+  let leaderAngle = typeof (window as any).playerAngle === 'number'
+    ? (window as any).playerAngle : (leader?.rotation?.y ?? 0);
+  for (const model of fieldPartyModels) {
+    if (!model || model.visible === false) continue;
+    let angleDelta = leaderAngle - model.rotation.y;
+    angleDelta = Math.atan2(Math.sin(angleDelta), Math.cos(angleDelta));
+    model.rotation.y += angleDelta * followerDampK(FIELD_FOLLOW_MOTION.turnRate, dt);
+    if (typeof window.updateCharacterPresentation === 'function') {
+      window.updateCharacterPresentation(model, performance.now());
+    }
+    updateFollowerWalkMotion(model, dt || 0.016, 0);
+    const stairY = typeof model.userData._stairY === 'number' ? model.userData._stairY : 0;
+    const followerEnvSec = (typeof (window as any).fieldEnvTimeSec === 'function')
+      ? (window as any).fieldEnvTimeSec() : performance.now() / 1000;
+    model.position.y = stairY + (model.userData._followWalkBob || 0)
+      + (0.5 + 0.5 * Math.sin(followerEnvSec * 2.5 + model.id)) * 0.02;
+    leaderAngle = model.rotation.y;
+  }
+}
+(window as any).updateFieldFollowersIdle = updateFieldFollowersIdle;
+
 let followerPrevPlayerX = NaN;
 let followerPrevPlayerZ = NaN;
 let followerLeaderSpeed = 0;

@@ -4487,6 +4487,8 @@ titleScreenEl?.addEventListener('pointerdown', (e: PointerEvent) => {
 document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!titleScreenOpen || titleMenuOpen) return;
   if (window.confirmDialogOpen) return;
+  // 2026/12/24修正(周D): 会話が手前にある間は後ろのタイトルを開かない
+  if ((window as any).dialogueOpen) return;
   if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
   if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -4549,6 +4551,8 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   // 2026/12/06 追加(タイトル作り込み): メニューが開く前の矢印キーは「メニューを開く」側で処理する
   if (!titleMenuOpen) return;
   if (window.confirmDialogOpen) return;
+  // 2026/12/24修正(周D): 会話選択肢の矢印操作で後ろのタイトル選択を動かさない
+  if ((window as any).dialogueOpen) return;
   if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
   // 非表示(セーブなし時の「つづきから」)には止まらない
   const items = Array.from(document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn')).filter(b => !b.disabled && !b.hidden);

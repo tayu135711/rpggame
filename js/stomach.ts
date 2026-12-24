@@ -540,6 +540,22 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   const key = event.key.toLowerCase();
   // 2026/12/10 誤タップ点検: 決定キーはフォーカス中のボタンを実行する(初期は「やめる」)。
   // 矢印キーで「食べる」へ移せる。決定キーの連打で仲間を食べてしまう事故を防ぐ。
+  // 2026/12/24修正(周D): パネル背景クリック等でフォーカスが外れると決定キーが
+  // 「食べる」になっていた。初期選択どおり安全側(やめる)へ倒し、Tabも中で循環させる。
+  if (key === 'tab') {
+    event.preventDefault();
+    event.stopPropagation();
+    // 「今日はもう表示しない」チェックも循環に入れる(キーボードで届かなくしない)
+    const stops = [eatConfirmSkipBox, btnEatNo, btnEatYes]
+      .filter((el): el is HTMLElement => !!el
+        && (el !== eatConfirmSkipBox || (eatConfirmSkipRow?.style.display !== 'none')));
+    const idx = stops.indexOf(document.activeElement as HTMLElement);
+    const next = event.shiftKey
+      ? stops[idx <= 0 ? stops.length - 1 : idx - 1]
+      : stops[idx < 0 || idx === stops.length - 1 ? 0 : idx + 1];
+    next?.focus();
+    return;
+  }
   if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
     event.preventDefault();
     event.stopPropagation();
@@ -547,10 +563,12 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
     ((focusedNo ? btnEatYes : btnEatNo) as HTMLButtonElement | null)?.focus();
     return;
   }
+  // チェックボックスに焦点があるときのSpaceはチェックの付け外しに使う
+  if (key === ' ' && document.activeElement === eatConfirmSkipBox) return;
   if (key === 'enter' || key === 'z' || key === ' ') {
     event.preventDefault();
     event.stopPropagation();
-    ((document.activeElement === btnEatNo ? btnEatNo : btnEatYes) as HTMLButtonElement | null)?.click();
+    ((document.activeElement === btnEatYes ? btnEatYes : btnEatNo) as HTMLButtonElement | null)?.click();
   } else if (key === 'escape' || key === 'x') {
     event.preventDefault();
     event.stopPropagation();

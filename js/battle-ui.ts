@@ -3861,6 +3861,14 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   const key = event.key.toLowerCase();
   // 2026/12/10 誤タップ点検: 決定キーはフォーカス中のボタンを実行する(初期は「やめる」)。
   // 矢印キーで「つかう」へ移せる。戦闘中の決定キー連打でダイヤを誤消費しないようにする。
+  // 2026/12/24修正(周D): パネル背景クリック等でフォーカスが外れると決定キーが
+  // 「つかう」になっていた。初期選択どおり安全側(やめる)へ倒し、Tabも中で循環させる。
+  if (key === 'tab') {
+    event.preventDefault();
+    event.stopPropagation();
+    (document.activeElement === btnDiamondConfirmNo ? btnDiamondConfirmYes : btnDiamondConfirmNo)?.focus();
+    return;
+  }
   if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
     event.preventDefault();
     event.stopPropagation();
@@ -3870,7 +3878,7 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (key === 'enter' || key === 'z' || key === ' ') {
     event.preventDefault();
     event.stopPropagation();
-    (document.activeElement === btnDiamondConfirmNo ? btnDiamondConfirmNo : btnDiamondConfirmYes)?.click();
+    (document.activeElement === btnDiamondConfirmYes ? btnDiamondConfirmYes : btnDiamondConfirmNo)?.click();
   } else if (key === 'escape' || key === 'x') {
     event.preventDefault();
     event.stopPropagation();

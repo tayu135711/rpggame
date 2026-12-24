@@ -834,7 +834,37 @@ if (dialogueBoxEl) {
 // 会話中は決定キーでも読み進められるようにする。初回のタケオ講座では
 // キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
 window.addEventListener('keydown', (e: KeyboardEvent) => {
-  if (!dialogueOpen || !['z', 'enter', ' '].includes(e.key.toLowerCase())) return;
+  if (!dialogueOpen) return;
+  // 2026/12/24修正(周D): 選択肢表示中はキーボードでも選べるようにする。
+  // 旧: Tabで選択肢へ焦点を当てても、この会話送りが preventDefault して
+  // ボタンのクリックを潰し、矢印キーは後ろの画面のボタンを動かしていた。
+  // 選択肢が出た直後は自動で焦点を当てない(決定キー連打の誤選択防止)。
+  // 矢印/Tabで焦点を移し、決定キーで焦点の選択肢を選ぶ。
+  if (dialogueChoiceOpen) {
+    const key = e.key.toLowerCase();
+    const btns = Array.from(document.querySelectorAll<HTMLButtonElement>('.dialogue-choice-btn'));
+    if (!btns.length) return;
+    if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright' || key === 'tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+      const back = key === 'arrowup' || key === 'arrowleft' || (key === 'tab' && e.shiftKey);
+      const next = idx < 0 ? (back ? btns[btns.length - 1] : btns[0])
+        : btns[(idx + (back ? btns.length - 1 : 1)) % btns.length];
+      next?.focus();
+      if (typeof window.SFX !== 'undefined' && window.SFX && typeof window.SFX.cursor === 'function') window.SFX.cursor();
+      return;
+    }
+    if (['z', 'enter', ' '].includes(key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const focused = document.activeElement as HTMLButtonElement | null;
+      if (focused && btns.includes(focused)) focused.click();
+      return;
+    }
+    return;
+  }
+  if (!['z', 'enter', ' '].includes(e.key.toLowerCase())) return;
   // 2026/12/07 追加(ロード画面の見直し): ロード画面の最低表示中は会話を進めない
   // (見えていない会話がキー入力で進んでしまうのを防ぐ)。
   if (typeof (window as any).isTransitionLoadingVisible === 'function'

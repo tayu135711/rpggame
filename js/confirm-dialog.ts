@@ -37,16 +37,14 @@ interface ConfirmDialogOptions {
   warning?: string; // 2026/12/13追加: 赤く表示する警告行(裏ボスの推奨レベルなど)
   yesLabel?: string;
   noLabel?: string;
-  // 2026/12/03 注記(小バグE4・仕様として記録): initialFocus は「最初にフォーカスする
-  // ボタン」(見た目の選択状態)だけを決める。キーボードの Enter / Z / Space は、
-  // 共有の「Enter=決定」のルールで常に「はい」を実行するため、initialFocus:'no' でも
-  // キーボード決定は「いいえ」にならない。誤って「はい」を押すのを防ぐ目的なら、
-  // initialFocus ではなく別の確認手段が必要。共有ルールはここでは触らない。
+  // initialFocus は「最初にフォーカスするボタン」を決める。決定キー(Enter/Z/Space)は
+  // フォーカス中のボタンを実行する(2026/12/24 周Dで通常確認も統一)。ただし
+  // フォーカスが外れたときの倒し先は keyboardFollowsFocus で決まる(下記)。
   initialFocus?: 'yes' | 'no';
-  // 2026/12/08 追加: true のとき、キーボード決定(Enter/Z/Space)はフォーカス中の
-  // ボタンを実行し、矢印キーでフォーカスを移せる。取り返しのつかない確認
-  // (はじめから等)で、初期フォーカスの「やめる」が決定キーでも効くようにするため。
-  // 既定は従来どおり「決定=はい」の共有ルール。
+  // 2026/12/08 追加: true のとき、フォーカスが外れた状態で決定キーを押しても
+  // 安全側(no)を実行する。取り返しのつかない確認(はじめから等)で
+  // initialFocus:'no' と組にして使う。既定(false)はフォーカスが外れたとき
+  // 初期選択の「はい」側へ倒す。フォーカス中のボタン実行・矢印移動は共通。
   keyboardFollowsFocus?: boolean;
   onYes: () => void;
   onNo?: () => void;
@@ -180,60 +178,45 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
     if (next) next.focus();
     return;
   }
-  // keyboardFollowsFocus の確認では、矢印キーで選択を移し、決定はフォーカス側を実行する
-  if (confirmDialogKeyboardFollowsFocus) {
-    if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
-      event.preventDefault();
-      event.stopPropagation();
-      // 3つ目の選択肢があるときも矢印で届くように循環させる
-      const buttons = [btnConfirmDialogYes, btnConfirmDialogNo, btnConfirmDialogAlt]
-        .filter((b): b is HTMLElement => !!b && b.style.display !== 'none');
-      const rawIdx = buttons.indexOf(document.activeElement as HTMLElement);
-      // フォーカスが外れているときは「引き返す」位置から数える(いきなり「すすむ」へ跳ばない)
-      const idx = rawIdx >= 0 ? rawIdx : Math.max(0, buttons.indexOf(btnConfirmDialogNo as HTMLElement));
-      const dir = (key === 'arrowleft' || key === 'arrowup') ? -1 : 1;
-      const next = buttons[(idx + dir + buttons.length) % buttons.length] || btnConfirmDialogNo;
-      next?.focus();
-      return;
-    }
-    if (key === 'enter' || key === 'z' || key === ' ') {
-      event.preventDefault();
-      event.stopPropagation();
-      // 2026/12/24修正(周B): パネル背景のクリック等でフォーカスが外れた状態で
-      // 決定キーを押すと、初期選択の「引き返す」ではなく「すすむ」が実行されて
-      // いた。フォーカスがどのボタンにも無いときは安全側(no)を実行する。
-      const cb = document.activeElement === btnConfirmDialogYes ? confirmDialogYesCallback
-        : (btnConfirmDialogAlt && document.activeElement === btnConfirmDialogAlt
-          && btnConfirmDialogAlt.style.display !== 'none')
-          ? confirmDialogAltCallback : confirmDialogNoCallback;
-      closeConfirmDialog();
-      if (cb) cb();
-      return;
-    }
-    if (key !== 'escape' && key !== 'x') return;
+  // 2026/12/24修正(周D): 矢印キーでの選択移動と「決定キーは見えている選択を
+  // 実行する」を、警告確認(keyboardFollowsFocus)だけでなく通常確認にも広げる。
+  // 旧: 通常確認は Tab で「いいえ」へ移しても決定キーが常に「はい」を実行し、
+  // 見えている選択と結果が食い違っていた(ボスの間・いやしのいずみ・階段など)。
+  // フォーカスがどのボタンにも無いときだけ初期選択側へ倒す:
+  // 警告確認は安全側(no、周Bの修正を維持)、通常確認は従来どおり「はい」。
+  if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
     event.preventDefault();
     event.stopPropagation();
-    const cb = confirmDialogNoCallback;
+    // 3つ目の選択肢があるときも矢印で届くように循環させる
+    const buttons = [btnConfirmDialogYes, btnConfirmDialogNo, btnConfirmDialogAlt]
+      .filter((b): b is HTMLElement => !!b && b.style.display !== 'none');
+    if (!buttons.length) return;
+    const rawIdx = buttons.indexOf(document.activeElement as HTMLElement);
+    // フォーカスが外れているときは初期選択の位置から数える
+    const fallback = confirmDialogKeyboardFollowsFocus ? btnConfirmDialogNo : btnConfirmDialogYes;
+    const idx = rawIdx >= 0 ? rawIdx : Math.max(0, buttons.indexOf(fallback as HTMLElement));
+    const dir = (key === 'arrowleft' || key === 'arrowup') ? -1 : 1;
+    const next = buttons[(idx + dir + buttons.length) % buttons.length] || fallback;
+    next?.focus();
+    return;
+  }
+  if (key === 'enter' || key === 'z' || key === ' ') {
+    event.preventDefault();
+    event.stopPropagation();
+    const cb = document.activeElement === btnConfirmDialogYes ? confirmDialogYesCallback
+      : document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback
+      : (btnConfirmDialogAlt && document.activeElement === btnConfirmDialogAlt
+        && btnConfirmDialogAlt.style.display !== 'none')
+        ? confirmDialogAltCallback
+        : confirmDialogKeyboardFollowsFocus ? confirmDialogNoCallback : confirmDialogYesCallback;
     closeConfirmDialog();
     if (cb) cb();
     return;
   }
-  const isYes = key === 'enter' || key === 'z' || key === ' ';
-  const isNo = key === 'escape' || key === 'x';
-  if (!isYes && !isNo) return;
+  if (key !== 'escape' && key !== 'x') return;
   event.preventDefault();
   event.stopPropagation();
-  if (isYes) {
-    // フォーカスが3つ目ボタンにあるときは、そのボタンの内容を実行する
-    const altFocused = typeof btnConfirmDialogAlt !== 'undefined' && btnConfirmDialogAlt
-      && document.activeElement === btnConfirmDialogAlt
-      && btnConfirmDialogAlt.style.display !== 'none';
-    const cb = altFocused ? confirmDialogAltCallback : confirmDialogYesCallback;
-    closeConfirmDialog();
-    if (cb) cb();
-  } else {
-    const cb = confirmDialogNoCallback;
-    closeConfirmDialog();
-    if (cb) cb();
-  }
+  const cb = confirmDialogNoCallback;
+  closeConfirmDialog();
+  if (cb) cb();
 }, true);

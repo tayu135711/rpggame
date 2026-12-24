@@ -2778,7 +2778,8 @@ test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖�
   test('確認ダイアログ: マウスなしの決定/キャンセル操作がある', () => {
     const confirm = fs.readFileSync(path.join(__dirname, '..', 'js/confirm-dialog.ts'), 'utf8');
     assert(confirm.includes("key === 'enter' || key === 'z' || key === ' '"), 'Enter/Z/Spaceで決定できる');
-    assert(confirm.includes("key === 'escape' || key === 'x'"), 'Escape/Xでキャンセルできる');
+    assert(confirm.includes("key !== 'escape' && key !== 'x'"), 'Escape/Xでキャンセルできる');
+    assert(confirm.includes('document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback'), '決定キーは見えている選択を実行する(周D)');
     assert(confirm.includes('.focus()'), '開いた直後に決定ボタンへフォーカスする');
   });
 

@@ -140,10 +140,10 @@ console.log('--- ツケ上限・99こ上限(村・屋台) ---');
 console.log('--- 警告ダイアログの決定キー ---');
 {
   const cd = read('js/confirm-dialog.ts');
-  const seg = cd.slice(cd.indexOf('if (confirmDialogKeyboardFollowsFocus)'));
+  const seg = cd.slice(cd.indexOf("if (key === 'arrowleft'")); // 周Dで通常確認と統一
   check('フォーカス喪失時の決定は安全側(no)', seg.includes('document.activeElement === btnConfirmDialogYes ? confirmDialogYesCallback')
-    && seg.includes(': confirmDialogNoCallback;'));
-  check('矢印キーは引き返す位置から数える', seg.includes('buttons.indexOf(btnConfirmDialogNo'));
+    && seg.includes('confirmDialogKeyboardFollowsFocus ? confirmDialogNoCallback')) ;
+  check('矢印キーは引き返す位置から数える', seg.includes('confirmDialogKeyboardFollowsFocus ? btnConfirmDialogNo : btnConfirmDialogYes'));
 }
 
 check('npm test チェーンに登録されている', read('package.json').includes('node test/test_audit_b_gate_debt_1224.js'));

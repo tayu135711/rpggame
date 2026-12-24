@@ -252,10 +252,10 @@ console.log('--- D. 食べる/ダイヤ確認のフォーカス ---');
 {
   const stomachSrc = read('js/stomach.ts');
   check('食べる確認: 初期フォーカスは「やめる」', stomachSrc.includes('(btnEatNo as HTMLButtonElement | null)?.focus()'));
-  check('食べる確認: 決定キーはフォーカス側を実行', stomachSrc.includes('document.activeElement === btnEatNo ? btnEatNo : btnEatYes'));
+  check('食べる確認: 決定キーはフォーカス側を実行', stomachSrc.includes('document.activeElement === btnEatYes ? btnEatYes : btnEatNo'));
   const battleUiSrc = read('js/battle-ui.ts');
   check('ダイヤ確認: 初期フォーカスは「やめる」', battleUiSrc.includes('btnDiamondConfirmNo.focus()'));
-  check('ダイヤ確認: 決定キーはフォーカス側を実行', battleUiSrc.includes('document.activeElement === btnDiamondConfirmNo ? btnDiamondConfirmNo : btnDiamondConfirmYes'));
+  check('ダイヤ確認: 決定キーはフォーカス側を実行', battleUiSrc.includes('document.activeElement === btnDiamondConfirmYes ? btnDiamondConfirmYes : btnDiamondConfirmNo'));
 }
 
 // ---- E. お絵かき全消し ----

@@ -13883,7 +13883,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .appearance-stage { min-height: 120px; }
   .appearance-controls { gap: 3px; }
   #appearance-form-options { grid-template-columns: repeat(4, 1fr); gap: 5px; }
-  #appearance-form-options .appearance-gender { min-height: 38px; padding: 4px 2px; font-size: 11px; }
+  #appearance-form-options .appearance-gender { min-height: 38px; padding: 4px 2px; font-size: 12px; }
   .appearance-name-note { display: none; }
   #appearance-name-input { padding: 6px 9px; }
   .appearance-current-selection { display: none; }
@@ -22000,8 +22000,8 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #appearance-box .appearance-body { padding-bottom: 6px; }
   #appearance-options.skin-grid { grid-template-columns: repeat(6, 1fr); gap: 5px; }
   .appearance-skin .appearance-choice-thumb { height: 30px; }
-  .appearance-skin .appearance-choice-copy strong { font-size: 11px; line-height: 1.15; }
+  .appearance-skin .appearance-choice-copy strong { font-size: 12px; line-height: 1.15; }
   #appearance-form-options { grid-template-columns: repeat(4, 1fr); gap: 5px; }
-  #appearance-form-options .appearance-gender { min-height: 36px; padding: 3px 2px; font-size: 11px; }
+  #appearance-form-options .appearance-gender { min-height: 36px; padding: 3px 2px; font-size: 12px; }
   .appearance-current-selection { display: none; }
 }

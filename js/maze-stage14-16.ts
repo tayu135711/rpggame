@@ -4014,6 +4014,8 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   if (hintBtnEl) hintBtnEl.style.display = 'none';
   if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = '荷物を 仕分ける';
+  qEl.style.display = ''; // 周S: 回廊クイズが消した問題文表示を戻す
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
   qEl.textContent = cargo.kind === 'spoiled'
     ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする…… どう仕分ける？'
     : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。どう仕分ける？';
@@ -5456,7 +5458,8 @@ function stage17FermentationPalette(progress: number): {
 
 /** 石像の回想会話(石像ごとに真面目／普通／面白の3択。数値・解放条件は変えない) */
 function stage17StatueDialogue(bossName: string, statueIndex: number): any[] {
-  // 並び順は bossStages [1,2,3,4,5,6,7,8,9,12,13,14,15,16] と同じ。
+  // 並び順は bossStages [1,2,3,4,5,6,7,8,9,11,12,13,14,15,16] と同じ
+  // (ステージ10は証の祭壇でボスなし。2026/12/24: ステージ11バーガーファイターの石像が抜けていたため追加)。
   // 各石像の回想に合わせた選択肢と専用の反応。主人公の一人称は入れない。
   const recollections: { memory: string; choices: [string, string, string][] }[] = [
     { memory: '初めてのボス戦。ろうそくの火と甘い匂いの中で、震えながら立っていた。', choices: [
@@ -5467,10 +5470,10 @@ function stage17StatueDialogue(bossName: string, statueIndex: number): any[] {
       ['正面から向き合えた', '逃げずに正面から向き合えた。それが今の自信になってる。', 'その真っ直ぐさ、将軍にも届いてたと思うよ。'],
       ['ジンジャーは効いたな', 'ジンジャーの一撃、ぴりっと効いたな。あれは本当に効いた。', '生姜は見た目よりずっと刺激的だからね。'],
       ['ミルクがほしい', 'ジンジャーブレッドを見てたら、ミルクがほしくなってきた。', '帰ったら温かいミルクを用意しようね。'] ] },
-    { memory: '網目模様の鎧と将軍の号令。果物の甘さの裏に、厳しさがあった。', choices: [
-      ['甘さの裏の厳しさだ', '甘いだけじゃない、厳しさがあった。だから強くなれた。', '相手の本気に応えた戦いだったね。'],
-      ['メロン、いい匂いだった', '戦いの最中も、メロンのいい匂いがしてたな。', 'ふふ、おなかと戦いと両方だったね。'],
-      ['網目、数えちゃった', '鎧の網目、つい数えちゃった。途中で分からなくなったけど。', '数える余裕があったなら大したものだよ。'] ] },
+    { memory: 'ヤシの木の将軍と、大きな実の黒丸の目。倒れたはずの実が、濃い赤の睨み目で起き上がった。', choices: [
+      ['起き上がりに勝てた', '倒したと思ったあとの起き上がりに勝てた。油断しない強さが身についた。', '最後まで目を離さなかったからだね。'],
+      ['ココナッツ、甘かった', '戦いの最中も、ココナッツの甘い匂いがしてたな。', 'ふふ、おなかと戦いと両方だったね。'],
+      ['実を数えちゃった', '大きな実、つい数えちゃった。目が合って、ちょっと怖かったけど。', '数える余裕があったなら大したものだよ。'] ] },
     { memory: '傷を抱えながらも立ち続けた姿。痛みを知る相手との戦いだった。', choices: [
       ['痛みを知る強さだった', '傷を抱えても立つ強さを見た。忘れちゃいけない戦いだ。', 'うん。相手の痛みも含めて、思い出だね。'],
       ['あの爪、鋭かったな', 'あの爪、鋭かったな。近づくのが怖かった。', 'よく踏み込めたね。えらいよ。'],
@@ -5495,6 +5498,10 @@ function stage17StatueDialogue(bossName: string, statueIndex: number): any[] {
       ['守る者の重みを知った', '守る者の重みを知った。力だけじゃ足りないんだ。', 'うん。その気づきが、今の優しさになってるね。'],
       ['城は立派だったな', 'あの城、立派だったな。門をくぐるとき緊張した。', '王の間までの道も、忘れられないね。'],
       ['爪で握手したい', 'あの大きな爪で、握手してみたいな。', '手がすっぽり収まっちゃいそうだね。'] ] },
+    { memory: '重ねたバンズと、まっすぐな拳。見た目の大きさに負けない、拳で語る戦いだった。', choices: [
+      ['拳の重さに勝てた', 'あの拳の重さに勝てたのは、仲間と支え合えたからだ。', '重ねた具材みたいに、みんなの力が重なったね。'],
+      ['チーズの匂いがした', '戦いながら、とろけるチーズの匂いがして困ったな。', 'おなかが鳴るのも無理ないよ。'],
+      ['具材を数えたい', '石像の具材、全部数えてみたいな。何段重ねなんだろう。', '数える前に、おなかが鳴っちゃうよ。'] ] },
     { memory: '栗の香りと駆け抜ける速さ。追いつくのに必死だった。', choices: [
       ['追い続けて届いた', '追い続けて、やっと届いた。あきらめなくてよかった。', 'その粘り強さが、今の力だね。'],
       ['栗の香りがしたな', '駆け抜けるたび、栗の甘い香りがしたな。', '秋の風みたいだったね。'],
@@ -5623,7 +5630,10 @@ function buildStage17SporePoints(halfW: number, halfL: number): void {
 }
 
 /** 石像の回想会話を調べられる形で置く(小さな光の目印、点光源なし) */
-function spawnStage17StatueSecret(x: number, z: number, bossName: string, statueIndex: number): void {
+function spawnStage17StatueSecret(x: number, z: number, bossName: string, statueIndex: number, flagIndex: number = statueIndex): void {
+  // flagIndex: 既読フラグの番号。2026/12/24にステージ11の石像を途中に
+  // 足したため、既存石像のフラグ番号は従来のまま保ち、新規は末尾の番号を使う
+  // (読んだ回想が未読に戻ったり、別の石像の既読になったりしないように)。
   const group = new THREE.Group();
   // 2026/12/14 修正(実機指摘「祭壇が光らない」): 目印が小さすぎて
   // 通常のカメラ距離では見えなかったため、大きくして輪と淡い膜を足す
@@ -5681,13 +5691,13 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
   group.userData.bobTime = statueIndex * 0.7;
   if (window.scene) window.scene.add(group);
   stageDecorations.push(group);
-  const flag = `stage17StatueRead${statueIndex + 1}`;
+  const flag = `stage17StatueRead${flagIndex + 1}`;
   // 既読の石像は入場時から台座の灯りが暖色(既存フラグを読むだけ)
   const flagsAtSpawn = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
   if (flagsAtSpawn && flagsAtSpawn[flag]) lightPedestalLamp();
   stageSecrets.push({
     x, z, mesh: group, resolved: false, kind: 'dialogue',
-    id: `stage17-statue-${statueIndex + 1}`,
+    id: `stage17-statue-${flagIndex + 1}`,
     lines: stage17StatueDialogue(bossName, statueIndex),
     onReveal: () => {
       const flags = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
@@ -5906,7 +5916,7 @@ function updateStage17SealingTorches(dt: number = 1 / 60): void {
 
 /**
  * 石像用に、グループ内のメッシュを結合する(2026/12/05 性能対策)。
- * 歴代ボスの石像は1体で数十メッシュあり、14体合計で600超のメッシュが
+ * 歴代ボスの石像は1体で数十メッシュあり、15体合計で600超のメッシュが
  * ステージ17のドローコールの大半を占めていた(実測: 石像だけで
  * 55,343三角形/634メッシュ、シーン全体の三角形の約73%)。
  * 石像は動かない静的プロップで、全メッシュが同じ石材質に置き換わって
@@ -6089,17 +6099,23 @@ function setupStage17Road(): void {
 
     // 歴代ボスの石像を両脇に交互に並べる(ステージ1〜16のボス。思い出ロード)
     const statueGroups: any[] = [];
-    const bossStages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16];
+    // ステージ10は証の祭壇(ボスなし)。ステージ11はバーガーファイター(idx95)を
+    // 直接配置する作りのため STAGE_BOSS_TYPE_IDX に無く、石像だけ抜けていた
+    // (2026/12/24 点検)。共通表へ足すと他モードの判定に波及するため、ここでだけ補う。
+    const bossStages = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16];
     stage17Ferment.statueTotal = bossStages.length;
     bossStages.forEach((stageNo, i) => {
-      const idx = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined;
+      const idx = stageNo === 11 ? 95
+        : (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined;
       if (typeof idx !== 'number') return;
       const side = i % 2 === 0 ? -1 : 1;
       const statueZ = 26 - i * 3.75;
       statueGroups.push(buildStage17BossStatue(idx, side * (halfW - 1.2), statueZ));
       // 石像の回想会話(調べると3択。読まなくても進行に影響なし)
       const bossName = (ENEMY_TYPES[idx] && ENEMY_TYPES[idx].name) || '歴代ボス';
-      spawnStage17StatueSecret(side * (halfW - 2.2), statueZ, bossName, i);
+      // 既読フラグは従来番号を維持(ステージ11は新規15番、12以降は従来どおり)
+      const flagIndex = stageNo === 11 ? bossStages.length - 1 : (stageNo > 11 ? i - 1 : i);
+      spawnStage17StatueSecret(side * (halfW - 2.2), statueZ, bossName, i, flagIndex);
     });
 
     // 通常宝箱1つ(西の道脇)。現行の参道には宝箱が無かったため新設し、

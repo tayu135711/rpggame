@@ -462,6 +462,8 @@ function vtOpenBoardNutritionQuiz(): void {
   if (hintBtnEl) hintBtnEl.style.display = 'none';
   if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = '栄養クイズ';
+  qEl.style.display = ''; // 周S: 回廊クイズが消した問題文表示を戻す
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
   qEl.innerHTML = `<span class="quiz-question-text">${escapeHtml(VILLAGE_NUTRITION_QUIZ_QUESTIONS[idx]!)}</span>`;
   resultEl.style.display = 'none';
   nextBtn.style.display = 'none';
@@ -1395,8 +1397,16 @@ function vtUseNearest(): void {
 function updateVillageTown(): void {
   vtTickBasketExits();
   if (!vtActive || currentMapMode !== 'stage') { vtHideHint(); return; }
-  vtTutorialTick();
-  vtFishPracticeTick();
+  // 周S: 操作停止分岐からも呼ばれるようになったため、メニュー/確認/店の
+  // 裏では実習会話を始めない(会話中だけは宝箱会話の終了検知のため進める)。
+  const practiceBlocked = (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)
+    || (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen())
+    || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+    || vtBusy || vtShopOpen;
+  if (!practiceBlocked) {
+    vtTutorialTick();
+    vtFishPracticeTick();
+  }
   const now = performance.now();
   const keys = window.keys || {};
   const down = !!(keys['z'] || keys['enter'] || keys[' ']);
@@ -1409,7 +1419,13 @@ function updateVillageTown(): void {
   vtZWasDown = down;
   // 会話や確認ダイアログが開いている間は反応しない。探索の更新は会話中も毎フレーム回るため、
   // これが無いと「かんばんの会話をZで送った瞬間に、同じZでまた かんばんを読み始める」ことになる
-  if (window.dialogueOpen || (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)) {
+  if (window.dialogueOpen || (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)
+    || (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen())
+    || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+    || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)
+    || (typeof window.battleState !== 'undefined' && window.battleState)) {
+    // 周S: 操作停止分岐からも呼ばれ、キー同期とヒント消しだけ進める
+    // (村の店モーダル自体も isFieldMenuOpen に入るため店中もここで止まる)。
     vtHideHint();
     vtSuppressUntil = now + 300;
     return;

@@ -1070,6 +1070,8 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   if (typeof window !== 'undefined') window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
   titleEl.textContent = 'かくし部屋のクイズ';
+  qEl.style.display = ''; // 周S: 回廊クイズが消した問題文表示を戻す
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
   const escape = (typeof escapeHtml === 'function')
     ? escapeHtml
     : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

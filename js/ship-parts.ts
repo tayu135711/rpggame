@@ -273,8 +273,18 @@ function shipFlagColorCss(hex: number): string {
  * 名前の頭文字の紋章に倒す。種族ごとに1回だけ作って使い回す。
  */
 function buildShipFlagMaterial(species: any): any {
+  // loop12: 仮姿アイコンで作った旗を固定しない。確定アイコンで作った
+  // ものだけ使い回し、仮の間はアイコンが変わったら作り直す(同じ仮姿・
+  // 空アイコンの間は使い回して増殖させない)。
+  let iconUrl = '';
+  try {
+    if (typeof (window as any).getMonsterTypeIconUrl === 'function') {
+      iconUrl = (window as any).getMonsterTypeIconUrl(species, false) || '';
+    }
+  } catch (e) { iconUrl = ''; }
+  const confirmedIcon = !!(iconUrl && species._dexIconUrl === iconUrl);
   const cached = shipFlagMaterialCache.get(species.name);
-  if (cached) return cached;
+  if (cached && (cached.confirmed || cached.iconUrl === iconUrl)) return cached.material;
   const colorHex = typeof species.color === 'number' ? species.color : SHIP_FLAG_BASE_COLOR;
   let material: any = null;
   try {
@@ -309,12 +319,6 @@ function buildShipFlagMaterial(species: any): any {
       map: tex, flatShading: true, roughness: 0.9, side: THREE.DoubleSide,
     });
     // 図鑑の撮影画像を紋章の中へ描く (dataURL なので読み込みはすぐ終わる)
-    let iconUrl = '';
-    try {
-      if (typeof (window as any).getMonsterTypeIconUrl === 'function') {
-        iconUrl = (window as any).getMonsterTypeIconUrl(species, false) || '';
-      }
-    } catch (e) { iconUrl = ''; }
     if (iconUrl && typeof Image !== 'undefined') {
       const img = new Image();
       img.onload = () => {
@@ -347,7 +351,7 @@ function buildShipFlagMaterial(species: any): any {
       color: colorHex, flatShading: true, roughness: 0.9, side: THREE.DoubleSide,
     });
   }
-  shipFlagMaterialCache.set(species.name, material);
+  shipFlagMaterialCache.set(species.name, { material, iconUrl, confirmed: confirmedIcon });
   return material;
 }
 

@@ -1720,14 +1720,21 @@ function updateHpBar(): void {
   // 2026/12/02(G): ボス戦のときだけ名前を出す(ボスゲージには名前が付くのが普通)。
   // ボスでない敵は今まで通り名前を出さず、ログ/ダメージ文だけで伝える。
   // 名前の表示は boss-gauge のCSSとここだけにまとめてある(外すときはここだけ変える)。
-  if (enemyNameEl) enemyNameEl.textContent = (gaugeEnemy.isBoss && gaugeEnemy.type && gaugeEnemy.type.name) ? gaugeEnemy.type.name : '';
+  // loop12: 衛兵隊長・中ボスは開始時に名前を付けても updateHpBar が
+  // isBoss だけで空へ上書きしていた。表示専用判定をそろえる(アリーナ除外)。
+  const gaugeDisplayAsBoss = !gaugeEnemy.isArenaBattle && (!!gaugeEnemy.isBoss || !!gaugeEnemy.isOldBossMidboss
+    || (!!gaugeEnemy.isGuardBoss && typeof isBossSpeciesForCapture === 'function' && isBossSpeciesForCapture(gaugeEnemy)));
+  const phase2Suffix = (gaugeEnemy.isPhase2 && typeof (window as any).bossPhase2DisplaySuffix === 'function')
+    ? String((window as any).bossPhase2DisplaySuffix(gaugeEnemy) || '') : '';
+  if (enemyNameEl) enemyNameEl.textContent = (gaugeDisplayAsBoss && gaugeEnemy.type && gaugeEnemy.type.name)
+    ? gaugeEnemy.type.name + phase2Suffix : '';
   // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい」との要望で、ボス戦時は
   // HPバーのカード自体に金縁+光彩フレームを付ける
   const enemyHpFloatElForBoss = document.getElementById('enemy-hp-float');
   if (enemyHpFloatElForBoss) {
-    enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', !!gaugeEnemy.isBoss);
+    enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', gaugeDisplayAsBoss);
     // 2026/12/02(G): ボス戦のときだけゲージを大きくする(boss-gauge)。見た目だけの変更。
-    enemyHpFloatElForBoss.classList.toggle('boss-gauge', !!gaugeEnemy.isBoss);
+    enemyHpFloatElForBoss.classList.toggle('boss-gauge', gaugeDisplayAsBoss);
   }
   const enemyStatusEl = document.getElementById('enemy-status-badges');
   if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(gaugeEnemy);

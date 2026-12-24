@@ -573,13 +573,20 @@ function buildHeroModel(fighter: any): any {
   }
   const blocky = (typeof window !== 'undefined' && typeof (window as any).buildBlockyHeroModel === 'function')
     ? (window as any).buildBlockyHeroModel({ fighter }) : null;
-  return blocky ?? buildTrainerModel({
+  const fallback = blocky ?? buildTrainerModel({
     clothed: !!(fighter && fighter.equips && fighter.equips['服']),
     hatless: !!(fighter && fighter.equips && fighter.equips['頭']),
     bootless: !!(fighter && fighter.equips && fighter.equips['足']),
     appearance: fighter?.appearance,
     gender: fighter?.gender,
   });
+  // loop12: ブロック素材の読み込み中(失敗ではない)だけ、手組み姿の
+  // 撮影をキャッシュへ固定しない(協力・表彰台アイコン)。失敗確定後は
+  // 手組み姿が正になるため目印を付けない。
+  const blockyState = (typeof window !== 'undefined' && typeof (window as any).isBlockyHeroAssetPending === 'function')
+    ? (window as any).isBlockyHeroAssetPending() : false;
+  if (!blocky && blockyState && fallback && fallback.userData) fallback.userData.blockyTexturePending = true;
+  return fallback;
 }
 
 if (typeof window !== 'undefined') {

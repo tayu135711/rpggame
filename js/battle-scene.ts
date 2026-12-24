@@ -3145,6 +3145,25 @@ function stripBattleFootRings(model: any): void {
 (window as any).stripBattleFootRings = stripBattleFootRings;
 
 function placeBattleModels(): void {
+  // 2026/12/24: かばう飛び出し中(保持約1.75秒)に召喚・分身・復活で再配置が
+  // 起きると、かばう役が戻りモーションなしで定位置へ瞬間移動していた。
+  // 旧モデルの coverAnim を持ち主(味方/敵オブジェクト)ごとに控え、新モデルへ引き継ぐ。
+  const coverCarry = new Map<any, any>();
+  [...allyModels, ...enemyBattleModels].forEach((old: any) => {
+    const a = old && old.userData ? old.userData.coverAnim : null;
+    const owner = old && old.userData ? (old.userData.fighter || old.userData.enemy) : null;
+    if (a && owner) coverCarry.set(owner, a);
+  });
+  const reattachCover = (m: any, owner: any) => {
+    const a = owner ? coverCarry.get(owner) : null;
+    if (!a || !m || !m.userData) return;
+    // 行き先(toX/toZ)と時刻はそのまま、始点は新しい定位置へ寄せる
+    a.fromX = m.userData.baseX; a.fromZ = m.userData.baseZ;
+    a.armLBaseX = m.userData.armL ? m.userData.armL.rotation.x : 0;
+    a.armRBaseX = m.userData.armR ? m.userData.armR.rotation.x : 0;
+    a.leader = m; a.group = [m];
+    m.userData.coverAnim = a;
+  };
   clearBattleModels();
   // 2026/12/03 追加: この戦闘に巨大ボス(おにぎりロード)がいる場合、その実寸(ワールド高さ)を
   // 覚えておき、最後に window.battleGiantBossHeight へ渡す(カメラの引き具合に使う)。
@@ -3255,6 +3274,7 @@ function placeBattleModels(): void {
       (window as any).applyFaintFinalPose(m);
     }
     stripBattleFootRings(m);
+    reattachCover(m, f);
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -3369,9 +3389,22 @@ function placeBattleModels(): void {
       // ドーナツ型のボスも含め、横幅が画面を占有しすぎないよう全モデルに幅の上限を適用する。
       // 巨大ボスだけは専用の幅上限(ONIGIRI_LORD_GIANT_SPAN)を使う。
       const maxSpanScale = rawSpan > 0.1 ? (isDragonBoss ? (window.DRAGON_BATTLE_SPAN || 4.6) : isBurgerBoss && isGiantBoss ? 5.0 : isGiantBoss ? ONIGIRI_LORD_GIANT_SPAN : isBehemoth ? 4.6 : librarySpanCap ? librarySpanCap : (isMoldyCaptain || isStoneGolem) ? 2.9 : 2.15) / rawSpan : 999;
-      const bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
+      let bScale = Number.isFinite(rawHeight) && rawHeight > 0.1
         ? Math.min(targetHeight / rawHeight, maxSpanScale)
         : (e.isMimic ? 0.9 : isBossType ? 1.4 : 1.0);
+      // 2026/12/24: 第2形態(覚醒)の拡大・再着色はモデル再配置で失われていた。
+      // 覚醒後に召喚しもべが復活等で placeBattleModels が走ると、菌王が等倍・
+      // 元の色へ戻って見えたため、再配置時にも第2形態の見た目を付け直す。
+      // 数値・判定は不変(見た目だけ)。発動直後の二重適用は battle-effects 側で防ぐ。
+      const phase2Cfg = e.isPhase2 && (window as any).BOSS_PHASE2_CONFIGS
+        ? (window as any).BOSS_PHASE2_CONFIGS[e.enemyTypeIdx] : null;
+      if (phase2Cfg) {
+        bScale *= (phase2Cfg.scaleMult || 1);
+        m.userData.phase2 = true;
+        if (typeof window.applyColorVariantToMesh === 'function' && phase2Cfg.colorIntensity !== 0) {
+          window.applyColorVariantToMesh(m, phase2Cfg.colorHex, phase2Cfg.emissiveHex, phase2Cfg.colorIntensity ?? 0.5);
+        }
+      }
       m.scale.set(bScale, bScale, bScale);
       m.userData.baseScale = bScale;
       // 2026/12/03 追加: 巨大ボスの実寸(ワールド高さ)をカメラ側(battle-camera.ts)へ渡す。
@@ -3410,6 +3443,7 @@ function placeBattleModels(): void {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity, true); // EX色違いはライブラリ素材へ付けない
       }
       stripBattleFootRings(m);
+      reattachCover(m, e);
       battleScene.add(m);
       enemyBattleModels.push(m);
     });

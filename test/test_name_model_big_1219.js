@@ -61,7 +61,7 @@ const props = (idx, evolved) => JSON.parse(V(`(function(){const m=ENEMY_TYPES[${
 const has = (idx, evolved, ...names) => names.every(n => props(idx, evolved).includes(n));
 check('バースデーケーキ王(idx1): 本体の王冠・ろうそくと二重にしない', props(1, false).length === 0);
 check('羊羹将軍(idx9): 軍帽だけ(顔は本体・肩章勲章なし)', has(9, false, 'generalCap') && !props(9, false).includes('faceEye') && !props(9, false).includes('epaulette'));
-check('マスクメロン将軍(idx13): 後付け記号なし(本体で完成)', props(13, false).length === 0 && props(13, true).length === 0);
+check('ココナッツ大将軍(idx13): 後付け記号なし(本体で完成)', props(13, false).length === 0 && props(13, true).length === 0);
 check('ケガ二マン(idx15): big側の大きな包帯なし', props(15, false).length === 0);
 check('水しぶきの分身(idx16): 飛沫だけ(顔は本体)', has(16, false, 'droplet', 'splashRing') && !props(16, false).includes('faceEye'));
 check('海の精霊(idx17): big記号なし(顔は本体)', props(17, false).length === 0);

@@ -71,7 +71,7 @@ function extractFunction(src, name) {
     ...Array.from({ length: 7 }, (_, i) => ({ name: 'ダミー' + i })),
     { name: '羊羹将軍' },
     ...Array.from({ length: 3 }, (_, i) => ({ name: 'ダミーB' + i })),
-    { name: 'マスクメロン将軍' },
+    { name: 'ココナッツ大将軍' },
   ];
   const run = (opts, enemy) => {
     const sandbox = {

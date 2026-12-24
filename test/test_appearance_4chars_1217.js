@@ -1,6 +1,6 @@
 /*
   見た目と名前の食い違い修正 (2026/12/17 ユーザー指摘) の回帰テスト
-  - マスクメロン将軍/大将軍マスクメロン: アボカド素材姿ではなく手組み網目メロン
+  - ココナッツ大将軍/大将軍ココナッツ: アボカド素材姿ではなくヤシの木原型素材姿(2026/12/24置き換え)
   - あおカニ大王(旧ギョロリ大王)/するめん: 素材姿ではなく手組み姿。食べ物の名前へ改名
   - アボカドの精はアボカド素材のまま
   - ニワトリ番長: 素材姿に学ラン襟、進化形に骨
@@ -27,7 +27,7 @@ console.log('== 見た目4キャラ修正 2026/12/17 ==');
 // 置き換え表の行だけを見る(コメント内の言及は除く)
 const mintTable = mint.slice(mint.indexOf('MINT_MONSTER_BY_NAME'), mint.indexOf('const mintMonsterAssets'));
 const foodTable = food.slice(food.indexOf('FOOD_MONSTER_BY_NAME'), food.indexOf('const foodMonsterAssets'));
-check('マスクメロン将軍がMint置き換え表に無い(網目メロンへ戻した)', !mintTable.includes("'マスクメロン将軍':"));
+check('ココナッツ大将軍がMint置き換え表に無く、ヤシの木原型素材姿になっている', !mintTable.includes("'ココナッツ大将軍':") && foodGlb.includes("'ココナッツ大将軍':   { build: 'coconutPalm', evolvedBuild: 'coconutPalm' }") && foodGlb.includes('palm-tree.glb'));
 check('アボカドの精はアボカド素材のまま', mintTable.includes("'アボカドの精': { build: 'avocado', variant: 'new' }"));
 check('あおカニ大王がFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'あおカニ大王':"));
 check('するめんがFood置き換え表に無い(手組み姿へ戻した)', !foodTable.includes("'するめん':"));

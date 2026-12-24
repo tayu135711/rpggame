@@ -836,7 +836,9 @@ function arenaTimeoutGuard(): void {
       continue;
     }
     if ((f as any).rotting) {
-      log(`${escapeHtml(f.name)} は 腐敗して うごけない！`);
+      log((f as any).coconutTaken
+        ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！`
+        : `${escapeHtml(f.name)} は 腐敗して うごけない！`);
       continue;
     }
     if ((f.confuseTurns || 0) > 0 && Math.random() < 0.5) {
@@ -1523,7 +1525,7 @@ const STATUS_BADGE_SHORT_LABELS: Record<string, string> = {
   'こうげきりょく↑': '攻', 'こうげきりょく↓': '攻', 'ぼうぎょりょく↑': '防', 'ぼうぎょりょく↓': '防',
   'SPD↑': '速', 'SPD↓': '速',
   '会心↑': '会', 'ぼうぎょ中': '防御', 'うごけない': '停止', '挑発中': '挑発',
-  'こんらん': '混乱', 'おこり': '怒り', 'にらまれ': '睨み', 'きぜつ': '気絶',
+  'こんらん': '混乱', 'おこり': '怒り', 'にらまれ': '睨み', 'きぜつ': '気絶', 'ココナッツ化': '離脱',
 };
 function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean, shortLabels?: boolean): string {
   if (!entity) return '';
@@ -1600,7 +1602,9 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if (e.ultimateCharged) {
     badges.push({ label: '大技のため中', description: '次のターンに 大技を はなつ', turns: null, kind: 'debuff', icon: '⚠️' });
   }
-  if (e.rotting) {
+  if (e.coconutTaken) {
+    badges.push({ label: 'ココナッツ化', description: 'あやつりココナッツを倒すと戻る', turns: null, kind: 'debuff', icon: '🥥' });
+  } else if (e.rotting) {
     badges.push({ label: '腐敗中', description: '腐敗して うごけない', turns: null, kind: 'debuff', icon: '🍂' });
   }
   if (e.dragonAwakened) {
@@ -2641,6 +2645,8 @@ function resetFighterBattleStatus(f: Fighter): void {
   f.chargingSkill = null; f.chargeTargetRef = null;
   // 2026/12/04 追加(eb): 腐敗(仮死状態)も戦闘が終わったら消す。
   (f as any).rotting = false;
+  (f as any).coconutTaken = false;
+  (f as any).coconutReturnedThisRound = false;
 }
 window.resetFighterBattleStatus = resetFighterBattleStatus;
 
@@ -2677,6 +2683,9 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
   // 2026/12/15 追加(夜間バグ探し第2周・予防): 龍/裏ボス固有状態も戻す。
   // 敵オブジェクトを使い回す経路で覚醒・クールダウンが次の戦闘へ残らないように。
   (e as any).dragonState = undefined; (e as any).dragonAwakened = false; (e as any).bossTurnBlocked = false;
+  (e as any).coconutTakeoverPending = false; (e as any).coconutTakeoverUses = 0;
+  (e as any).coconutTakeoverCooldownRounds = 0; (e as any).coconutTakeoverCooldownFresh = false;
+  (e as any).coconutTakeoverTarget = null; (e as any).coconutShell = null;
 }
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
@@ -3513,8 +3522,13 @@ function startRound(): void {
     const anyRotting = fs.some((f: Fighter) => (f as any).rotting && f.hp > 0);
     const anyActionable = fs.some((f: Fighter) => f.hp > 0 && !(f as any).rotting);
     if (anyRotting && !anyActionable) {
-      battlePresentationGuard('腐敗の解除', () => {
-        battleState!.enemies.forEach((en: BattleEnemy) => (window as any).releaseKinKingRot(en));
+      battlePresentationGuard('離脱の解除', () => {
+        battleState!.enemies.forEach((en: BattleEnemy) => {
+          if (typeof (window as any).releaseCoconutTakeover === 'function') {
+            (window as any).releaseCoconutTakeover(en, 'safety');
+          }
+          (window as any).releaseKinKingRot(en);
+        });
       });
     }
   }
@@ -3527,6 +3541,7 @@ function startRound(): void {
   //  防御の効果が実際に使われた"後"にリセットされる)
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });
+    window.getAllFighters().forEach((f: Fighter) => { (f as any).coconutReturnedThisRound = false; });
     // 2026/12/16 修正: defending を消した直後にカードと頭上表示を描き直す。
     // 以前は描き直しが無く、前ラウンドの盾マークと「ぼうぎょ中」バッジが
     // コマンド選択中も残って見えた(防御効果自体の持続・数値は不変)。
@@ -3567,7 +3582,7 @@ function startRound(): void {
 function decideGuestSupportRun(f: Fighter): () => Promise<void> | void {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const hurt = fighters
-    .filter((x: Fighter) => x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+    .filter((x: Fighter) => x.hp > 0 && !(x as any).coconutTaken && !(x as any).rotting && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
     .sort((a: Fighter, b: Fighter) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
   if (hurt && Math.random() < 0.45) {
     return () => performGuestBentoHeal(f, hurt);
@@ -3592,7 +3607,7 @@ function queueGuestSupportAction(f: Fighter): void {
 
 /** 支援役ゲストのおべんとう回復(最大HPの30%。トレーナー支援役と同じ回復量) */
 async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<void> {
-  if (!battleState || !target || target.hp <= 0) return;
+  if (!battleState || !target || target.hp <= 0 || (target as any).coconutTaken) return;
   const hpBefore = target.hp;
   target.hp = Math.min(target.maxHp, target.hp + Math.max(1, Math.round(target.maxHp * 0.3)));
   const healed = target.hp - hpBefore;
@@ -3649,7 +3664,9 @@ function nextActor(): void {
   // 2026/12/04 追加(eb): 腐敗(仮死状態)。コマンドは選べず、このラウンドは行動しない。
   // 束縛と違い、菌王の形態変化か撃破まで解けない(ここでは消費しない)。
   if ((f as any).rotting) {
-    log(`${escapeHtml(f.name)} は 腐敗して うごけない！`);
+    log((f as any).coconutTaken
+      ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！`
+      : `${escapeHtml(f.name)} は 腐敗して うごけない！`);
     nextActor();
     return;
   }
@@ -3956,6 +3973,10 @@ function endBattle(): void {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
+  // 2026/12/24: 戦闘終了時はココナッツ化を必ず解き、離脱中の味方を戻す。
+  if (battleState && typeof (window as any).releaseCoconutTakeover === 'function') {
+    battleState.enemies.forEach((en: BattleEnemy) => (window as any).releaseCoconutTakeover(en, 'end'));
+  }
   // 食中毒: にげる・リタイアで抜けた場合だけ残りターンを持ち越す。
   // 勝ち・ゲームオーバーでは持ち越さない(次の戦闘は改めて3ターン)。
   if (typeof (window as any).setFoodPoisonCarryRounds === 'function') {
@@ -4735,8 +4756,14 @@ async function resolveRound(): Promise<void> {
       if (action.fighter && action.fighter.hp <= 0 && !allOutAlive) continue;
       // 2026/12/04 追加(eb): コマンド選択後に腐敗させられた場合も、行動は実行しない
       // (未実行のアイテムは下の finally で返却される。戦闘不能のときと同じ扱い)。
+      if (action.fighter && (action.fighter as any).coconutReturnedThisRound && !allOutAlive) {
+        log(`${escapeHtml(action.fighter.name)} は 戻ってきたばかりで このターンは うごけない！`);
+        continue;
+      }
       if (action.fighter && (action.fighter as any).rotting && !allOutAlive) {
-        log(`${escapeHtml(action.fighter.name)} は 腐敗して うごけない！`);
+        log((action.fighter as any).coconutTaken
+          ? `${escapeHtml(action.fighter.name)} は ココナッツに されて 離脱している！`
+          : `${escapeHtml(action.fighter.name)} は 腐敗して うごけない！`);
         continue;
       }
       // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
@@ -4817,7 +4844,8 @@ function buildEnemyActions(): { speed: number; run: () => Promise<void>; fighter
       // カビハム見張り(先制役)だけが持つ。基礎の速さ計算(getSpeed)自体は変えない。
       // 2026/12/08 追加(アリーナ作り直しC): アリーナ敵は相手スナップショットの
       // 速さ(arenaSpeed)をそのまま行動順に使う(すばやさバフは倍率で反映する)。
-      const speed = ((e as any).isArenaBattle && typeof (e as any).arenaSpeed === 'number')
+      const speed = (e as any).isCoconutShell ? -9999
+        : ((e as any).isArenaBattle && typeof (e as any).arenaSpeed === 'number')
         ? (e as any).arenaSpeed * (((e.spdBuffTurns || 0) > 0 && e.spdBuffMult) ? e.spdBuffMult : 1)
         : (getSpd(e) as number) + (((e.type as any)?.speedBonus as number) || 0);
       actions.push({ speed, run: () => performEnemyAction(e), enemy: e });
@@ -6468,6 +6496,23 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     return;
   }
 
+  // 2026/12/24: あやつりココナッツは攻撃せず、敵行動の最後にボスを回復するだけ。
+  if ((e as any).isCoconutShell) {
+    if (typeof performCoconutShellHeal === 'function') await performCoconutShellHeal(e);
+    return;
+  }
+  // 2026/12/24: ココナッツ化は第2形態になった直後の最初の行動で使う。
+  // ためた必殺技より先に出し、必殺技は次の行動へ持ち越す。気絶・束縛・
+  // にらみ・こんらんで動けない行動では使わず、動ける最初の行動まで待つ。
+  if (followUpMult === null && (e.stunTurns || 0) <= 0 && !e.bound && (e.glareTurns || 0) <= 0
+      && !((e.confuseTurns || 0) > 0)
+      && typeof canCoconutTakeover === 'function'
+      && canCoconutTakeover(e, (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [])) {
+    (e as any).bossTurnBlocked = true;
+    if (typeof performCoconutTakeover === 'function') await performCoconutTakeover(e);
+    return;
+  }
+
   // 2026/12/03 追加(dw): 前ターンにためた必殺技は確定で使う。
   // スタン・バインド・にらむ・混乱のチェックより先に行う(ためた必殺技は状態異常でも止めない)。
   // 使ったらフラグを消し、クールダウンを 2 にする(次の2ターンは必殺技が出ない)。
@@ -6596,7 +6641,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 2026/12/08 変更(実機指摘): トレーナー本人も回復対象にする(HPを配る)。回復のログは出さない。
   if ((e as any).isTrainerFighter && battleState && Array.isArray(battleState.enemies)) {
     const hurtAlly = battleState.enemies
-      .filter((x: BattleEnemy) => x.alive && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+      .filter((x: BattleEnemy) => x.alive && !(x as any).isCoconutShell && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
       .sort((a: BattleEnemy, b: BattleEnemy) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
     if (hurtAlly && Math.random() < 0.45) {
       const hpBeforeHeal = hurtAlly.hp;
@@ -6859,7 +6904,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     await waitBattleVirtualMs(enemyBuffTiming.effectDelayMs, enemyBuffStartAt);
     if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, enemyElement, 'buff', { durationMs: enemyBuffTiming.ringMs });
     if (!battleState) return;
-    const livingEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
+    const livingEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0 && !(en as any).isCoconutShell);
     livingEnemies.forEach((en: BattleEnemy) => {
       const mergedNatureDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(en.defBuffMult, en.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 };
       en.defBuffMult = mergedNatureDef.mult;
@@ -7401,6 +7446,213 @@ async function performBossClone(e: BattleEnemy): Promise<void> {
   updateAllyHpList();
   await wait(500);
 }
+
+
+/* ---------------------------------------------------------
+   2026/12/24 追加(ユーザー決定): ココナッツ大将軍 第2形態専用
+   「みんなココナッツ！」。回避策なし・状態異常解除でも解けない。
+   味方1体が離脱し、敵側の「あやつりココナッツ（名前）」が
+   毎ターン最後にボスを最大HPの5%回復する。殻HPはボス最大HPの
+   15%で味方HPとは別枠。殻を倒すと味方は傷つかず戻る。
+   同時1体・1戦闘最大2回・戻ってから4ターン再使用なし。
+   主人公も対象。捕獲した味方版には付けない(ボス専用)。
+--------------------------------------------------------- */
+const COCONUT_TAKEOVER_SHELL_HP_PCT = 0.15;
+const COCONUT_TAKEOVER_HEAL_PCT = 0.05;
+const COCONUT_TAKEOVER_MAX_USES = 2;
+const COCONUT_TAKEOVER_COOLDOWN_ROUNDS = 4;
+(window as any).COCONUT_TAKEOVER_SHELL_HP_PCT = COCONUT_TAKEOVER_SHELL_HP_PCT;
+(window as any).COCONUT_TAKEOVER_HEAL_PCT = COCONUT_TAKEOVER_HEAL_PCT;
+(window as any).COCONUT_TAKEOVER_MAX_USES = COCONUT_TAKEOVER_MAX_USES;
+(window as any).COCONUT_TAKEOVER_COOLDOWN_ROUNDS = COCONUT_TAKEOVER_COOLDOWN_ROUNDS;
+
+function coconutTakeoverCandidates(fighters: Fighter[]): Fighter[] {
+  if (!Array.isArray(fighters)) return [];
+  return fighters.filter((f: Fighter) => f && f.hp > 0 && !(f as any).coconutTaken && !(f as any).coopRetired);
+}
+
+function canCoconutTakeover(e: BattleEnemy, fighters: Fighter[]): boolean {
+  if (!e || !e.isBoss || !e.isPhase2 || e.hp <= 0 || e.alive === false) return false;
+  if ((e as any).enemyTypeIdx !== 13) return false;
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 3) return false;
+  if (e.isExBoss || (e as any).isBossRush || (e as any).isCoopBattle || (e as any).isArenaBattle) return false;
+  if (typeof isCoopBattle === 'function' && isCoopBattle()) return false;
+  if (typeof isArenaBattle === 'function' && isArenaBattle()) return false;
+  if (!(e as any).coconutTakeoverPending) return false;
+  if (((e as any).coconutTakeoverUses || 0) >= COCONUT_TAKEOVER_MAX_USES) return false;
+  if (((e as any).coconutTakeoverCooldownRounds || 0) > 0) return false;
+  if ((e as any).coconutTakeoverTarget || (e as any).coconutShell) return false;
+  // 生きている味方が1体だけなら使わない(全員離脱の詰み防止)。
+  return coconutTakeoverCandidates(fighters).length >= 2;
+}
+(window as any).canCoconutTakeover = canCoconutTakeover;
+
+function buildCoconutShell(e: BattleEnemy, target: Fighter): BattleEnemy {
+  const shellHp = Math.max(1, Math.round(e.maxHp * COCONUT_TAKEOVER_SHELL_HP_PCT));
+  const shellType: any = {
+    name: `あやつりココナッツ（${target.name}）`,
+    color: 0xcd8038,
+    element: 'nature',
+    baseHp: shellHp,
+    atk: 0,
+    catchMod: 0,
+    fleeResistance: 1,
+    moveName: 'ボスを回復',
+    uncatchable: true,
+    build: () => {
+      const g = new THREE.Group();
+      const nut = typeof (window as any).makeCoconutNutModel === 'function'
+        ? (window as any).makeCoconutNutModel(0.62, 0xcd8038, true)
+        : new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 16),
+          new THREE.MeshStandardMaterial({ color: 0xcd8038, flatShading: true, roughness: 0.85 }));
+      nut.position.y = 0.62;
+      g.add(nut);
+      g.userData.isFoodGlb = true;
+      g.userData.coconutPhase2 = true;
+      g.userData.measuredSize = { width: 1.24, height: 1.35, depth: 1.14, bottom: 0, centerX: 0 };
+      const dummy = () => { const o = new THREE.Object3D(); g.add(o); return o; };
+      g.userData.armL = dummy(); g.userData.armR = dummy();
+      g.userData.legL = dummy(); g.userData.legR = dummy();
+      const head = new THREE.Object3D(); head.position.set(0, 1.1, 0); g.add(head);
+      g.userData.head = head; g.userData.headGroup = head;
+      return g;
+    },
+  };
+  return {
+    type: shellType, hp: shellHp, maxHp: shellHp, alive: true, isBoss: false, mesh: null,
+    isCoconutShell: true, coconutShellBoss: e, coconutTakenFighter: target,
+    isSummoned: true, rewardExpMult: 0, rewardCoinMult: 0,
+    atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  } as BattleEnemy;
+}
+(window as any).buildCoconutShell = buildCoconutShell;
+
+function releaseCoconutTakeover(e: BattleEnemy, reason: 'shell' | 'boss' | 'safety' | 'end' = 'shell'): boolean {
+  if (!e) return false;
+  const target = (e as any).coconutTakeoverTarget as Fighter | null;
+  const shell = (e as any).coconutShell as BattleEnemy | null;
+  if (!target && !shell) return false;
+  if (target) {
+    (target as any).coconutTaken = false;
+    (target as any).rotting = false;
+    if (reason === 'shell') (target as any).coconutReturnedThisRound = true;
+  }
+  (e as any).coconutTakeoverTarget = null;
+  (e as any).coconutShell = null;
+  if (shell && battleState && Array.isArray(battleState.enemies) && battleState.enemies.includes(shell)) {
+    shell.hp = 0;
+    shell.alive = false;
+    if (typeof (window as any).removeEnemyFromBattle === 'function') {
+      (window as any).removeEnemyFromBattle(shell);
+    } else {
+      battleState.enemies.splice(battleState.enemies.indexOf(shell), 1);
+    }
+  }
+  if (reason === 'shell' || reason === 'safety') {
+    (e as any).coconutTakeoverCooldownRounds = COCONUT_TAKEOVER_COOLDOWN_ROUNDS;
+    (e as any).coconutTakeoverCooldownFresh = true;
+    (e as any).coconutTakeoverPending = ((e as any).coconutTakeoverUses || 0) < COCONUT_TAKEOVER_MAX_USES;
+  }
+  if (target && typeof log === 'function') {
+    log(reason === 'safety'
+      ? `<span style="color:var(--gold); font-weight:bold;">操りが解けて、${escapeHtml(target.name)} が戻ってきた！</span>`
+      : `<span style="color:var(--gold); font-weight:bold;">${escapeHtml(target.name)} が戻ってきた！</span>`);
+  }
+  if (battleState && typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  if (typeof updateHpBar === 'function') updateHpBar();
+  if (typeof updateAllyHpList === 'function') updateAllyHpList();
+  return true;
+}
+(window as any).releaseCoconutTakeover = releaseCoconutTakeover;
+
+async function performCoconutTakeover(e: BattleEnemy): Promise<void> {
+  if (!battleState) return;
+  const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  if (!canCoconutTakeover(e, fighters)) return;
+  const candidates = coconutTakeoverCandidates(fighters);
+  const target = candidates[Math.floor(Math.random() * candidates.length)]!;
+  (e as any).coconutTakeoverPending = false;
+  (e as any).coconutTakeoverUses = ((e as any).coconutTakeoverUses || 0) + 1;
+  (e as any).coconutTakeoverTarget = target;
+  (target as any).coconutTaken = true;
+  // 既存の「行動・対象・総攻撃・かばう・反撃から外す」経路を共有する。
+  // 表示と解除条件は coconutTaken で分け、状態異常解除では解けない。
+  (target as any).rotting = true;
+  target.defending = false;
+  if ((target as any).chargingSkill) {
+    (target as any).chargingSkill = null; (target as any).chargeTargetRef = null;
+    log(`${escapeHtml(target.name)} の ためは とけてしまった！`);
+  }
+  const shell = buildCoconutShell(e, target);
+  (e as any).coconutShell = shell;
+  battleState.enemies.push(shell);
+
+  const mesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
+  if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
+  battleCameraActionLocked = true;
+  if (typeof window.focusCameraOnSkill === 'function') {
+    window.focusCameraOnSkill(e);
+    if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
+  }
+  log(`<span style="color:var(--dark);">${e.type.name}の 「みんなココナッツ！」！</span>`);
+  if (typeof window.showSkillBanner === 'function') window.showSkillBanner('みんなココナッツ！', 'nature');
+  if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'skill', 1);
+  if (typeof window.triggerAttackMotion === 'function') {
+    window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'wobble', { element: 'nature' });
+  }
+  await wait(650);
+  if (!battleState) return;
+  const targetModel = findModelFor(target);
+  if (targetModel && typeof window.spawnElementEffect === 'function') {
+    window.spawnElementEffect(targetModel, 'nature', { skill: true, sourceMesh: mesh });
+  }
+  log(`<span style="color:var(--red); font-weight:bold;">${escapeHtml(target.name)} は ココナッツに されて 離脱した！</span>`);
+  log(`<span style="color:var(--dark);">あやつりココナッツ（${escapeHtml(target.name)}）を倒すと、${escapeHtml(target.name)} が戻ってくる！</span>`);
+  if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#8a5a2a', 0.35);
+  if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
+  if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  if (typeof (window as any).triggerBattleEntranceForModels === 'function') {
+    (window as any).triggerBattleEntranceForModels([
+      (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(shell) : null,
+    ]);
+  }
+  updateHpBar();
+  updateAllyHpList();
+  await wait(650);
+}
+(window as any).performCoconutTakeover = performCoconutTakeover;
+
+async function performCoconutShellHeal(shell: BattleEnemy): Promise<void> {
+  if (!battleState || shell.hp <= 0 || shell.alive === false) return;
+  const boss = (shell as any).coconutShellBoss as BattleEnemy | null;
+  if (!boss || boss.hp <= 0 || boss.alive === false) return;
+  const healAmt = Math.max(1, Math.round(boss.maxHp * COCONUT_TAKEOVER_HEAL_PCT));
+  const hpBefore = boss.hp;
+  boss.hp = Math.min(boss.maxHp, boss.hp + healAmt);
+  const healed = boss.hp - hpBefore;
+  const shellMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(shell) : shell.mesh;
+  const bossMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(boss) : boss.mesh;
+  if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(shellMesh, 'heal');
+  await wait(420);
+  if (!battleState) return;
+  if (healed > 0) {
+    log(`<span style="color:var(--green);">${escapeHtml(shell.type.name)} は ${boss.type.name}を 回復した！</span>`);
+    logHeal(boss.type.name, healed);
+    if (bossMesh && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(bossMesh, { color: 0x5be0ff });
+    if (bossMesh && typeof window.triggerSupportTargetReaction === 'function') {
+      window.triggerSupportTargetReaction(bossMesh, 'heal');
+    }
+    if (typeof window.showDamagePopup === 'function') {
+      window.showDamagePopup(healed, false, true, 'enemy', false, bossMesh);
+    }
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+  } else {
+    log(`<span style="color:var(--dark);">${escapeHtml(shell.type.name)} は 回復しようとしたが、${boss.type.name}の HPは まんたんだ！</span>`);
+  }
+  updateHpBar();
+  await wait(520);
+}
+(window as any).performCoconutShellHeal = performCoconutShellHeal;
 
 /**
  * 2026/12/04 追加(eb): 菌王の固有技「腐敗」を実行する。
@@ -8187,6 +8439,7 @@ function finishRoundBookkeeping(): void {
   // 味方にかかった攻撃力低下のターン経過
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => {
+      if ((f as any).coconutTaken) return; // 離脱中は状態の残りターンを止める
       if ((f.atkDebuffTurns || 0) > 0) {
         f.atkDebuffTurns = (f.atkDebuffTurns || 0) - 1;
         if (f.atkDebuffTurns <= 0) f.atkDebuffMult = 1;
@@ -8303,6 +8556,7 @@ function finishRoundBookkeeping(): void {
   // 2026/08/14 追加: 味方にかかった全体バフのターン経過
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => {
+      if ((f as any).coconutTaken) return; // 離脱中はバフ・状態異常の残りターンを止める
       if ((f.atkBuffTurns || 0) > 0) {
         f.atkBuffTurns = (f.atkBuffTurns || 0) - 1;
         if (f.atkBuffTurns <= 0) f.atkBuffMult = 1;
@@ -8358,6 +8612,16 @@ function finishRoundBookkeeping(): void {
 
   const enemiesStillAlive = battleState.enemies.some((e: BattleEnemy) => e.hp > 0);
   if (!enemiesStillAlive) return;
+
+  // ココナッツ化の再使用待ちは、味方が戻ったラウンドを数えず、その後4ラウンド待つ。
+  battleState.enemies.forEach((e: BattleEnemy) => {
+    if ((e as any).coconutTakeoverCooldownFresh) {
+      (e as any).coconutTakeoverCooldownFresh = false;
+    } else if (((e as any).coconutTakeoverCooldownRounds || 0) > 0) {
+      (e as any).coconutTakeoverCooldownRounds = ((e as any).coconutTakeoverCooldownRounds || 0) - 1;
+    }
+  });
+
 
   // 2026/12/16 追加(ユーザー決定): 食中毒中は3ターン以内に勝てなければ
   // ゲームオーバー。勝利(敵全滅)は上の return で先に成立する。にげる成功・

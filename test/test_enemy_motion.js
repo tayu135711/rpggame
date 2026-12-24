@@ -63,7 +63,7 @@ check('スライムは、ぷるぷる(wobble)が一番出やすい', top(poolOf(
 check('カニは横ゆれ(wobble)が一番出やすい(カニ衛兵隊長も、将軍の枠より先にカニの枠に入る)',
   ['カニマン', 'ケガ二マン', 'カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参'].every(n => top(poolOf(n, 'water')) === 'wobble'));
 check('将軍・騎士・兵士などは、どっしり踏み込む(normal)が一番出やすい',
-  ['羊羹将軍', 'パイナップル鎧武者', 'マスクメロン将軍', 'プレッツェルの騎士', 'えびフライ兵士', 'ニワトリ番長', 'あんぱん地蔵', 'くいしんぼうバゲット', '大あくびフランスパン将軍', 'マロンライダー'].every(n => top(poolOf(n, 'fire')) === 'normal'));
+  ['羊羹将軍', 'パイナップル鎧武者', 'ココナッツ大将軍', 'プレッツェルの騎士', 'えびフライ兵士', 'ニワトリ番長', 'あんぱん地蔵', 'くいしんぼうバゲット', '大あくびフランスパン将軍', 'マロンライダー'].every(n => top(poolOf(n, 'fire')) === 'normal'));
 check('名前が表に無い敵は、属性で傾向が決まる(闇・光は弾が出やすい)', poolOf('ないしょの敵', 'dark') === api.ENEMY_MOTION_BY_ELEMENT.dark && poolOf('ないしょの敵', 'light').some(([m]) => m === 'bolt'));
 check('名前も属性も無い敵は、これまでと同じ均等な5種類のランダム', poolOf('ないしょの敵', undefined) === api.ENEMY_MOTION_DEFAULT && api.ENEMY_MOTION_DEFAULT.map(p => p[0]).sort().join() === 'jump,normal,roll,spin,wobble' && api.ENEMY_MOTION_DEFAULT.every(p => p[1] === 2));
 check('敵が未指定(null)でも落ちない', api.getEnemyMotionPool(null) === api.ENEMY_MOTION_DEFAULT && VALID_MOTIONS.includes(api.pickEnemyNormalMotion(undefined, 0.5)));

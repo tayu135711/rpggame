@@ -41,8 +41,8 @@ const MINT_MONSTER_BY_NAME: Record<string, { build?: string; evolvedBuild?: stri
   '期限切れ卵兵': { build: 'egg' },
   'バースデーケーキ王': { build: 'cheesecake', evolvedBuild: 'cheesecake' },
   'くるくるクロワッサン': { build: 'croissant', evolvedBuild: 'croissant' },
-  // 2026/12/17: マスクメロン将軍はアボカド素材姿が名前と合わないため対応付けを外し、
-  // 手組みの網目メロンへ戻した(ユーザー指示)。アボカド素材はアボカドの精だけに使う。
+  // 2026/12/17: ココナッツ大将軍はアボカド素材姿が名前と合わないため対応付けを外し、
+  // 手組みへ戻し、2026/12/24にココナッツ大将軍としてココナッツ素材へ置き換えた。アボカド素材はアボカドの精だけに使う。
   // 2026/12/14 追加: Mint素材4点の新種。variant:'new' で飾りを変えて差別化する
   'ゆでたまご兄弟': { build: 'egg', variant: 'new' },
   'チーズケーキの精': { build: 'cheesecake', variant: 'new' },

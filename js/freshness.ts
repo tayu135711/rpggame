@@ -444,7 +444,7 @@ function getRipening(fighter: Fighter): { peakStartMs: number; peakEndMs: number
 /**
  * この仲間の「鮮度の良い側の段階」を返す(対象外は null)。
  *   新鮮 … こうげき+5% / 食べる力 満額
- *   追熟する食材(マスクメロン将軍) … まだ固い → 食べ頃(こうげき+15%・食べる力1.5倍) → 熟しすぎ
+ *   追熟する食材(ココナッツ大将軍) … まだ固い → 食べ頃(こうげき+15%・食べる力1.5倍) → 熟しすぎ
  *   もうすぐ期限(消費期限型) … ボーナスなし・食べる力85% / 賞味期限切れ(賞味期限型) … こうげき-10%・食べる力50%
  *   消費期限切れ … 食中毒(強化も回復も無し)
  */
@@ -520,7 +520,7 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   'まるパンファイター': FOOD_CATEGORY.BREAD, 'パンプキンナイト': FOOD_CATEGORY.FRUIT,
   // ステージ3: フルーツ — 赤痢菌イメージ、下痢中心ですばやさ低下
   'いちごスライム': FOOD_CATEGORY.FRUIT, 'パイナップル鎧武者': FOOD_CATEGORY.FRUIT,
-  'ぶどう妖精トリオ': FOOD_CATEGORY.FRUIT, 'マスクメロン将軍': FOOD_CATEGORY.FRUIT,
+  'ぶどう妖精トリオ': FOOD_CATEGORY.FRUIT, 'ココナッツ大将軍': FOOD_CATEGORY.FRUIT,
   // ステージ4・6: カニ・魚介 — 腸炎ビブリオイメージ、発症が早い(命中率低下)。
   // 実際に低温に弱い菌のため、冷蔵庫保存の劣化軽減効果を魚介だけ特に強くする(tickFreshness側で対応)
   'カニマン': FOOD_CATEGORY.SEAFOOD, 'ケガ二マン': FOOD_CATEGORY.SEAFOOD,

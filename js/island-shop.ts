@@ -175,6 +175,21 @@ window.createSkillChangeEquipItem = createSkillChangeEquipItem;
     if (e.target === toggleBtn || panel.contains(e.target as Node)) return;
     closeMenu();
   });
+  // 2026/12/25修正(周AA): キーボードで開いたメニューをEscapeで閉じられず、
+  // フォーカスがパネル内に残ったままだった。確認・会話が手前にある間は
+  // そちらのEscapeに任せ、メニューだけが開いているとき閉じてトグルへ戻す。
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !panel.classList.contains('open')) return;
+    if ((window as any).confirmDialogOpen || (window as any).dialogueOpen) return;
+    if (typeof (window as any).isAnyOverlayVisible === 'function'
+      && (window as any).isAnyOverlayVisible()) return;
+    const islandOverlay = document.getElementById('island-overlay');
+    if (!islandOverlay || islandOverlay.style.display === 'none') return;
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu();
+    toggleBtn.focus();
+  }, true);
 })();
 
 /* 2026/12/06 変更(ガチャ削除): ガチャはすべて廃止した(kani決定)。

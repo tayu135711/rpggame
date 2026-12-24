@@ -34,6 +34,12 @@ function openHelpBook(): void {
 
 function closeHelpBook(): void {
   if (helpModal) closeModal('help-modal');
+  // 2026/12/25修正(周AA): 開いたボタンは閉じたメニューの中にあるため、
+  // 閉じたあとのフォーカスは見えているメニュートグルへ戻す
+  // (bodyへ落ちると次のTabが画面先頭から始まって選択がずれる)。
+  const toggle = document.getElementById('btn-island-menu-toggle');
+  const islandOverlay = document.getElementById('island-overlay');
+  if (toggle && islandOverlay && islandOverlay.style.display !== 'none') toggle.focus();
 }
 
 helpOpenButton?.addEventListener('click', (event) => {

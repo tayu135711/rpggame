@@ -31,6 +31,38 @@ window.interactPressLabel = interactPressLabel;
 window.interactKeyDeLabel = interactKeyDeLabel;
 
 /* ---------------------------------------------------------
+   決定/キャンセルキーの押しっぱなし連射ガード (2026/12/25 周AA)
+   Enter/Z/Space/Escape/X/Tab を押しっぱなしにするとOSの自動連射で
+   keydown が繰り返し届く。従来は各画面(確認・会話・クイズ・メニュー・
+   設定・戦闘コマンド・ステージ選択)が連射をそのまま受けていたため、
+   確認を閉じた直後の連射が次の確認を勝手に決定したり、会話が一気に
+   進んだり、Escape連射が後ろのメニュー/設定まで閉じたりしていた。
+   決定とキャンセルは「1回の押下で1回だけ」とし、連射分はここで止める
+   (config は全画面より先に読み込まれるため capture の先頭で効く)。
+   対象外: 入力欄(文字入力・音量スライダー等の連射は従来どおり)、
+   矢印/WASD(移動とメニュー選択の連射は従来どおり)。
+   Spaceだけは preventDefault しない: ボタンの決定は keyup で1回だけ
+   起きるため、連射分の伝播だけ止めれば押しっぱなしでも決定は1回で、
+   離したときの決定も潰れない。
+--------------------------------------------------------- */
+// [input-repeat-guard:start]
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  const REPEAT_GUARD_KEYS = ['enter', 'z', ' ', 'escape', 'x', 'tab'];
+  window.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (!event.repeat) return;
+    const key = event.key.toLowerCase();
+    if (REPEAT_GUARD_KEYS.indexOf(key) < 0) return;
+    const target = event.target as HTMLElement | null;
+    const tag = target && target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+      || (target && target.isContentEditable)) return;
+    if (key !== ' ') event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+// [input-repeat-guard:end]
+
+/* ---------------------------------------------------------
    型定義 (2026/08/24 フェーズ2で追加)
    このファイルはクラシックスクリプトのまま(import/export無し)なので、
    ここで定義した interface/type は他ファイルからは暗黙のグローバルとしては
@@ -404,20 +436,27 @@ window.updateDashStamina = updateDashStamina;
 
 // 2026/12/08 追加: マウス左ボタン(タッチは画面押しっぱなし)でもダッシュできるようにする。
 // ボタン・会話・モーダル・スティックの上での押下はダッシュにしない。
-let pointerDashHeld = false;
-function isPointerDashHeld(): boolean { return pointerDashHeld; }
+// 2026/12/25修正(周AA): 指ごとに数える。従来は真偽値1つだったため、
+// スティックの指を離しただけで画面押しっぱなしのダッシュまで消えたり、
+// 非表示(タブ切替)の間に離すと戻ったあともダッシュが残ったりしていた。
+const pointerDashPointerIds = new Set<number>();
+function isPointerDashHeld(): boolean { return pointerDashPointerIds.size > 0; }
 (window as any).isPointerDashHeld = isPointerDashHeld;
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('pointerdown', (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const t = e.target as HTMLElement | null;
     if (t && t.closest && t.closest('button, a, input, select, textarea, .modal, #dialogue-box, .dialogue-box, #virtual-stick, .virtual-stick, [data-no-dash]')) return;
-    pointerDashHeld = true;
+    pointerDashPointerIds.add(e.pointerId);
   }, { passive: true });
-  const clearPointerDash = () => { pointerDashHeld = false; };
-  document.addEventListener('pointerup', clearPointerDash, { passive: true });
-  document.addEventListener('pointercancel', clearPointerDash, { passive: true });
+  const releasePointerDash = (e: PointerEvent) => { pointerDashPointerIds.delete(e.pointerId); };
+  const clearPointerDash = () => { pointerDashPointerIds.clear(); };
+  document.addEventListener('pointerup', releasePointerDash, { passive: true });
+  document.addEventListener('pointercancel', releasePointerDash, { passive: true });
   window.addEventListener('blur', clearPointerDash);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') clearPointerDash();
+  });
 }
 
 // ダッシュゲージを3Dプレイヤーの頭上へ投影する。カメラが無い画面では現在位置を維持する。

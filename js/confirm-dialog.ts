@@ -188,7 +188,9 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
       // 3つ目の選択肢があるときも矢印で届くように循環させる
       const buttons = [btnConfirmDialogYes, btnConfirmDialogNo, btnConfirmDialogAlt]
         .filter((b): b is HTMLElement => !!b && b.style.display !== 'none');
-      const idx = buttons.indexOf(document.activeElement as HTMLElement);
+      const rawIdx = buttons.indexOf(document.activeElement as HTMLElement);
+      // フォーカスが外れているときは「引き返す」位置から数える(いきなり「すすむ」へ跳ばない)
+      const idx = rawIdx >= 0 ? rawIdx : Math.max(0, buttons.indexOf(btnConfirmDialogNo as HTMLElement));
       const dir = (key === 'arrowleft' || key === 'arrowup') ? -1 : 1;
       const next = buttons[(idx + dir + buttons.length) % buttons.length] || btnConfirmDialogNo;
       next?.focus();
@@ -197,10 +199,13 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
     if (key === 'enter' || key === 'z' || key === ' ') {
       event.preventDefault();
       event.stopPropagation();
-      const cb = document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback
+      // 2026/12/24修正(周B): パネル背景のクリック等でフォーカスが外れた状態で
+      // 決定キーを押すと、初期選択の「引き返す」ではなく「すすむ」が実行されて
+      // いた。フォーカスがどのボタンにも無いときは安全側(no)を実行する。
+      const cb = document.activeElement === btnConfirmDialogYes ? confirmDialogYesCallback
         : (btnConfirmDialogAlt && document.activeElement === btnConfirmDialogAlt
           && btnConfirmDialogAlt.style.display !== 'none')
-          ? confirmDialogAltCallback : confirmDialogYesCallback;
+          ? confirmDialogAltCallback : confirmDialogNoCallback;
       closeConfirmDialog();
       if (cb) cb();
       return;

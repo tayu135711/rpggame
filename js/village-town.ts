@@ -1526,6 +1526,17 @@ function vtKeeperGreeting(): string {
   return vtShopKind === 'item' ? (cleared ? k.itemClear : k.item) : (cleared ? k.armsClear : k.arms);
 }
 
+// 2026/12/24追加(周B): 消耗品の所持上限99こは島のどうぐやの表示どおり全店共通。
+// 村・屋台だけ上限を超えて買えて表示と食い違っていたため、現在数と増加数を返す。
+function vtWareStock(w: VillageWare): { current: number; gain: number } | null {
+  if (vtShopKind !== 'item') return null;
+  if (w.key === 'potion') return { current: consumables.potion, gain: 1 };
+  if (w.key === 'potion5') return { current: consumables.potion, gain: 5 };
+  if (w.key === 'mp') return { current: consumables.mpPotion, gain: 1 };
+  const cur = (consumables as unknown as Record<string, number>)[w.key];
+  return typeof cur === 'number' ? { current: cur, gain: 1 } : null;
+}
+
 function vtRenderShop(msg: string = ''): void {
   const el = vtShopEl();
   const title = vtShopKind === 'item' ? 'どうぐや' : 'ぶきや';
@@ -1536,13 +1547,19 @@ function vtRenderShop(msg: string = ''): void {
     const creditRoom = (w.key === 'potion' && coins < w.price
       && typeof (window as any).potionCreditRoom === 'function')
       ? (window as any).potionCreditRoom(consumables.potion) : 0;
-    const can = !sold && !w.locked && (coins >= w.price || creditRoom > 0);
+    const stock = vtWareStock(w);
+    const atCap = !!stock && stock.current + stock.gain > 99;
+    // 購入後にツケ上限へ達したら、残り表示が消えるだけにせず上限だと伝える(島のどうぐやと統一)
+    const creditExhausted = w.key === 'potion' && coins < w.price && creditRoom <= 0;
+    const can = !sold && !w.locked && !atCap && (coins >= w.price || creditRoom > 0);
     const btnStyle = 'border:0;border-radius:8px;padding:10px 12px;font-weight:700;background:#ffd447;color:#2a1f33;min-width:92px;min-height:44px;'
       + (can ? 'cursor:pointer;' : 'opacity:.4;cursor:default;');
-    const desc = creditRoom > 0 ? `${w.desc}（ツケあと${creditRoom}こ）` : w.desc;
+    const desc = creditRoom > 0 ? `${w.desc}（ツケあと${creditRoom}こ）`
+      : creditExhausted ? `${w.desc}（ツケ上限）`
+      : atCap ? `${w.desc}（99こまで）` : w.desc;
     return `<div style="display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.14);">`
       + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${desc}</div></div>`
-      + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : creditRoom > 0 ? `${w.price} コイン（ツケ）` : coins < w.price ? `${w.price} コイン（コイン不足）` : `${w.price} コイン`}</button></div>`;
+      + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : atCap ? '99こ持っているよ' : creditRoom > 0 ? `${w.price} コイン（ツケ）` : creditExhausted ? `${w.price} コイン（ツケ上限）` : coins < w.price ? `${w.price} コイン（コイン不足）` : `${w.price} コイン`}</button></div>`;
   }).join('');
   el.innerHTML = `<div class="vt-shop-box" style="background:#2a1f33;border:3px solid #ffd447;border-radius:14px;max-height:82vh;overflow:auto;color:#fff;">`
     + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:18px;font-weight:800;">${title}</div>`
@@ -1606,10 +1623,17 @@ function vtBuy(key: string): void {
   const canCredit = () => w.key === 'potion' && coins < w.price
     && typeof (window as any).potionCreditRoom === 'function'
     && (window as any).potionCreditRoom(consumables.potion) > 0;
-  if (coins < w.price && !canCredit()) { vtRenderShop('コインが たりないみたいだね……'); return; }
+  const stockNow = vtWareStock(w);
+  if (stockNow && stockNow.current + stockNow.gain > 99) { vtRenderShop('もう99こ持っているよ！'); return; }
+  if (coins < w.price && !canCredit()) {
+    vtRenderShop(w.key === 'potion' ? 'ツケの上限に 達しているよ！' : 'コインが たりないみたいだね……');
+    return;
+  }
   const doVtBuy = () => {
     // 確認中に条件が変わっていたら買わない(再チェック)
-    if (w.locked || (w.once && openedChestIds.has(flag)) || (coins < w.price && !canCredit())) return;
+    const stockRecheck = vtWareStock(w);
+    if (w.locked || (w.once && openedChestIds.has(flag)) || (coins < w.price && !canCredit())
+      || (stockRecheck && stockRecheck.current + stockRecheck.gain > 99)) return;
     const onCredit = coins < w.price;
     coins -= w.price;
     w.give();

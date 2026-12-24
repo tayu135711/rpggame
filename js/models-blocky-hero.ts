@@ -297,6 +297,19 @@ function applyBlockyParts(model: any, parts: { head?: string; body?: string; leg
     legs: sanitizeBlockySkin(parts.legs ?? base),
   };
   model.userData.blockyParts = wanted;
+  // loop12: 絵が届く前に撮った画像(村人・会話・協力アイコン等)が
+  // glb同梱の絵(e)のままキャッシュへ固定されていた。撮影専用の
+  // 未到着目印を付け、全ての部品が確定(成功・失敗とも)したら外す。
+  // 常駐3Dは非同期貼り替えで直るため assetFallbackPending は使わない
+  // (作り直し経路に乗せると二重縮尺等の危険がある)。
+  const partsGen = (model.userData._blockyPartsGen || 0) + 1;
+  model.userData._blockyPartsGen = partsGen;
+  let pendingParts = 0;
+  const settlePart = () => {
+    if (model.userData._blockyPartsGen !== partsGen) return; // 続けて切り替えたら古い完了で消さない
+    pendingParts -= 1;
+    if (pendingParts <= 0) delete model.userData.blockyTexturePending;
+  };
   Object.keys(BLOCKY_PART_NAMES).forEach((group) => {
     const key = wanted[group]!;
     const setTexture = (tex: any) => {
@@ -309,9 +322,14 @@ function applyBlockyParts(model: any, parts: { head?: string; body?: string; leg
     // 読み込み済みなら、その場で貼る(顔アイコン・試着プレビューは、同じ瞬間に撮るので、あとから貼るのでは間に合わない)
     const ready = blockyReadyTexture(group, wanted.head!, key);
     if (ready) { setTexture(ready); return; }
+    pendingParts += 1;
+    model.userData.blockyTexturePending = true;
     // 服(胴・腕)は、顔の見た目と肌の色が違うとき、腕の肌の色を顔にそろえた絵にする
-    (group === 'body' ? loadBlockyBodyTexture(wanted.head!, key) : loadBlockySkinTexture(key)).then(setTexture);
+    // 読み込み失敗(null)も「失敗確定」として目印を外す(永遠に撮り直さない)
+    (group === 'body' ? loadBlockyBodyTexture(wanted.head!, key) : loadBlockySkinTexture(key))
+      .then((tex: any) => { setTexture(tex); settlePart(); }, settlePart);
   });
+  if (pendingParts <= 0) delete model.userData.blockyTexturePending;
 }
 
 /**
@@ -492,6 +510,14 @@ function applyBlockyHeroToPlayers(): void {
 function isBlockyHeroAssetReady(): boolean {
   return !!blockyHero.scene;
 }
+
+/** loop12: ブロック素材が読み込み中か(失敗・無効化ではない)。撮影固定防止用 */
+function isBlockyHeroAssetPending(): boolean {
+  const flag = (window as any).USE_BLOCKY_HERO;
+  const enabled = flag === undefined ? USE_BLOCKY_HERO_DEFAULT : !!flag;
+  return enabled && !blockyHero.scene && !blockyHero.failed;
+}
+if (typeof window !== 'undefined') (window as any).isBlockyHeroAssetPending = isBlockyHeroAssetPending;
 
 function isBlockyHeroEnabled(): boolean {
   const flag = (window as any).USE_BLOCKY_HERO;

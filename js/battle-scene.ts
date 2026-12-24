@@ -2218,6 +2218,12 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   applyStatusOverheadIconLayout(model, sprite);
   sprite.userData.statusOverheadIcon = true;
   model.add(sprite);
+  // loop12: 再配置前の濃さから始める(一瞬消えない)
+  const iconSeed = model.userData && model.userData._residentSeed;
+  if (iconSeed && typeof iconSeed.iconValue === 'number') {
+    sprite.userData._residentDisplay = { value: iconSeed.iconValue, target: iconSeed.iconValue, running: false };
+    delete iconSeed.iconValue;
+  }
   animateResidentDisplay(sprite, 1, applyIconEnv(sprite));
   if (model.userData) {
     model.userData.statusOverheadIcon = sprite;
@@ -2363,6 +2369,12 @@ function updateDefendFrontShield(entity: any, model: any): void {
   defendFrontShieldNodes.add(shield);
   applyDefendFrontShieldLayout(model, shield);
   if (model.userData) model.userData.defendFrontShield = shield;
+  // loop12: 再配置前の濃さから始める(一瞬消えない)
+  const shieldSeed = model.userData && model.userData._residentSeed;
+  if (shieldSeed && typeof shieldSeed.shieldValue === 'number') {
+    shield.userData._residentDisplay = { value: shieldSeed.shieldValue, target: shieldSeed.shieldValue, running: false };
+    delete shieldSeed.shieldValue;
+  }
   animateResidentDisplay(shield, 1, applyShieldEnv(shield));
 }
 
@@ -2622,8 +2634,15 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
   const stageNo = currentStageNo || 1;
   const mobPool = (mobTypeIdx && mobTypeIdx[stageNo]) || [0, 2, 3, 4, 5];
   const enemyTypes = window.ENEMY_TYPES;
+  // loop12: 衛兵隊長・旧ボス中ボス(isBoss が立たないボス種の守り配置)は
+  // 増援の同種抽選に入ると、捕獲ロックもボス補正も無い同名コピーが
+  // 初回から捕獲できていた(約38%)。人数は変えず、増援は雑魚プール
+  // (ボス種を含まない)からだけ選ぶ。
+  const seedIsBossSpeciesGuard = !!((seedEnemy as any).isGuardBoss || (seedEnemy as any).isOldBossMidboss)
+    && typeof (window as any).isBossSpeciesForCapture === 'function'
+    && (window as any).isBossSpeciesForCapture(seedEnemy);
   for (let i = 0; i < extraCount; i++) {
-    const type = Math.random() < 0.6
+    const type = (!seedIsBossSpeciesGuard && Math.random() < 0.6)
       ? seedEnemy.type
       : (enemyTypes ? enemyTypes[mobPool[Math.floor(Math.random() * mobPool.length)]] : seedEnemy.type);
     // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。
@@ -3242,13 +3261,33 @@ function placeBattleModels(): void {
     '_residentScaleFactor', '_residentZOffset', '_chargePartBlend',
     '_sakuramochiSadGripBlend', '_emberAwakenedBlend',
     'highlighted', 'highlightFactor', 'highlightZOffset', 'isTargeted',
-    'isCommandActive', 'chargeScale', 'chargeTremble'];
+    'isCommandActive', 'chargeScale', 'chargeTremble', '_shieldIdleDeviation'];
+  // loop12: 素材クリップの内部状態と常駐表示の開始時刻・濃さ・構えが
+  // 再配置で初期化され、攻撃クリップが最初から再生し直したり(着弾の山が
+  // 二度来る・待機復帰が遅れる)、龍の溜め/咆哮や主人公クリップが消え、
+  // ため光・構え盾・防御盾・頭上アイコン・桜オーラが一瞬消えていた。
+  const CLIP_CARRY_DEFS = [
+    { mixer: 'foodMixer', actions: 'foodActions', current: 'foodCurrent', currentName: '' },
+    { mixer: 'golemMixer', actions: 'golemActions', current: 'golemCurrent', currentName: '' },
+    { mixer: 'behemothMixer', actions: 'behemothActions', current: 'behemothCurrent', currentName: '' },
+    { mixer: 'blockyMixer', actions: 'blockyActions', current: 'blockyCurrent', currentName: '' },
+    { mixer: 'dragonMixer', actions: 'dragonActions', current: '', currentName: 'dragonCurrentClip' },
+  ];
+  const CARRY_CLIP_STATE_KEYS = ['foodPlayedFor', 'foodSpeedRestoreMs', 'foodLastMs',
+    'golemPlayedFor', 'golemSkillReleaseAt', 'golemSkillReleaseMs', 'golemLastMs',
+    'behemothPlayedFor', 'behemothLastMs', 'bossChargeGlowAt',
+    'dragonQueue', 'dragonCharging', 'dragonRoarUntil', 'dragonRoarStart',
+    'dragonRoarKind', 'dragonRoarDurationMs', 'dragonSkillChargeUntil',
+    'dragonCharge', 'dragonRoar', 'dragonAtkSeen', 'dragonUltSeen',
+    'dragonBreathSeen', 'dragonEnterSeen', 'dragonSupportSeen',
+    'blockyMixerPaused'];
   interface CarryEntry {
     anims: Record<string, any>; resident: Record<string, any>;
     profileName: string; bossName: string;
     oldBaseX: number; oldBaseZ: number; oldBaseScale: number;
     supportResume: any;
     reactionResume: any; // loop10: 受け側反応の尾も引き継ぐ
+    clipSnaps: any[]; clipState: Record<string, any>; residentSeed: any; // loop12
   }
   const carryByOwner = new Map<any, CarryEntry>();
   [...allyModels, ...enemyBattleModels].forEach((old: any) => {
@@ -3260,7 +3299,64 @@ function placeBattleModels(): void {
     CARRY_RESIDENT_KEYS.forEach((k) => {
       if (typeof old.userData[k] !== 'undefined') resident[k] = old.userData[k];
     });
+    // loop12: 現在再生中の素材クリップ(名前・経過・速度・ループ)を控える
+    const clipSnaps: any[] = [];
+    CLIP_CARRY_DEFS.forEach((def) => {
+      const actions = old.userData[def.actions];
+      if (!actions || !old.userData[def.mixer]) return;
+      let clipName = def.currentName ? String(old.userData[def.currentName] || '') : '';
+      let action = clipName ? actions[clipName] : old.userData[def.current];
+      if (!clipName && action) {
+        const hit = Object.entries(actions).find(([, v]) => v === action);
+        if (hit) clipName = hit[0];
+      }
+      if (!action || !clipName) return;
+      clipSnaps.push({
+        mixer: def.mixer, actions: def.actions, current: def.current,
+        currentName: def.currentName, clipName,
+        time: typeof action.time === 'number' ? action.time : 0,
+        timeScale: typeof action.timeScale === 'number' ? action.timeScale : 1,
+        loop: action.loop, repetitions: action.repetitions,
+        clamp: !!action.clampWhenFinished,
+      });
+    });
+    const clipState: Record<string, any> = {};
+    CARRY_CLIP_STATE_KEYS.forEach((k) => {
+      if (typeof old.userData[k] !== 'undefined') clipState[k] = old.userData[k];
+    });
+    // loop12: 常駐表示の濃さ・構え・開始時刻の種(新モデル側で消費する)
+    const residentSeed: any = {};
+    const cg = old.userData.chargeGlow;
+    if (cg) residentSeed.charge = {
+      start: cg.start, lastSpawn: cg.lastSpawn, lastPulseSound: cg.lastPulseSound,
+      pulseStep: cg.pulseStep, poseBlend: cg.poseBlend,
+      lastPoseArmL: cg.lastPoseArmL, lastPoseArmR: cg.lastPoseArmR,
+      lastPoseParts: cg.lastPoseParts,
+    };
+    const sg = old.userData.stanceGlow;
+    if (sg) residentSeed.stance = {
+      kind: sg.kind, start: sg.start, poseBlend: sg.poseBlend,
+      weaponPoseCur: sg.weaponPoseCur, flashStart: sg.flashStart,
+    };
+    const iconNode = old.userData.statusOverheadIcon;
+    if (iconNode && iconNode.userData && iconNode.userData._residentDisplay
+      && typeof iconNode.userData._residentDisplay.value === 'number') {
+      residentSeed.iconValue = iconNode.userData._residentDisplay.value;
+    }
+    const shieldNode = old.userData.defendFrontShield;
+    if (shieldNode && shieldNode.userData && shieldNode.userData._residentDisplay
+      && typeof shieldNode.userData._residentDisplay.value === 'number') {
+      residentSeed.shieldValue = shieldNode.userData._residentDisplay.value;
+    }
+    const aura = old.userData.sakuramochiBuffAura;
+    if (aura && aura.userData && typeof aura.userData.start === 'number') {
+      residentSeed.auraStart = aura.userData.start;
+    }
+    if (typeof old.userData.sakuramochiFlowerBlend === 'number') {
+      residentSeed.flowerBlend = old.userData.sakuramochiFlowerBlend;
+    }
     if (!Object.keys(anims).length && !Object.keys(resident).length
+      && !clipSnaps.length && !Object.keys(residentSeed).length
       && !old.userData._supportMotionResume && !old.userData._supportReactionResume) return;
     carryByOwner.set(owner, {
       anims, resident,
@@ -3272,6 +3368,7 @@ function placeBattleModels(): void {
         ? old.userData.baseScale : 1,
       supportResume: old.userData._supportMotionResume || null,
       reactionResume: old.userData._supportReactionResume || null,
+      clipSnaps, clipState, residentSeed,
     });
   });
   const newModelByOwner = new Map<any, any>();
@@ -3287,6 +3384,61 @@ function placeBattleModels(): void {
     // 常駐ブレンドは現在値をそのまま移す(目標への寄せは新モデルで続く)。
     // PrevMs は移さない: 初回フレームの経過0で現在値を保つ。
     Object.entries(carry.resident).forEach(([k, v]) => { m.userData[k] = v; });
+    // loop12: クリップ発火済み印・溜め予約・龍の順番待ち等をそのまま移し、
+    // 現在クリップを経過時間の位置から再開する(最初から再生し直さない)。
+    Object.entries(carry.clipState || {}).forEach(([k, v]) => { m.userData[k] = v; });
+    if (carry.residentSeed && Object.keys(carry.residentSeed).length) {
+      m.userData._residentSeed = carry.residentSeed;
+    }
+    (carry.clipSnaps || []).forEach((snap: any) => {
+      const actions = m.userData[snap.actions];
+      const mixer = m.userData[snap.mixer];
+      if (!actions || !mixer) return;
+      const action = actions[snap.clipName];
+      if (!action) return;
+      Object.values(actions).forEach((a: any) => {
+        if (a && a !== action && typeof a.stop === 'function') a.stop();
+      });
+      action.reset();
+      action.enabled = true;
+      if (typeof action.setLoop === 'function') action.setLoop(snap.loop, snap.repetitions);
+      action.clampWhenFinished = snap.clamp;
+      action.timeScale = snap.timeScale;
+      const dur = action.getClip && action.getClip() ? action.getClip().duration : 0;
+      action.time = dur > 0 ? Math.min(snap.time, Math.max(0, dur - 0.001)) : snap.time;
+      if (typeof action.setEffectiveWeight === 'function') action.setEffectiveWeight(1);
+      action.play();
+      if (snap.current) m.userData[snap.current] = action;
+      if (snap.currentName) m.userData[snap.currentName] = snap.clipName;
+      // 一回再生クリップの終了→待機復帰を付け直す(龍は順番待ちが担う)
+      const loopOnce = typeof THREE !== 'undefined' && snap.loop === (THREE as any).LoopOnce;
+      if (loopOnce && snap.mixer !== 'dragonMixer'
+        && !/death|die|defeat/i.test(snap.clipName)
+        && typeof mixer.addEventListener === 'function') {
+        const idleEntry = Object.entries(actions).find(([name]) => /idle/i.test(name));
+        if (idleEntry) {
+          const idleAction: any = idleEntry[1];
+          const onFinished = (ev: any) => {
+            if (ev && ev.action && ev.action !== action) return;
+            if (typeof mixer.removeEventListener === 'function') {
+              mixer.removeEventListener('finished', onFinished);
+            }
+            idleAction.reset();
+            idleAction.enabled = true;
+            if (typeof idleAction.setLoop === 'function' && typeof THREE !== 'undefined') {
+              idleAction.setLoop((THREE as any).LoopRepeat, Infinity);
+            }
+            idleAction.clampWhenFinished = false;
+            idleAction.timeScale = 1;
+            idleAction.play();
+            if (snap.current) m.userData[snap.current] = idleAction;
+            if (snap.currentName) m.userData[snap.currentName] = idleEntry[0];
+          };
+          mixer.addEventListener('finished', onFinished);
+          if (snap.mixer === 'blockyMixer') m.userData.blockyFinishedListener = onFinished;
+        }
+      }
+    });
     const ownerDown = typeof owner.hp === 'number' && owner.hp <= 0;
     if (ownerDown) return; // ひんし・撃破側は最終姿勢を優先し、進行中モーションは移さない
     const dx = carry.oldBaseX - m.userData.baseX;
@@ -3688,6 +3840,17 @@ function placeBattleModels(): void {
     }
   }
   if (typeof (window as any).rebindBattleCameraModels === 'function') (window as any).rebindBattleCameraModels();
+  // loop12: 再配置直後に頭上アイコン・状態文法・桜オーラを一度同期し、
+  // 次のHPバー更新まで常駐表示が欠ける時間をなくす(種の濃さを引き継ぐ)。
+  try {
+    fighters.forEach((f: any) => { try { updateStatusOverheadIcon(f); } catch (e) {} });
+    if (battleState && Array.isArray(battleState.enemies)) {
+      battleState.enemies.forEach((e: any) => { try { updateStatusOverheadIcon(e); } catch (err) {} });
+    }
+    if (typeof (window as any).syncSakuramochiBuffAura === 'function') {
+      fighters.forEach((f: any) => { try { (window as any).syncSakuramochiBuffAura(f); } catch (e) {} });
+    }
+  } catch (e) { /* 表示同期の失敗で配置を止めない */ }
 }
 
 function buildRoomBattleFallbackModel(fighter: PvpFighter): any {

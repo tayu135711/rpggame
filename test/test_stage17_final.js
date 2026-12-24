@@ -70,7 +70,7 @@ console.log('\n[1. ステージ17の定義と解放]');
   check('STAGE_BOSS_TYPE_IDX に 17: 54(のこりび菌王)', /STAGE_BOSS_TYPE_IDX[^=]*=\s*\{[^}]*17: 54/.test(config));
   check('ステージ17の迷路サイズは決戦ロード用(7×15)', /17: \{ cols: 7, rows: 15 \}/.test(config));
   const isl = read('js/island-stage.ts');
-  check('旧セーブ補正(reconcile)がステージ16まで見る(17が開く)', /for \(let no = 13; no <= 16; no\+\+\)/.test(isl));
+  check('旧セーブ補正(reconcile)がステージ11〜16を見る(12〜17が開く)', /for \(let no = 11; no <= 16; no\+\+\)/.test(isl));
   const bc = read('js/battle-commands.ts');
   check('ボス撃破で次のステージが開く汎用処理がある(16→17)', bc.includes('stages.find(st => st.no === currentNo + 1)'));
   check('ステージ17のBGM(stage17/boss17)が設定され、ファイルが実在する',

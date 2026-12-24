@@ -835,7 +835,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       head.rotation.x = pose.headX; neck.rotation.x = pose.neckX;
     } else if (ud.dragonCharging || (ud.dragonSkillChargeUntil && nowMs < ud.dragonSkillChargeUntil)) {
       // 溜め: 頭と首を引いて細かく震える(必殺の予告・ブレス・支援技共通)
-      head.rotation.x = 0.35 + Math.sin(nowMs / 120) * 0.025 * (reducedMotion ? 0.35 : 1);
+      head.rotation.x = 0.35 + Math.sin(nowMs / 120) * 0.025 * (dragonReducedMotion() ? 0.35 : 1);
       neck.rotation.x = 0.2;
     } else if (!ud.dragonDefeated) {
       const headDecay = Math.exp(-9.7 * Math.max(0, dtSec)); // 60fpsで従来の0.85倍。FPSで戻りが変わらない
@@ -861,7 +861,7 @@ function updateDragonMixer(model: any, _elapsedMs: number): void {
       groundIdle,
       defeated: !!ud.dragonDefeated,
     });
-    const ampScale = reducedMotion ? DRAGON_SPINE_REDUCED_AMP : 1;
+    const ampScale = dragonReducedMotion() ? DRAGON_SPINE_REDUCED_AMP : 1; // 2026/12/24 修正: 未定義の reducedMotion 裸参照で龍表示中に毎フレーム例外になっていた
     const stepped = dragonSpineStep(ud.dragonSpineState || [], drive, dtSec * 1000, ampScale);
     ud.dragonSpineState = stepped.states;
     // 尾先の横うねりも同じ遅れで追従させる(待機の息と位相をずらす)

@@ -734,8 +734,8 @@ interface StageSkyTheme {
   sunColor: string;
   sunIntensity: number;
   groundOpacity?: number; // 省略時は0.9。ステージ11「闇(ほぼ透明)」用に低い値を指定できる
-  fogNear?: number;       // 省略時は6。霧が効き始める距離(ステージ11はボスが霧で沈まないよう遠ざける)
-  fogFar?: number;        // 省略時は14。霧が完全に効く距離
+  fogNear?: number;       // 省略時は9。霧が効き始める距離(ステージ11はボスが霧で沈まないよう遠ざける)
+  fogFar?: number;        // 省略時は22。霧が完全に効く距離
 }
 
 /** ステージ別の空・地面・ライティング配色表。表に無いステージはSTAGE_SKY_THEME_DEFAULTを使う。 */
@@ -794,8 +794,8 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
 };
 const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
   skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
-  hemiSky: '#ffffff', hemiGround: '#ffd9ec', hemiIntensity: 0.73, sunColor: '#ffffff', sunIntensity: 0.51/*旧 1/0.8*/,
-};
+  hemiSky: '#ffffff', hemiGround: '#ffd9ec', hemiIntensity: 0.73, sunColor: '#ffffff', sunIntensity: 0.51/*旧 1/0.8*/, fogNear: 9, fogFar: 22,
+}; // 2026/12/24 修正: 既定テーマだけ霧が旧設定(6〜14)で、表に無いステージではボスが地平線色へ半分寄って沈んでいた。全テーマと同じ9〜22にそろえる
 
 function getStageSkyTheme(stageNo: number): StageSkyTheme {
   return STAGE_SKY_THEMES[stageNo] || STAGE_SKY_THEME_DEFAULT;
@@ -1355,7 +1355,7 @@ function updateBattleBackground(): void {
     const cacheTheme = getStageSkyTheme(currentStage);
     const cacheHorizon = new THREE.Color(cacheTheme.skyHorizon);
     battleScene.background = cacheHorizon;
-    battleScene.fog = new THREE.Fog(cacheHorizon.getHex(), cacheTheme.fogNear ?? 6, cacheTheme.fogFar ?? 14);
+    battleScene.fog = new THREE.Fog(cacheHorizon.getHex(), cacheTheme.fogNear ?? 9, cacheTheme.fogFar ?? 22);
     battleFloor.material.map = battleBgCache.floorTex;
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = typeof cacheTheme.groundOpacity === 'number' ? cacheTheme.groundOpacity : 0.9;
@@ -1413,7 +1413,7 @@ function updateBattleBackground(): void {
     const theme = getStageSkyTheme(currentStage);
     const horizon = new THREE.Color(theme.skyHorizon);
     battleScene.background = horizon; // スカイドームの外側が万一見えた場合の保険用フォールバック色
-    battleScene.fog = new THREE.Fog(horizon.getHex(), theme.fogNear ?? 6, theme.fogFar ?? 14);
+    battleScene.fog = new THREE.Fog(horizon.getHex(), theme.fogNear ?? 9, theme.fogFar ?? 22);
 
     battleFloor.material.map = buildBattleGroundTexture(currentStage);
     battleFloor.material.color.setHex(0xffffff);

@@ -538,7 +538,8 @@ test('光の輪が残るバグ: 鍵をあけた直後にアリーナへ入って
   const ctx = { altarUnlockEffects: effects, scene: { remove: (m) => removed.push(m.id) } };
   loadActualFunction('js/maze-stage10.ts', 'clearAltarUnlockEffects', ctx).invoke();
   assert.strictEqual(effects.length, 0); assert.strictEqual(removed.length, 3); assert.strictEqual(disposed.length, 6);
-  const enter = s10src.slice(s10src.indexOf('function enterExArena('), s10src.indexOf('function enterExArena(') + 400);
+  // 2026/12/25(周Y): 未解放ガードが先頭に入り、切り取り範囲を広げた
+  const enter = s10src.slice(s10src.indexOf('function enterExArena('), s10src.indexOf('function enterExArena(') + 1000);
   assert.ok(enter.includes('clearAltarUnlockEffects();'));
   assert.ok(/function setupStage10\(\) \{\s*clearAltarUnlockEffects\(\);/.test(s10src));
 });

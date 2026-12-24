@@ -5942,6 +5942,8 @@ function mergeStage17StatueMeshes(root: any): void {
   const meshes: any[] = [];
   root.traverse((child: any) => { if (child && child.isMesh) meshes.push(child); });
   meshes.forEach((child: any) => {
+    // loop7: SkinnedMeshは骨変形が焼き込めないため結合から外す(石材質のまま残す)
+    if (child.isSkinnedMesh) return;
     if (Array.isArray(child.material) || !child.geometry) return;
     const geo = child.geometry;
     const attrKey = Object.keys(geo.attributes).sort().join(',');
@@ -5993,19 +5995,56 @@ function mergeStage17StatueMeshes(root: any): void {
 function buildStage17BossStatue(typeIdx: number, x: number, z: number, registerToScene: boolean = true): any {
   const group = new THREE.Group();
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8d9291, roughness: 0.95, flatShading: true });
-  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.9, 1.7), stoneMat);
+  // loop7: SkinnedMesh用に skinning を有効にした石材質(通常材質だと bind pose で固まる)
+  const stoneSkinMat = new THREE.MeshStandardMaterial({ color: 0x8d9291, roughness: 0.95, flatShading: true, skinning: true });
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 2.2), stoneMat);
   pedestal.position.y = 0.45;
   group.add(pedestal);
   try {
     const type = ENEMY_TYPES[typeIdx];
     if (type && typeof type.build === 'function') {
       const model = type.build();
+      // loop7: 結合前に素材クリップを少し進め、構えた姿で石像にする
+      if (model.userData && model.userData.foodMixer && typeof model.userData.foodMixer.update === 'function') {
+        model.userData.foodMixer.update(0.6);
+      }
       model.traverse((child: any) => {
-        if (child && child.isMesh) { child.material = stoneMat; child.castShadow = false; }
+        if (child && child.isMesh) {
+          child.material = child.isSkinnedMesh ? stoneSkinMat : stoneMat;
+          child.castShadow = false;
+        }
       });
-      model.position.y = 0.9;
-      model.scale.setScalar(0.7);
-      model.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2; // 道の中央を向く
+      // loop7: 台座2.2角に収まる倍率で置く。実測寸法(measuredSize)を優先し、
+      // 無ければ本体の箱で測る。接地と中心ずれは倍率・回転を織り込んで相殺する。
+      const measuredStatue = model.userData && model.userData.measuredSize;
+      let statueW = 0, statueH = 0, statueD = 0, statueBottom = 0, statueCenterX = 0, statueCenterZ = 0;
+      if (measuredStatue && measuredStatue.width > 0.001 && measuredStatue.height > 0.001 && measuredStatue.depth > 0.001) {
+        statueW = measuredStatue.width;
+        statueH = measuredStatue.height;
+        statueD = measuredStatue.depth;
+        statueBottom = typeof measuredStatue.bottom === 'number' ? measuredStatue.bottom : 0;
+        statueCenterX = typeof measuredStatue.centerX === 'number' ? measuredStatue.centerX : 0;
+        statueCenterZ = typeof measuredStatue.centerZ === 'number' ? measuredStatue.centerZ : 0;
+      } else {
+        const statueBox = new THREE.Box3().setFromObject(model);
+        statueW = statueBox.max.x - statueBox.min.x;
+        statueH = statueBox.max.y - statueBox.min.y;
+        statueD = statueBox.max.z - statueBox.min.z;
+        statueBottom = statueBox.min.y;
+        statueCenterX = (statueBox.min.x + statueBox.max.x) / 2;
+        statueCenterZ = (statueBox.min.z + statueBox.max.z) / 2;
+      }
+      const statueScale = (statueW > 0.001 && statueH > 0.001 && statueD > 0.001)
+        ? Math.min(0.7, 2.05 / Math.max(statueW, statueD), 1.5 / statueH)
+        : 0.7;
+      const statueRotY = x < 0 ? Math.PI / 2 : -Math.PI / 2; // 道の中央を向く
+      model.rotation.y = statueRotY;
+      model.scale.setScalar(statueScale);
+      model.position.set(
+        -(statueCenterX * Math.cos(statueRotY) + statueCenterZ * Math.sin(statueRotY)) * statueScale,
+        0.9 - statueBottom * statueScale,
+        -(-statueCenterX * Math.sin(statueRotY) + statueCenterZ * Math.cos(statueRotY)) * statueScale,
+      );
       group.add(model);
       // 歴代ボスには素材キャラ(バースデーケーキ王・ココナッツ大将軍)がいる。
       // 読み込み前の手組み姿を結合して固定しないよう、素材到着後に作り直す。

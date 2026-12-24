@@ -2462,7 +2462,11 @@ function startBattle(enemy: BattleEnemy): void {
             if (gateAlreadyShowed) (window as any).__rematchLineShownForStage = null;
             // 2026/12/23 最終点検: 裏ボス(龍/ゴーレム)とボスラッシュは
             // ステージ番号で引く再戦セリフだと別ボスのセリフになるため出さない。
-            const rematchLines = defeatCount >= 1 && !gateAlreadyShowed
+            // loop7: EXは撃破記録ではなく、その試練のクリア状態で再戦セリフを判定する
+            const exStateEntry = (isExBoss && typeof exStageState !== 'undefined' && Array.isArray(exStageState))
+              ? exStageState[(enemy as any).exIdx] : null;
+            const exRematchCleared = !!(exStateEntry && exStateEntry.cleared);
+            const rematchLines = (isExBoss ? exRematchCleared : defeatCount >= 1) && !gateAlreadyShowed
               && !isDragonBoss && !isGolemBoss && !(enemy as any).isBossRush
               ? (isExBoss
                 ? (typeof (window as any).getExBossRematchLines === 'function'
@@ -3240,7 +3244,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 栄養素+1のような戦闘外に残る効果は適用しない。
   if (!(enemy as any).isCoopBattle && !(enemy as any).isArenaBattle && typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
   if (typeof window.SFX !== 'undefined') {
-    if (enemy.isBoss && typeof window.SFX.bossAppear === 'function') {
+    if (displayAsBoss && typeof window.SFX.bossAppear === 'function') { // loop7: 衛兵隊長・中ボスもボス登場音
       window.SFX.bossAppear();
     } else if (typeof window.SFX.menu === 'function') {
       window.SFX.menu();
@@ -3263,10 +3267,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       // ピエロ戦闘(悪夢のポップコーンピエロ): PeriTune「Conjurer」
       window.playBgm(window.BGM_PATHS.clown || window.BGM_PATHS.battle);
     } else if (!enemy.isBoss
-      // 2026/12/24 修正(リリース前チェック6周目): 衛兵隊長・旧ボス中ボスは
-      // isGuardBossのみで、ボスの間で通常戦闘曲へ切り替わっていた。
-      // 戦闘タイトルと同じくボスの種の守り配置はボスBGMのままにする。
-      && !((enemy as any).isGuardBoss && isBossSpeciesForCapture(enemy))) {
+      // loop7: 切り替え停止(ボスBGMのまま)は旧ボス中ボスだけに絞る。
+      // 衛兵隊長は通常戦闘曲へ切り替える。
+      && !(enemy as any).isOldBossMidboss) {
       const battleBgm = (typeof window.getBattleBgm === 'function')
         ? window.getBattleBgm(currentStageNo ?? 1)
         : window.BGM_PATHS.battle;

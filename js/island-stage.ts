@@ -4628,17 +4628,24 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       // デカデカと見せる。横に広いボス(カニロード等)だけ幅4.6で頭打ちにし、
       // PC・スマホ横持ちの切り取りでも全体が収まる範囲で最大にする。
       const bossScaleComp = ({ 5: 1.05, 10: 1.1, 12: 1.25, 14: 1.2, 17: 1.15, 101: 1.1, 104: 1.2 } as Record<number, number>)[stageNo] || 1;
-      const bossScale = Math.min(2.0 / bossH, 4.8 / bossW) * bossScaleComp;
+      // loop7: 補正倍率は高さ2.0の目標にだけ掛け、幅4.8・高さ上限2.3は
+      // 補正で超えないようにする
+      const bossScale = Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossW, 2.3 / bossH);
       bossModel.scale.multiplyScalar(bossScale);
       bossModel.position.set(0, 0, 0);
-      if (!measuredBoss && bossBox) {
-        // 手組みモデルは足元・中心のずれを寄せて地面に立たせる
-        bossModel.position.x = -(bossBox.min.x + bossBox.max.x) / 2 * bossScale;
-        bossModel.position.y = -bossBox.min.y * bossScale;
-        bossModel.position.z = -(bossBox.min.z + bossBox.max.z) / 2 * bossScale;
-      }
       // カメラへ少し斜めに体を向け、フィールドで向き合う感じにする
       bossModel.rotation.y = 0.22;
+      if (!measuredBoss && bossBox) {
+        // 手組みモデルは足元・中心のずれを寄せて地面に立たせる。
+        // loop7: 中心オフセットは回転させてから位置へ入れる(回転後の中心ずれ防止)
+        const offsetX = -(bossBox.min.x + bossBox.max.x) / 2 * bossScale;
+        const offsetZ = -(bossBox.min.z + bossBox.max.z) / 2 * bossScale;
+        const rotCos = Math.cos(bossModel.rotation.y);
+        const rotSin = Math.sin(bossModel.rotation.y);
+        bossModel.position.x = offsetX * rotCos + offsetZ * rotSin;
+        bossModel.position.y = -bossBox.min.y * bossScale;
+        bossModel.position.z = -offsetX * rotSin + offsetZ * rotCos;
+      }
       bossModel.traverse((o: any) => { if (o && o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       if (!revealBoss) toSilhouetteModel(bossModel);
       scene.add(bossModel);

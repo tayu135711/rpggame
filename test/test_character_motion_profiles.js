@@ -724,7 +724,7 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   const fxSrc2 = read('js/battle-effects.ts');
   check('ため解放: 演出は当たる瞬間に1回だけ出る', fxSrc2.includes('a.chargeReleaseFired = true') && fxSrc2.includes('spawnChargeReleaseFX(mesh'));
   check('ため中: 持続表示のフックがある', fxSrc2.includes('window.setChargeGlow = setChargeGlow') && fxSrc2.includes('updateChargeGlowForMesh(mesh)'));
-  check('ため中: ためが解けたら表示も消える', fxSrc2.includes('!g.entity.chargingSkill && !g.entity.chargingSkillId'));
+  check('ため中: ためが解けたら表示も消える(中断は220msフェード)', fxSrc2.includes('const chargingNow = !!(g.entity && (g.entity.chargingSkill || g.entity.chargingSkillId));') && fxSrc2.includes('(now - g.fadeOutStart) / 220'));
   check('ため開始: 構えのモーションと音がある', fxSrc2.includes('window.playChargeStartMotion = playChargeStartMotion') && fxSrc2.includes('SFX.chargeGather'));
   check('反撃: 受け止めて返す動きがある', fxSrc2.includes('window.playCounterMotion = playCounterMotion') && fxSrc2.includes('spawnCounterSlashFX'));
   // かばう反撃の見せ場: 専用時間1250ms、5拍の姿勢、かばう中は重い受け止め

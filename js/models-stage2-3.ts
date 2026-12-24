@@ -273,7 +273,7 @@ function buildTaiyakiNinjaEvolved() {
   g.add(tail2);
 
   addAuraRing(g, 0xff6622, 0.025, 0.9);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }
 
 /** はなみ団子三兄弟 (自然属性) */

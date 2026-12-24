@@ -524,7 +524,7 @@ check('終わりには元の角度に戻る', sidePart.node.rotation.x === sideP
 
 // 2026/12/10 試作(sharp): 溜め・加速・伸び・余韻の強化と、拍の区切り不変
 console.log('\n[試作] sharp代表キャラ');
-const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'マスクメロン将軍', '大将軍マスクメロン', '期限切れ缶づめ兵', '毒きのこ', 'おにぎりロード', '黄金おにぎりロード'];
+const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'ココナッツ大将軍', '大将軍ココナッツ', '期限切れ缶づめ兵', '毒きのこ', 'おにぎりロード', '黄金おにぎりロード'];
 for (const n of sharpNames) {
   check(`sharp代表: ${n} は swingSharp`, api.getCharacterMotionProfile(n).swingSharp === true);
 }
@@ -629,7 +629,7 @@ check('協力のフィニッシュの被弾も攻撃者基準の方向になる'
 check('弱点でもカメラの揺れは強めない(ヒットストップは残る)', fxSrc.includes('crit ? 0.36 : big ? 0.28 : 0.16') && !fxSrc.includes('weak ? 0.30') && fxSrc.includes('weak ? 110'));
 // 武器を持つキャラは通常攻撃で武器を振る(2026/12/09 実機指摘)
 const weaponSigs = {
-  'マスクメロン将軍': 'slash', '羊羹将軍': 'slash', '溶岩ステーキ王': 'slash', 'プレッツェルの騎士': 'slash',
+  '羊羹将軍': 'slash', '溶岩ステーキ王': 'slash', 'プレッツェルの騎士': 'slash',
   '高野豆腐将軍': 'slash', 'カビパン海賊': 'slash', 'まぐろ一太刀': 'slash',
   'カニ衛兵隊長・弐': 'thrust', 'カニ衛兵隊長・参': 'slash',
   '大あくびフランスパン将軍': 'smash', 'おにぎりロード': 'smash', 'ムキムキマン': 'smash', 'キーンとひめ': 'smash',
@@ -660,7 +660,7 @@ wpnArm.add(wpnSword); wpnModel.add(wpnArm);
 wpnModel.userData.armR = wpnArm;
 wpnModel.userData.weaponMesh = wpnSword;
 wpnModel.userData.weaponKind = 'sword';
-const melonProfile = api.getCharacterMotionProfile(enemies.find(x => x.name === 'マスクメロン将軍'));
+const melonProfile = api.getCharacterMotionProfile(enemies.find(x => x.name === 'ココナッツ大将軍'));
 api.applyMotionParts(wpnModel, 0.34, 0.5, 'slash', melonProfile);
 const wpnWindup = wpnSword.rotation.x;
 api.applyMotionParts(wpnModel, 0.6, 0.5, 'slash', melonProfile);

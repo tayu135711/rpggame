@@ -60,7 +60,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 素材：Hard Boiled Egg Half（期限切れ卵兵・ゆでたまご兄弟）、
   Cheesecake Slice（バースデーケーキ王・チーズケーキの精）、
   Butter Croissant（くるくるクロワッサン・バタークロワッサンぼうや）、
-  Avocado Half（マスクメロン将軍・アボカドの精）。
+  Avocado Half（アボカドの精。旧マスクメロン将軍にも使っていたが2026-12-24にココナッツへ置き換え）。
   配置は `images/models/mint/`（2026-12-14に新種4体を追加。
   素材自体は同じ4点で、新種は飾りで差別化）
 - ライセンス：CC0 1.0 Universal（Public Domain Dedication）
@@ -153,6 +153,14 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   改変：頂点クラスタリングによる軽量化（約1.9MB→約0.19MB）、
   目・口・頬の追加、大きさ・向きの調整（modified）。
   クレジット表記："Takoyaki" by sugamo (https://poly.pizza/m/dKZ84zp5T6O), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
+- ココナッツ：作者 Poly by Google、素材 "Coconut"（ココナッツ大将軍、
+  `images/models/food-glb/coconut.glb`）。
+  ライセンス CC BY 3.0（https://creativecommons.org/licenses/by/3.0/）。
+  入手元URL https://poly.pizza/m/fY5jzVAVuCl 。確認日 2026-12-24
+  （Poly Pizzaの素材ページで作者とCC-BY 3.0表記を確認）。
+  改変：丸ごとの実だけを取り出し（半分に割れた実は除去）、
+  中心・大きさの正規化、目・口の追加（modified）。
+  クレジット表記："Coconut" by Poly by Google (https://poly.pizza/m/fY5jzVAVuCl), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), modified（改変あり）
 - えびにぎり・にぎり・パン：作者 Quaternius
   （えびにぎり坊や・さけにぎり坊や・カビパン海賊、
   `images/models/food-glb/ebi-nigiri.glb` ほか）。

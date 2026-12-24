@@ -2479,7 +2479,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     });
     if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの ぼうぎょりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'spdDown') {
-    // 2026/09/09 追加: マスクメロン将軍の「すばやさダウン」を仲間版にも反映
+    // 2026/09/09 追加: ココナッツ大将軍の「すばやさダウン」を仲間版にも反映
     let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
       if (isDebuffImmuneTarget(t)) { log(`${t.type.name} には デバフが きかなかった！`); return; }

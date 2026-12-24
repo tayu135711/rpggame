@@ -235,9 +235,9 @@ check('種類表に載っている敵は全員、種類の原則どおりの弱�
     return weakOf(t) === EXPECTED_BY_CATEGORY[cat];
   });
 })(), ev('ENEMY_TYPES.filter(t => getFoodCategory({ name: t.name })).length') + '種が種類表の対象');
-check('種類ごとの代表: 羊羹将軍(お菓子)=タンパク質 / マスクメロン将軍(果物)=タンパク質 / うに大王(魚介)=炭水化物 / 溶岩ステーキ王(肉)=ビタミン / 大あくびフランスパン将軍(パン)=ミネラル',
+check('種類ごとの代表: 羊羹将軍(お菓子)=タンパク質 / ココナッツ大将軍(果物)=タンパク質 / うに大王(魚介)=炭水化物 / 溶岩ステーキ王(肉)=ビタミン / 大あくびフランスパン将軍(パン)=ミネラル',
   weakOf({ name: '羊羹将軍', element: 'dark' }) === 'protein'
-  && weakOf({ name: 'マスクメロン将軍', element: 'nature' }) === 'protein'
+  && weakOf({ name: 'ココナッツ大将軍', element: 'nature' }) === 'protein'
   && weakOf({ name: 'うに大王', element: 'water' }) === 'carb'
   && weakOf({ name: '溶岩ステーキ王', element: 'fire' }) === 'vitamin'
   && weakOf({ name: '大あくびフランスパン将軍', element: 'fire' }) === 'mineral');
@@ -284,7 +284,7 @@ check('弱点の効果文も今まで通り(ダメージ+25%＆足止め/攻撃�
 
 // ======== 4. 理由とヒント ========
 check('getEnemyWeaknessInfo が window に公開され、弱点・理由・ヒントを返す', (() => {
-  const info = infoOf({ name: 'マスクメロン将軍', element: 'nature' });
+  const info = infoOf({ name: 'ココナッツ大将軍', element: 'nature' });
   return info && info.nutrient === 'protein' && info.reason.includes('果物') && info.reason.includes('たんぱく質') && typeof info.hint === 'string' && info.hint.length > 0;
 })());
 check('全ての敵に理由があり、getEnemyNutrientWeakness と一致する', (() => {
@@ -303,15 +303,15 @@ check('ヒントは、弱点の栄養の名前そのものを含まない(働き
 })());
 
 // ======== 5. 図鑑の栄養メモ: 理由とヒントの表示 ========
-ev('discoveredMonsters.add("カニマン"); caughtMonsters.add("カニマン"); discoveredMonsters.add("マスクメロン将軍"); caughtMonsters.add("マスクメロン将軍");');
+ev('discoveredMonsters.add("カニマン"); caughtMonsters.add("カニマン"); discoveredMonsters.add("ココナッツ大将軍"); caughtMonsters.add("ココナッツ大将軍");');
 const kaniType = 'ENEMY_TYPES.find(t => t.name === "カニマン")';
-const melonType = 'ENEMY_TYPES.find(t => t.name === "マスクメロン将軍")';
+const melonType = 'ENEMY_TYPES.find(t => t.name === "ココナッツ大将軍")';
 check('未発見のメモ: ヒントが出て、弱点の栄養名は伏せてある', (() => {
   const h = ev(`buildDexNutritionMemoHtml(${kaniType})`);
   return h.includes('まだ見つけていない') && h.includes('ヒント：') && h.includes('魚介は') && !h.includes('弱点の栄養：');
 })());
 check('発見済みのメモ: 弱点の栄養と理由が出る', (() => {
-  ev('markWeaknessDiscovered("マスクメロン将軍");');
+  ev('markWeaknessDiscovered("ココナッツ大将軍");');
   const h = ev(`buildDexNutritionMemoHtml(${melonType})`);
   return h.includes('弱点の栄養：') && h.includes('たんぱく質') && h.includes('果物はたんぱく質がほとんど入っていない');
 })());

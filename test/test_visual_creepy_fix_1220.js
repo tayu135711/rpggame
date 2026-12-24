@@ -51,7 +51,7 @@ check('村人の首の輪がない', !read('js/models-villagers.ts').includes('T
 
 // 4. 二重付け解消(将軍の記号は片側だけ)
 check('羊羹将軍の小修正側に将軍記号なし', !/9: \(g, b, ev\) => \{ nameFixGeneral/.test(small));
-check('マスクメロン将軍の小修正側に将軍記号なし', !/13: \(g, b, ev\) => nameFixGeneral/.test(small));
+check('ココナッツ大将軍の小修正側に将軍記号なし', !/13: \(g, b, ev\) => nameFixGeneral/.test(small));
 check('高野豆腐将軍の小修正側に将軍記号なし', !/48: \(g, b\) => nameFixGeneral/.test(small));
 
 // 5. クラーケン王冠は外す(骨非追従では頭頂中央に密着して読めず、
@@ -76,7 +76,7 @@ check('特濃抹茶ロールが濃い緑', small.includes('[0.5, 0.78, 0.5], { l
  'dragonHorn','freezerDoor','mochiLower','mochiUpper'].forEach((kind) => {
   check(`大きな作り直しに二重記号 ${kind} がない`, !big.includes(`'${kind}'`));
 });
-check('マスクメロン将軍に後付け将軍記号なし', big.includes('マスクメロン将軍') && !/case 13:[^]*?generalGear/.test(big.split('case 15')[0].split('case 13')[1] || ''));
+check('ココナッツ大将軍に後付け将軍記号なし', big.includes('ココナッツ大将軍') && !/case 13:[^]*?generalGear/.test(big.split('case 15')[0].split('case 13')[1] || ''));
 check('決意顔は全廃されている', !read('js/models-common.ts').includes('DETERMINED_FACE') && !read('js/models-common.ts').includes('addDeterminedFaceParts'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

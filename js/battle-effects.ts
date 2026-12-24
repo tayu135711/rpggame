@@ -2262,7 +2262,7 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   // 2・3の将軍は威厳のある立ち姿なので 'wake' のまま跳ばせない。
   1:  { caption: 'ろうそくの炎が燃え上がり、バースデーケーキ王が目覚める', element: 'fire', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: 0.2, startZ: 0.5, turn: 0.2, motion: 'jump', flash: '#e8a34c', flashPeak: 0.25, shake: 0.08 },
   2:  { caption: '焼きたての香りとともに、ジンジャーブレッド将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
-  3:  { caption: 'フルーツの山の頂で、マスクメロン将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#3f7a3a', flashPeak: 0.24, shake: 0.06 },
+  3:  { caption: 'フルーツの山の頂で、ココナッツ大将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#8a5a2a', flashPeak: 0.24, shake: 0.06 },
   4:  { caption: '荒波を割り、ケガ二マンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
   5:  { caption: '幻の水面から、ぷかぷかいかが姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
   6:  { caption: '深い潮の底から、クラーケン大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
@@ -2793,7 +2793,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'ぎょうざ忍者': { signatureMotion: 'spin', flavor: 'corkscrew', idleStyle: 'nod', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral' },
   // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
   '羊羹将軍': { skillMotion: 'spin', signatureMotion: 'slash' },
-  'マスクメロン将軍': { skillMotion: 'spin', signatureMotion: 'slash', swingSharp: true },
+  'ココナッツ大将軍': { skillMotion: 'roll', signatureMotion: 'headbutt', swingSharp: true, flavor: 'stompSteps', idleStyle: 'stomp', armStyle: 'none', hitStyle: 'recoil', defendStyle: 'brace', fxShape: 'sphere', fxPattern: 'scatter', fxColor: 0xd88a4a },
   '溶岩ステーキ王': { signatureMotion: 'slash' },
   'プレッツェルの騎士': { signatureMotion: 'slash' },
   '岩塩の聖騎士プレッツェル': { signatureMotion: 'slash' },
@@ -2814,7 +2814,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // 進化形と、別キャラで1項目しか違わなかった組み合わせだけ、見た目に合う
   // 既存の型へ寄せて差を作る。攻撃の長さ・当たる瞬間・数値は変えない。
   '大将軍羊羹': { skillMotion: 'thrust', signatureMotion: 'slash', flavor: 'bowDip', idleStyle: 'nod', fxShape: 'octa', fxPattern: 'fountain' },
-  '大将軍マスクメロン': { skillMotion: 'doubleSlap', signatureMotion: 'slash', swingSharp: true, flavor: 'stompSteps', idleStyle: 'armWave', fxShape: 'cone', fxPattern: 'fountain' },
+  '大将軍ココナッツ': { skillMotion: 'spin', signatureMotion: 'headbutt', swingSharp: true, flavor: 'stompSteps', idleStyle: 'stomp', armStyle: 'none', fxShape: 'sphere', fxPattern: 'fountain', fxColor: 0xffb03a },
   'ビッグクロー・カニマン': { flavor: 'sideSway', idleStyle: 'sway', fxShape: 'cone', fxPattern: 'wave' },
   '骨付きニワトリ番長': { flavor: 'stompSteps', idleStyle: 'stomp', fxShape: 'cone', fxPattern: 'fountain' },
   '灼熱の溶岩ステーキ王': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', fxShape: 'cone', fxPattern: 'scatter' },
@@ -5918,6 +5918,9 @@ const ULTIMATE_WEAPON_CONFIGS = {
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の必殺技「カビの大砲」用。
   // style は 'smash'(撃ち出す衝撃)に寄せ、武器メッシュは下の buildUltimateWeaponMesh で組む。
   cannon:       { style: 'smash',  color: 0x3a3a44 },
+  // 2026/12/24 ユーザー決定: ココナッツ大将軍の必殺は大きなココナッツを落とす。
+  // style smash の「振りかぶって落とす」包絡線をそのまま落下に使う。
+  coconutdrop:  { style: 'smash',  color: 0x9a5a2e },
 };
 
 /** style:'slash'/'thrust'/'smash' 用の一体型武器メッシュを組み立てる */
@@ -5985,6 +5988,24 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
       sub.position.x = side * 0.09;
       sub.rotation.z = side * 0.42;
       g.add(sub);
+    });
+  } else if (weaponKey === 'coconutdrop') {
+    // 大きなココナッツ: 茶色い実+3つの黒い斑点+芽。smash の落下で頭上から落とす。
+    const nut = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 14), mat(color, { roughness: 0.85, metalness: 0 }));
+    nut.scale.set(0.92, 1.08, 0.92);
+    nut.position.y = 0.55;
+    g.add(nut);
+    [[-0.14, 0.72, 0.34], [0.14, 0.72, 0.34], [0, 0.52, 0.39]].forEach(([x, y, z]) => {
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), mat(0x2a1a10, { roughness: 0.9, metalness: 0 }));
+      spot.scale.set(1, 1, 0.45);
+      spot.position.set(x, y, z);
+      g.add(spot);
+    });
+    [-0.5, 0, 0.5].forEach((rz) => {
+      const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.34, 6), mat(0x3f8a3a, { roughness: 0.8, metalness: 0 }));
+      sprout.position.set(rz * 0.18, 1.08, 0);
+      sprout.rotation.z = rz;
+      g.add(sprout);
     });
   } else if (weaponKey === 'cannon') {
     // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の「カビの大砲」。
@@ -8138,7 +8159,7 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   'カニロード': 'snap', 'ケガ二マン': 'snap',
   '海の精霊': 'float', '龍のひげ飴の精': 'float', 'ダークモンブラン': 'float',
   '溶岩ステーキ王': 'flare',
-  'マスクメロン将軍': 'sway', '大あくびフランスパン将軍': 'sway', 'キーンとひめ': 'sway',
+  'ココナッツ大将軍': 'stomp', '大あくびフランスパン将軍': 'sway', 'キーンとひめ': 'sway',
   'マロンライダー': 'gallop',
   'カビカビ船長': 'wobble', 'たな卸し大佐': 'wobble', 'ベタベタ菌王': 'wobble', '寄生虫ビブリオ': 'wobble',
   'うに大王': 'turn',

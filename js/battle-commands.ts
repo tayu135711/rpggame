@@ -4009,6 +4009,12 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   // 2026/12/08 変更(アリーナ作り直しC): アリーナでは経験値・コインの通常報酬を出さない
   // (報酬はアリーナ結果記録の応答で付与する。「0 のけいけんち」の表示も出さない)。
+  // 2026/12/25 修正(周AD): ボス撃破時は経験値付与より前にココナッツ化を解く。
+  // 従来は付与後に戻していたため、離脱中の味方だけ「みかた全員が
+  // けいけんちをえた」表示に反して経験値を受け取れなかった。
+  if (e.isBoss && typeof (window as any).releaseCoconutTakeover === 'function') {
+    (window as any).releaseCoconutTakeover(e, 'boss');
+  }
   if (!(e as any).isArenaBattle) {
   const rareExpMult = (typeof window.getDiscountStickerExpMult === 'function')
     ? window.getDiscountStickerExpMult(e)
@@ -4076,10 +4082,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/03 追加(da): ボスがたおれたら、その分身も消える(経験値・コインは付かない)。
   // 2026/12/03 変更(バグ修正の弾・大1): 分身だけでなく、召喚された仲間も同じく消える。
   // 以前は召喚された雑魚が残ると勝利処理が走らず、クリア・宝箱・解放が無かった。
-  // 2026/12/24: ボス撃破時は殻を消し、離脱中の味方を戻してから勝利処理へ進む。
-  if (e.isBoss && typeof (window as any).releaseCoconutTakeover === 'function') {
-    (window as any).releaseCoconutTakeover(e, 'boss');
-  }
+  // 殻の消去と離脱中の味方の復帰は経験値付与前に済ませている(周AD)。
   if (e.isBoss || (e as any).isGuardBoss) removeBossSummonedMinions(e); // 2026/12/17: 衛兵ボスの召喚体も残さない
 
   // 2026/12/04 追加(eb): 菌王を倒したら、腐敗させていた仲間は元に戻る
@@ -4330,6 +4333,11 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
       }
     }
 
+    // 2026/12/25 修正(周AD): ボス捕獲時も経験値付与・保存より前に
+    // ココナッツ化を解き、戻った味方が経験値を受け取れるようにする。
+    if (e.isBoss && typeof (window as any).releaseCoconutTakeover === 'function') {
+      (window as any).releaseCoconutTakeover(e, 'boss');
+    }
     const rareExpMult = (typeof window.getDiscountStickerExpMult === 'function')
       ? window.getDiscountStickerExpMult(e)
       : (e.isDiscountSticker
@@ -4371,10 +4379,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
 
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
-    // 2026/12/24: ボス捕獲時も殻を消し、離脱中の味方を戻してから勝利処理へ進む。
-    if (e.isBoss && typeof (window as any).releaseCoconutTakeover === 'function') {
-      (window as any).releaseCoconutTakeover(e, 'boss');
-    }
+    // 殻の消去と味方の復帰は経験値付与前に済ませている(周AD)。
     // 2026/12/03 追加(バグ修正の弾・大1): ボスをつかまえたときも、呼んだ敵(分身・召喚された仲間)を消す。
     // 以前は分身すら消えず、雑魚が残ると勝利処理が走らなかった(たおしたときと同じ)。
     if (e.isBoss || (e as any).isGuardBoss) removeBossSummonedMinions(e); // 2026/12/17: 衛兵ボスの召喚体も残さない

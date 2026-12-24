@@ -4491,12 +4491,15 @@ function renderMarketStallModal(): void {
     const creditExhausted = item.id === 'potion' && coins < price && creditRoom <= 0;
     const stockNow = (item.id !== 'bait' && typeof consumables !== 'undefined')
       ? (consumables as unknown as Record<string, number>)[item.id] : undefined;
-    const atCap = typeof stockNow === 'number' && stockNow >= 99;
+    // 2026/12/24修正(周Q): えさ5こセットも購入上限99こにそろえる(島のどうぐやと同じ)
+    const baitAtCap = item.id === 'bait' && typeof baitCount === 'number'
+      && baitCount + BAIT_REFILL_AMOUNT > 99;
+    const atCap = baitAtCap || (typeof stockNow === 'number' && stockNow >= 99);
     const ok = !atCap && (coins >= price || creditRoom > 0);
     return `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.08);">
       <div><div style="font-weight:700;">${item.name}</div>
       <div style="font-size:0.85em; opacity:0.75;">${item.desc}${creditRoom > 0 ? `（ツケあと${creditRoom}こ）` : creditExhausted ? '（ツケ上限）' : atCap ? '（99こまで）' : ''}</div></div>
-      <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${atCap ? '99こ持っているよ' : `${price} コイン${creditRoom > 0 ? '（ツケ）' : creditExhausted ? '（ツケ上限）' : ''}`}</button>
+      <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${atCap ? (baitAtCap ? `上限99こまで（あと${Math.max(0, 99 - baitCount)}こ）` : '99こ持っているよ') : `${price} コイン${creditRoom > 0 ? '（ツケ）' : creditExhausted ? '（ツケ上限）' : ''}`}</button>
     </div>`;
   }).join('');
   let haggle = '';
@@ -4593,6 +4596,11 @@ function buyMarketStallItem(id: string): void {
   }
   const stockBuy = (item.id !== 'bait' && typeof consumables !== 'undefined')
     ? (consumables as unknown as Record<string, number>)[item.id] : undefined;
+  if (item.id === 'bait' && typeof baitCount === 'number' && baitCount + BAIT_REFILL_AMOUNT > 99) {
+    if (typeof window.showToast === 'function') window.showToast('えさは上限まで持っているよ！');
+    renderMarketStallModal();
+    return;
+  }
   if (typeof stockBuy === 'number' && stockBuy >= 99) {
     if (typeof window.showToast === 'function') window.showToast('もう99こ持っているよ！');
     renderMarketStallModal();

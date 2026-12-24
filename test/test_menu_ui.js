@@ -225,7 +225,7 @@ check('セーブ読み込み成功時にタイトル/島の表示を更新する
   assert.match(island, /function refreshIslandAfterSaveRestore/);
   assert.match(island, /renderStageSelectGrid\(\)/);
   const main = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
-  assert.match(main, /btn-audio-settings-close[\s\S]{0,200}refreshTitleSaveButtons/);
+  assert.match(main, /btn-audio-settings-close[\s\S]{0,400}gfxCloseSettings[\s\S]{0,200}refreshTitleSaveButtons/); // 周AA: 共通の閉じ処理経由
 });
 // ---- 2026/12/19 厳し目評価(設定・引き継ぎ・スマホ横持ち) ----
 check('設定タブは「あそぶ」「画質」「セーブ」の3つで、あそびかた(ヘルプ)と混ざらない', () => {

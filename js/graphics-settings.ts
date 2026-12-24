@@ -590,4 +590,9 @@ window.getCameraDistanceScale = (): number => gfxCameraDistanceScale(gfxSettings
 // main.ts / island-stage.ts / battle-scene.ts の各カメラから使う「縦画面で水平視野を確保するFOV補正」
 window.getPortraitFov = (baseFov: number, aspect: number): number => gfxPortraitFov(baseFov, aspect);
 window.applyGraphicsSettings = applyGraphicsSettings;
+// 2026/12/25修正(周AA): タイトルの「設定」も島メニューと同じ開閉処理を
+// 通すため公開する(タブ初期化・折りたたみ閉じ・フォーカス戻し・
+// セーブ表示の描き直しを入口ごとに食い違わせない)。
+window.gfxOpenSettings = gfxOpenSettings;
+window.gfxCloseSettings = gfxCloseSettings;
 window.graphicsFrameGate = graphicsFrameGate;

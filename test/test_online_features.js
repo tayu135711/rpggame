@@ -356,7 +356,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     document.querySelectorAll('#arena-modal .arena-podium-place').length === 1
     && !!document.querySelector('#arena-modal .arena-podium-place.rank-1'));
   check('4位以下の一覧は出ない', !document.querySelector('#arena-modal .arena-ranking-list'));
-  check('自分の順位が分かる(範囲外)', document.body.textContent.includes('あなたの順位は上位1位の外です'));
+  // 2026/12/25 修正(周AC点検): 取得上限未満では「上位1位の外」と言わず未掲載として出す
+  check('自分の順位が分かる(範囲外)', document.body.textContent.includes('あなたの順位はまだランキングに載っていません'));
 
   // 自分が4位: 表彰台は3人まで、自分の順位は表彰台の下に1行
   const origPlayerId = window.CloudSave.playerId;

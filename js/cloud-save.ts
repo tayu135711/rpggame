@@ -210,7 +210,19 @@ function cloudSaveState(state: CloudState): void {
 }
 
 let cloudState: CloudState = cloudLoadState();
-let cloudStatus: string = 'local'; // local | syncing | synced | offline | stopped | transferred | conflict
+// 2026/12/25 修正(周AC点検): 再読み込み直後は起動時チェックが終わるまで
+// 一律「まだ保存されていません」と出ていた。前回保存できていた端末では
+// 実態と違うため、端末に残した記録から初期表示を決める(チェック結果で
+// あとから正しい状態へ上書きされる)。
+function cloudInitialStatus(): string {
+  if (cloudState.transferred) return 'transferred';
+  if (cloudState.redeemAdoptPending || cloudState.serverAdoptPending) return 'adopt-pending';
+  if (!cloudState.deviceId) return 'local';
+  if (cloudState.dirty) return 'offline';
+  if (cloudState.lastSyncAt > 0) return 'synced';
+  return 'local';
+}
+let cloudStatus: string = cloudInitialStatus(); // local | syncing | synced | offline | stopped | transferred | conflict
 let cloudSyncInFlight = false;
 // 2026/12/11 追加(安定性試験で検出): 「この端末の続きで上書き」処理の実行中。
 // 処理中は定期同期PUTを止め、進行中のPUTが終わってから上書きする。
@@ -365,6 +377,9 @@ function cloudOnLocalSave(saveData: string): void {
   if (!cloudState.deviceId || cloudState.transferred) return;
   cloudState.dirty = true;
   cloudSaveState(cloudState);
+  // 2026/12/25 修正(周AC点検): 送る前の未保存分がある間も「保存済み」の
+  // ままだった。表示を実態(まだ送れていない)に合わせる。
+  if (cloudStatus === 'synced') cloudSetStatus('offline');
   cloudScheduleSync(1500);
 }
 
@@ -416,6 +431,9 @@ function cloudOnLocalSaveReplaced(saveData: string): void {
   }
   cloudState.dirty = true;
   cloudSaveState(cloudState);
+  // 2026/12/25 修正(周AC点検): 置き換えた直後の未送信分も「保存済み」と
+  // 言わない(通常保存と同じ扱い)。
+  if (cloudStatus === 'synced') cloudSetStatus('offline');
   cloudScheduleSync(1500);
 }
 
@@ -500,7 +518,9 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
       cloudState.lastSyncAt = Date.now();
       cloudState.dirty = cloudDirtyAfterSync(saveData);
       cloudSaveState(cloudState);
-      cloudSetStatus('synced');
+      // 2026/12/25 修正(周AC点検): 送信中に進んだ未保存分が残る間は
+      // 「保存済み」と言わない。
+      cloudSetStatus(cloudState.dirty ? 'offline' : 'synced');
       cloudMaybePromptCodeAfterFirstSave();
       cloudMaybePromptCodeAfterProgress(saveData);
       if (cloudState.dirty) cloudScheduleSync(500);
@@ -520,7 +540,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
           cloudState.lastSyncAt = Date.now();
           cloudState.dirty = cloudDirtyAfterSync(saveData);
           cloudSaveState(cloudState);
-          cloudSetStatus('synced');
+          cloudSetStatus(cloudState.dirty ? 'offline' : 'synced');
           if (cloudState.dirty) cloudScheduleSync(500);
           return;
         }
@@ -2402,6 +2422,9 @@ async function cloudInitOnce(): Promise<void> {
       cloudSetStatus('transferred');
       return;
     }
+    // 2026/12/25 修正(周AC点検): 通信失敗で残った保留中の表示名は、
+    // 起動時に送り直す(登録完了時だけだと二度と送られなかった)。
+    if (cloudState.pendingDisplayName) void cloudApplyPendingDisplayName();
     void cloudHeartbeat();
     // 2026/12/09 追加: 引き継ぎの取り込みが終わっていない場合は、通常の
     // 起動時チェック(同期PUT→409→競合の自動解決)ではなく、引き継ぎの
@@ -2906,8 +2929,8 @@ function cloudOpenDisplayNameDialog(current: string): void {
     okBtn.disabled = true;
     cancelBtn.disabled = true;
     input.disabled = true;
-    void cloudSaveDisplayName(input.value.trim()).then((ok) => {
-      if (ok) { modal.remove(); return; }
+    void cloudSaveDisplayName(input.value.trim()).then((result) => {
+      if (result === 'saved') { modal.remove(); return; }
       saving = false;
       okBtn.disabled = false;
       cancelBtn.disabled = false;
@@ -2921,9 +2944,20 @@ function cloudOpenDisplayNameDialog(current: string): void {
   input.focus();
 }
 
-async function cloudSaveDisplayName(name: string): Promise<boolean> {
-  if (!name) { showToast('名前を入れてね'); return false; }
-  if (!cloudState.deviceId) return false;
+// 2026/12/25 修正(周AC点検): 失敗の内訳を返す。通信・サーバー側の失敗まで
+// 「その名前は使えません」と出すと、正しい名前を変えさせてしまう。
+// また保留中の表示名は、名前自体が弾かれたときだけ捨てる(通信失敗で
+// 決めた名前が黙って消えていた)。
+type CloudDisplayNameResult = 'saved' | 'invalid' | 'failed';
+async function cloudSaveDisplayName(name: string): Promise<CloudDisplayNameResult> {
+  if (!name) { showToast('名前を入れてね'); return 'invalid'; }
+  // キャラ選択画面と同じ判定を先に通す(記号入りを送って弾かれる前に知らせる)
+  const length = [...name].length;
+  if (length > 12 || !/^[\p{L}\p{N} ]+$/u.test(name)) {
+    showToast('その名前は 使えません（1〜12文字、文字と数字のみ）');
+    return 'invalid';
+  }
+  if (!cloudState.deviceId) return 'failed';
   try {
     const result = await cloudApi('PUT', '/api/v1/players/me/display-name', { displayName: name }, cloudState.deviceId);
     if (result.status === 200) {
@@ -2932,13 +2966,21 @@ async function cloudSaveDisplayName(name: string): Promise<boolean> {
       cloudSaveState(cloudState);
       showToast('表示名を 保存しました');
       cloudRenderSettings();
-      return true;
+      return 'saved';
     }
-    showToast('その名前は 使えません（1〜12文字、文字と数字のみ）');
-    return false;
+    if (result.status === 400 || result.status === 422) {
+      showToast('その名前は 使えません（1〜12文字、文字と数字のみ）');
+      return 'invalid';
+    }
+    if (result.status === 429) {
+      showToast('試行回数が 多すぎます。少し待ってから 試してください');
+      return 'failed';
+    }
+    showToast('いま表示名を 保存できません。少し待ってから、もう一度 試してください');
+    return 'failed';
   } catch (err) {
     showToast('通信に 失敗しました');
-    return false;
+    return 'failed';
   }
 }
 
@@ -2958,9 +3000,10 @@ function cloudSetDisplayNamePublic(name: string): void {
 async function cloudApplyPendingDisplayName(): Promise<void> {
   const name = cloudState.pendingDisplayName;
   if (!name || !cloudState.deviceId) return;
-  const ok = await cloudSaveDisplayName(name);
-  if (!ok) {
+  const result = await cloudSaveDisplayName(name);
+  if (result === 'invalid') {
     // サーバーに弾かれた名前(禁止語など)は保留を捨てる。設定から直せる。
+    // 通信失敗のときは保留を残し、次回に送り直す。
     cloudState.pendingDisplayName = '';
     cloudSaveState(cloudState);
   }
@@ -3347,9 +3390,11 @@ function cloudRenderSettings(): void {
   // 表示名は控えを表示し、取得は設定画面を開いたとき(cloudRefreshDisplayName)だけにする。
   const nameEl = document.getElementById('cloud-display-name');
   if (nameEl) {
+    // 保留中(送信待ち)の表示名も、決めた名前として出す
+    const shownName = cloudState.displayName || cloudState.pendingDisplayName;
     nameEl.textContent = cloudState.deviceId
-      ? (cloudState.displayName ? `表示名：${cloudState.displayName}` : '表示名：たびびと（既定）')
-      : '表示名：まだ決めていません';
+      ? (shownName ? `表示名：${shownName}` : '表示名：たびびと（既定）')
+      : (shownName ? `表示名：${shownName}` : '表示名：まだ決めていません');
   }
 }
 
@@ -3422,8 +3467,10 @@ function cloudWireSettingsButtons(): void {
     if (displayNameOpening) return;
     displayNameOpening = true;
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
-      cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
-    }).catch(() => cloudOpenDisplayNameDialog('')).finally(() => { displayNameOpening = false; });
+      // 2026/12/25 修正(周AC点検): 取得に失敗したとき空欄で開くと、今の
+      // 表示名が無いように見えて上書きしてしまう。端末の控えを出す。
+      cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : (cloudState.displayName || ''));
+    }).catch(() => cloudOpenDisplayNameDialog(cloudState.displayName || '')).finally(() => { displayNameOpening = false; });
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {

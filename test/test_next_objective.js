@@ -105,7 +105,7 @@ const ports = [
 ];
 sailCtx.__ports = ports;
 const objUnvisited = S('sailObjectiveTarget(9, __ports, () => false)');
-check('未発見の目的は名前を伏せてステージ番号だけ', objUnvisited && objUnvisited.name === 'ステージ9？', JSON.stringify(objUnvisited));
+check('未発見の目的は名前を伏せてステージ番号だけ', objUnvisited && objUnvisited.name === '？？？の島（ステージ9）', JSON.stringify(objUnvisited));
 const objVisited = S('sailObjectiveTarget(9, __ports, () => true)');
 check('発見済みの目的は島名を出す', objVisited && objVisited.name === 'カニロードの城');
 check('目的が無ければ行き先も無い', S('sailObjectiveTarget(null, __ports, () => true)') === null);
@@ -119,10 +119,10 @@ sailCtx.__gates = gates;
 sailCtx.__obj = objUnvisited;
 const hudSame = S('sailHudGuidance(1985, 40, Math.PI, 3, null, __ports, __gates, () => true, () => false, true, {x:0,z:0}, () => true, __obj)');
 check('同じ海域の目的は名前・方向・距離を出す',
-  hudSame.text.includes('船に乗って ステージ9？をさがそう') && /あと\d+m/.test(hudSame.text) && !hudSame.text.includes('カニロードの城'), hudSame.text);
+  hudSame.text.includes('船に乗って ？？？の島（ステージ9）をさがそう') && /あと\d+m/.test(hudSame.text) && !hudSame.text.includes('カニロードの城'), hudSame.text);
 const hudCross = S('sailHudGuidance(1000, 0, Math.PI, 2, null, __ports, __gates, () => true, () => false, true, {x:0,z:0}, () => true, __obj)');
 check('別の海域の目的はゲートへの距離を出す',
-  hudCross.text.includes('船に乗って ステージ9？をさがそう') && hudCross.text.includes('ゲート') && /あと\d+m/.test(hudCross.text), hudCross.text);
+  hudCross.text.includes('船に乗って ？？？の島（ステージ9）をさがそう') && hudCross.text.includes('ゲート') && /あと\d+m/.test(hudCross.text), hudCross.text);
 const hudArrived = S('sailHudGuidance(1976, -190, Math.PI, 3, null, __ports, __gates, () => true, () => false, true, {x:0,z:0}, () => true, __obj)');
 check('目的に着いたら到着表示になる', hudArrived.text.includes('に着いたよ'), hudArrived.text);
 sailCtx.__chartTarget = { kind: 'port', areaId: 3, stageNo: 8, toAreaId: 0, name: 'パン屋さんの島' };

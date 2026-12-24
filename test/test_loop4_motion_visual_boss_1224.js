@@ -33,7 +33,7 @@ ok(battleScene.includes('reattachCover(m, e)'), '敵の新モデルへかばう�
 ok(battleScene.includes('a.fromX = m.userData.baseX'), '始点は新しい定位置へ寄せる');
 
 // 3. 食中毒ゲームオーバーでも味方が倒れる演出を出す
-ok(battleUi.includes('const wasAlive = f.hp > 0'), '食中毒ゲームオーバーで生存味方を控える');
+ok(battleUi.includes('wasAliveByFighter.set(f, f.hp > 0)'), '食中毒ゲームオーバーで生存味方を控える');
 ok(battleUi.includes('window.triggerFaintEffect(m)'), 'ひんし演出を出す');
 
 // 4. 無限の島ボス戦で boss18 が鳴る

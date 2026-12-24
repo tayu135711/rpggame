@@ -345,12 +345,15 @@ function flushDragonPendingModels(): void {
   dragonPendingModels.forEach((model) => {
     // 1体の差し替え失敗で残りの差し替えまで止めない(失敗した体は手組み姿のまま)。
     try {
-      if (!model.userData.battleIdleLife) attachDragonGlb(model);
+      if (!model.userData.battleIdleLife) attachDragonGlb(model, true); // loop11: 寸法由来の値が古い印を付ける
     } catch (_e) { /* noop */ }
   });
   dragonPendingModels.clear();
 }
 if (typeof window !== 'undefined') (window as any).flushDragonPendingModels = flushDragonPendingModels;
+/** loop11: 龍GLBが届いているか(常駐表示の寸法作り直し判定用) */
+function isDragonAssetReady(): boolean { return !!dragonGlbAsset; }
+if (typeof window !== 'undefined') (window as any).isDragonAssetReady = isDragonAssetReady;
 
 /**
  * SkeletonUtils.clone 相当: 骨(SkinnedMeshのskeleton)を複製側の骨へ
@@ -418,7 +421,7 @@ function cloneDragonScene(source: any): any {
 }
 
 /** 読み込み済みGLBを外側Groupへ取り付け、Mixerを用意する。 */
-function attachDragonGlb(model: any): boolean {
+function attachDragonGlb(model: any, swappedAfterFallback: boolean = false): boolean {
   if (!dragonGlbAsset || !model) return false;
   // 2026/12/18 修正(GLB読み込み失敗点検): 複製が成功してから手組み
   // フォールバックを外す。先に外すと複製失敗時に空のモデルが残る。
@@ -481,6 +484,9 @@ function attachDragonGlb(model: any): boolean {
   model.userData.dragonActions = actions;
   model.userData.dragonCurrentClip = '';
   model.userData.dragonFallback = false;
+  // loop11: 手組み寸法で作られた常駐表示は、素材差し替え後に作り直しが要る。
+  // 生成時に素材が既にあった場合は寸法も素材基準なので印を付けない。
+  model.userData.dragonDimensionsStale = !!swappedAfterFallback;
   model.userData.dragonLastBattleNow = null;
   model.userData.dragonLastRealNow = null;
   // 2026/12/16 追加(ユーザー決定): 図鑑・島・会話など地上で止まる場面では

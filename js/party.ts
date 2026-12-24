@@ -979,6 +979,15 @@ function isAssetFallbackCapture(model: any): boolean {
  * 既にあるため対象外。読み込み失敗時は false のままで、手組み姿で続ける。
  */
 function assetFallbackNowReady(model: any): boolean {
+  // loop11: 龍は中身差し替えで姿は替わるが、生成時に手組み寸法で決めた
+  // 倍率・半径・ビューア距離が古いまま残っていた。素材到着後に常駐側が
+  // 作り直せるよう、龍も到着判定に含める(戦闘中は呼び出し側が待つ)。
+  const ud0 = model && model.userData;
+  if (ud0 && ud0.isDragonKing && ud0.dragonDimensionsStale) return true;
+  if (ud0 && ud0.isDragonKing && ud0.dragonFallback) {
+    const w0: any = (typeof window !== 'undefined') ? window : {};
+    return typeof w0.isDragonAssetReady === 'function' && !!w0.isDragonAssetReady();
+  }
   const pending = model && model.userData && model.userData.assetFallbackPending;
   if (typeof pending !== 'string' || !pending) return false;
   const w: any = (typeof window !== 'undefined') ? window : {};

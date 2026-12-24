@@ -55,6 +55,7 @@ check('接地の楕円影がある', fn.includes('blob.scale.set(1, 0.62, 1)') &
 check('シルエットが霧を受けて奥行きになじむ', fn.includes('fog: true,'));
 check('シルエット材質が骨変形を引き継ぐ(構えが描かれる)', fn.includes('skinning: !!(mat && mat.skinning)'));
 check('素材未到着の仮姿をキャッシュに固定しない', fn.includes('if (!hasAssetFallback) stageDioramaUrlCache[cacheKey]'));
+check('素材到着まで撮り直しを続ける(最大15回)', islandStage.includes('__stagePreviewBossRetryCount > 15'));
 check('未解放・未発見ではジオラマを生成しない', islandStage.includes('st.unlocked && !sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null'));
 check('イベント106ではジオラマを生成しない', islandStage.includes("unlocked && stageNo !== 106"));
 

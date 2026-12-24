@@ -3904,14 +3904,15 @@ function renderStagePreviewBossPlate(stageNo: number, show: boolean): void {
 }
 
 // ボス素材の到着待ちで仮姿を撮った場合、少し待って同じステージを選び直し、
-// 本来の姿のシルエットへ撮り直す(最大5回まで)。
+// 本来の姿へ撮り直す。素材の到着が遅い端末でも仮姿のまま固定しないよう、
+// 最大15回(約30秒)まで待つ。
 function scheduleStagePreviewBossRetry(stageNo: number, reselect: () => void): void {
   if ((window as any).__stagePreviewBossPending !== stageNo) return;
   const w = window as any;
   w.__stagePreviewBossRetryCount = (w.__stagePreviewBossRetryStage === stageNo)
     ? (w.__stagePreviewBossRetryCount || 0) + 1 : 1;
   w.__stagePreviewBossRetryStage = stageNo;
-  if (w.__stagePreviewBossRetryCount > 5) return;
+  if (w.__stagePreviewBossRetryCount > 15) return;
   setTimeout(reselect, 2000);
 }
 

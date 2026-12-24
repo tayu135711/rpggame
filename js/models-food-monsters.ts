@@ -666,7 +666,13 @@ function playFoodMonsterClip(model: any, kind: string, durationMs?: number): voi
 function updateFoodMonsterMixer(model: any, elapsedMs: number): void {
   const ud = model && model.userData;
   if (!ud || !ud.foodMixer) return;
-  if (ud.fainted) { ud.foodLastMs = elapsedMs; return; } // ひんし中は待機クリップを止める
+  if (ud.fainted) {
+    ud.foodLastMs = elapsedMs;
+    // 2026/12/24 修正: ひんし中もクリップは止めたまま、ファイターの拳の
+    // 復帰だけは進める(突いた姿勢のまま固まらないように)。
+    if (ud.fighterPunchBones) returnFighterPunchPose(model, elapsedMs);
+    return;
+  } // ひんし中は待機クリップを止める
   const played = ud.foodPlayedFor || (ud.foodPlayedFor = {});
   const trigger = (anim: any, kind: string) => {
     if (!anim || typeof anim.start !== 'number') return;

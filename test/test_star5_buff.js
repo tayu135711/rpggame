@@ -72,10 +72,10 @@ check('表示文は定義値から作る (弱点・復活・全体バフ・反�
   && config.includes('function effectEquipDefLabel')
   && config.includes('labels.push(effectEquipDefLabel(def))'));
 check('固定の効果文も新数値と一致',
-  config.includes("nutrientBoost: '戦闘開始時、ランダムで栄養素が3つ増える'")
-  && config.includes("regen: 'ラウンド終了時、最大HPの15%とMP8を回復する'")
-  && config.includes("gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する'")
-  && config.includes("atkDownOnHit: 'こうげき時65%で、てきのこうげきりょくを3ターン50%下げる'"));
+  config.includes("nutrientBoost: '戦闘開始時、ランダムで栄養素が3つ増える")
+  && config.includes("regen: 'ラウンド終了時、最大HPの15%とMP8を回復する")
+  && config.includes("gateRegen: 'ラウンド終了時、最大HPの18%とMP6を回復する")
+  && config.includes("atkDownOnHit: 'こうげき時65%で、てきのこうげきりょくを3ターン50%下げる"));
 
 // 回復合算上限
 check('回復の合算上限は HP25%/MP12 (単品の表示値がそのまま効く)',

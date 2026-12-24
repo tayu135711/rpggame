@@ -392,8 +392,8 @@ console.log('\n[loot-skillgear] ラベル表示とセーブ互換');
   const cfgFns = loadFunctions('js/config.ts', ['getSkillChangeEquipDef', 'getEquipSkillChangeLabel'], {
     SKILL_CHANGE_EQUIP_DEFS: defs,
   });
-  check('ラベルは「とくぎ変更：技名（キャラ専用）」',
-    cfgFns.getEquipSkillChangeLabel({ skillChangeKey: 'bravePendant' }) === 'とくぎ変更：ゆうきの連撃（主人公専用）',
+  check('ラベルは「とくぎ変更：技名（キャラ専用・部屋コード対戦では効かない）」',
+    cfgFns.getEquipSkillChangeLabel({ skillChangeKey: 'bravePendant' }) === 'とくぎ変更：ゆうきの連撃（主人公専用・部屋コード対戦では効かない）',
     cfgFns.getEquipSkillChangeLabel({ skillChangeKey: 'bravePendant' }));
   check('通常装備のラベルは空', cfgFns.getEquipSkillChangeLabel({}) === '' && cfgFns.getEquipSkillChangeLabel(null) === '');
   check('装備画面にラベル表示がある', dex.includes('getEquipSkillChangeLabel'));

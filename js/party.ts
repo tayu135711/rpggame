@@ -794,6 +794,9 @@ let _captureRenderer: any = null;
 function ensureCaptureRenderer(): any {
   if (_captureRenderer) return _captureRenderer;
   _captureRenderer = new THREE.WebGLRenderer({ canvas: _captureCanvas, antialias: true, alpha: true });
+  // 2026/12/24: 集合写真の影用。アイコン/ポートレート側は影を出す光が無いため影響しない。
+  _captureRenderer.shadowMap.enabled = true;
+  _captureRenderer.shadowMap.type = THREE.PCFSoftShadowMap;
   if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('撮影', _captureCanvas);
   return _captureRenderer;
 }
@@ -1165,13 +1168,20 @@ _groupPhotoScene.background = new THREE.Color(0x87a8c8); // 昼の空の色
 _groupPhotoScene.add(new THREE.HemisphereLight(0xffffff, 0xffd9ec, 1.2));
 const _groupPhotoSun = new THREE.DirectionalLight(0xfff5e0, 0.9);
 _groupPhotoSun.position.set(2, 6, 5);
+// 2026/12/24 修正: 集合写真だけ影が無く浮いて見えた。写真用光に影を持たせる。
+_groupPhotoSun.castShadow = true;
+_groupPhotoSun.shadow.mapSize.set(1024, 1024);
+_groupPhotoSun.shadow.camera.near = 0.5;
+_groupPhotoSun.shadow.camera.far = 25;
 _groupPhotoScene.add(_groupPhotoSun);
+_groupPhotoScene.add(_groupPhotoSun.target);
 const _groupPhotoGround = new THREE.Mesh(
   new THREE.CircleGeometry(30, 32),
   new THREE.MeshStandardMaterial({ color: 0x7fae5a, roughness: 1 })
 );
 _groupPhotoGround.rotation.x = -Math.PI / 2;
 _groupPhotoGround.position.y = -0.01;
+_groupPhotoGround.receiveShadow = true;
 _groupPhotoScene.add(_groupPhotoGround);
 // 後列用の段差 (使うときだけ大きさを合わせて見せる)
 const _groupPhotoStep = new THREE.Mesh(
@@ -1179,6 +1189,7 @@ const _groupPhotoStep = new THREE.Mesh(
   new THREE.MeshStandardMaterial({ color: 0x9a8a76, roughness: 1 })
 );
 _groupPhotoStep.visible = false;
+_groupPhotoStep.receiveShadow = true;
 _groupPhotoScene.add(_groupPhotoStep);
 const _groupPhotoCamera = new THREE.PerspectiveCamera(30, 960 / 540, 0.1, 60);
 
@@ -1202,7 +1213,7 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
 function captureGroupPhotoUrl(fighters: Fighter[]): string {
   const list = (fighters || []).filter(f => !!f);
   if (list.length === 0) return '';
-  const placed: Array<{ model: any; w: number; h: number; isTrainer: boolean }> = [];
+  const placed: Array<{ model: any; w: number; h: number; isTrainer: boolean; cx: number; cz: number }> = [];
   try {
     for (const fighter of list) {
       const model = buildFighterPhotoModel(fighter);
@@ -1216,7 +1227,12 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
       model.scale.set(s, s, s);
       // 地面に足をつける (拡縮後の min.y を 0 に合わせる。実測は bottom 基準)
       model.position.y = -(measuredPhoto ? measuredPhoto.bottom : box.min.y) * s;
-      placed.push({ model, w: Math.max(size.x * s, 0.5), h: size.y * s, isTrainer: !!fighter.isTrainer });
+      // 2026/12/24 修正: 本体の中心ずれ(centerX/Z)を並び位置へ補正する
+      // (大きさは不変。中心がずれた素材だけ列から外れて見えていた)。
+      const cx = (measuredPhoto ? (measuredPhoto.centerX || 0) : (box.min.x + box.max.x) / 2) * s;
+      const cz = (measuredPhoto ? (measuredPhoto.centerZ || 0) : (box.min.z + box.max.z) / 2) * s;
+      model.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
+      placed.push({ model, w: Math.max(size.x * s, 0.5), h: size.y * s, isTrainer: !!fighter.isTrainer, cx, cz });
       _groupPhotoScene.add(model);
     }
     if (placed.length === 0) return '';
@@ -1242,9 +1258,9 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
       let cursor = -totalW / 2;
       arranged.forEach(i => {
         const m = placed[i]!.model;
-        m.position.x = cursor + placed[i]!.w / 2;
+        m.position.x = cursor + placed[i]!.w / 2 - placed[i]!.cx;
         cursor += placed[i]!.w + gap;
-        m.position.z = z;
+        m.position.z = z - placed[i]!.cz;
         m.position.y += y;
       });
       return totalW;
@@ -1257,6 +1273,13 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
       _groupPhotoStep.position.set(0, 0.25, -1.15);
     }
     const totalW = Math.max(frontW, backW);
+    // 影カメラを列の幅に合わせる(端の人の影が切れないように)
+    const shadowHalf = totalW / 2 + 2;
+    _groupPhotoSun.shadow.camera.left = -shadowHalf;
+    _groupPhotoSun.shadow.camera.right = shadowHalf;
+    _groupPhotoSun.shadow.camera.top = shadowHalf;
+    _groupPhotoSun.shadow.camera.bottom = -shadowHalf;
+    _groupPhotoSun.shadow.camera.updateProjectionMatrix();
     const maxH = Math.max(...placed.map(p => p.h)) + (back.length ? 0.5 : 0);
 
     const tanV = Math.tan(THREE.MathUtils.degToRad(_groupPhotoCamera.fov / 2));
@@ -2758,7 +2781,7 @@ window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;
  * 敵のうに大王・仲間のうに大王(進化形「深海のうに大王」を含む)の両方に付く。
  */
 const URCHIN_THORN_PCT = 0.02;
-const URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる';
+const URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる（部屋コード対戦では効かない）';
 
 function urchinThornDamage(maxHp: number | null | undefined): number {
   return Math.max(1, Math.round((maxHp || 1) * URCHIN_THORN_PCT));

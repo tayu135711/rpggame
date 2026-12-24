@@ -66,7 +66,10 @@ movableDecorationTargets.forEach((target: any) => {
 // 広場の撤去(2026/12/14)で、それぞれ役目を終えた。
 const ISLAND_STEP_LIMIT = 0.35; // 歩いて越えられる段差の上限(これを超えると壁扱い)
 function getIslandGroundHeightAt(x: number, z: number): number {
-  let height = 0;
+  // 2026/12/24 修正: 広場(0.05)・草地(0.03)の表面ぶん足元が沈んでいた。
+  // 建物は上げず、歩く側(主人公・住民・祝いコピー)の基準だけ表面に合わせる。
+  let height = (typeof (window as any).islandSurfaceHeightAt === 'function')
+    ? (window as any).islandSurfaceHeightAt(x, z) : 0;
   // 桟橋の板の上面(釣り桟橋 y=0.07 / 港の桟橋 y=0.06)
   if (typeof isOnFishingDock === 'function' && isOnFishingDock(x, z)) height = Math.max(height, 0.07);
   if (typeof isOnPortDock === 'function' && isOnPortDock(x, z)) height = Math.max(height, 0.06);

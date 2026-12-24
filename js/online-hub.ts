@@ -1705,13 +1705,13 @@ if (!THREE) return null;
 const g = new THREE.Group();
 const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1),
 new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 }));
-body.position.y = 0.65;
+body.position.y = 0.55; // 2026/12/24 修正: 球底が0.10浮いていた(半径0.55)
 body.castShadow = true;
 g.add(body);
 const eyeMat = new THREE.MeshStandardMaterial({ color: 0x29233a, roughness: 0.6 });
 for (const x of [-0.16, 0.16]) {
 const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
-eye.position.set(x, 0.78, 0.45);
+eye.position.set(x, 0.68, 0.45);
 g.add(eye);
 }
 return g;

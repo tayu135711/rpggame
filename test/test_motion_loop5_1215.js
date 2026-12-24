@@ -67,8 +67,12 @@ check('素材ミキサーは戦闘の仮想時計で進む',
   && common.includes('updateBlockyHeroMixer(model, mixerMs)'));
 check('ひんし・ため拡大を共通表示が消さない',
   common.includes('const busy = model.userData.fainted || model.userData.faintAnim || model.userData.chargeTremble ||'));
+// 2026/12/24 追随(最終点検ループ5): ひんし中もクリップは止めたまま、
+// ファイターの拳復帰だけ進める形になった。止まる約束自体は維持。
 check('ひんし中は素材クリップが止まる',
-  food.includes('if (ud.fainted) { ud.foodLastMs = elapsedMs; return; }')
+  food.includes('if (ud.fainted) {')
+  && food.includes('ud.foodLastMs = elapsedMs;')
+  && food.includes('if (ud.fighterPunchBones) returnFighterPunchPose(model, elapsedMs);')
   && golem.includes('if (ud.fainted) { ud.golemLastMs = elapsedMs; return; }')
   && dragon.includes('if (model.userData.fainted)'));
 // loop54追随: 強調は常駐表示の寄せで基準大きさへ織り込む形になった

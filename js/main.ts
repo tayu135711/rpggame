@@ -4009,11 +4009,19 @@ function showGateConfirm() {
       lacks.push('💊 菌王は長丁場。回復薬は多めが安心');
     }
     // 2026/12/20 短縮(スマホ横持ち740x360で「る）」だけ折り返していた)
-    if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびて弱い`);
+    // 2026/12/24修正(周K): SPOILED(期限切れで傷んでいる)だけの子まで
+    // 「かびて」と出していた。カビ感染(molded)と傷みを言い分ける。
+    const moldedOnly = molded.filter((f) => f.molded);
+    const spoiledOnly = molded.filter((f) => !f.molded);
+    if (moldedOnly.length > 0) lacks.push(`🍄 ${moldedOnly.map((f) => f.name).join('・')}が かびて弱い`);
+    if (spoiledOnly.length > 0) lacks.push(`🍄 ${spoiledOnly.map((f) => f.name).join('・')}が 傷んで弱い`);
+    // 2026/12/24修正(周K): 平均Lvは戦える(HP>0)メンバーだけで数える。
+    // 倒れた高Lv仲間を入れると平均が上がり、不足警告が出なかった。
+    const aliveMembers = members.filter((f) => typeof f.hp !== 'number' || f.hp > 0);
     if (prepStageNo !== null && prepStageNo >= 1 && prepStageNo <= 17
-      && typeof getStageLevelInfo === 'function' && members.length > 0) {
+      && typeof getStageLevelInfo === 'function' && aliveMembers.length > 0) {
       const rec = getStageLevelInfo(prepStageNo).recommended;
-      const avgLv = members.reduce((sum, f) => sum + (f.level || 1), 0) / members.length;
+      const avgLv = aliveMembers.reduce((sum, f) => sum + (f.level || 1), 0) / aliveMembers.length;
       if (avgLv < rec - 5) lacks.push(`⭐ パーティ平均Lv.${Math.floor(avgLv)}（推奨Lv.${rec}）`);
     }
     // 2026/12/20 追加(採点対応・終盤編成門番の明示): sim実測ではS12以降、通常編成

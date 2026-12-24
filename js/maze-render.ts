@@ -137,6 +137,8 @@ interface MazeBossGate {
   appearDust?: any;
   bossAhead?: boolean; // 2026/12/20追加: 見た目は階段(kind:'stairs')でも先がボス戦なら true(門前警告の対象にする)
   altarAction?: 'challenge' | 'unlock'; // 2026/12/20追加: 試練の鳥居の挑戦/解放だけの区別(解放だけは食中毒警告なし)
+  altarBaseStage?: number; // 2026/12/24追加: 試練挑戦の門前警告で使う素のステージ番号(推奨Lvの基準)
+  skipFinalConfirm?: boolean; // 2026/12/24追加: 島のEX選択から挑むときは警告だけ出して最終確認は出さない
   entryBlocked?: () => boolean; // 宝箱を開ける前など、まだ入れない間は true
   entryBlockedMessage?: string;
   nextAction: () => void;

@@ -4856,10 +4856,16 @@ if (btnSailDepartEl) {
  */
 function reconcileLateStageUnlocks(): void {
   if (typeof STAGES === 'undefined' || typeof openedChestIds === 'undefined') return;
+  let newlyUnlocked = false;
   for (let no = 13; no <= 16; no++) {
     if (!openedChestIds.has(`stage-cleared:${no}`)) continue;
     const next = STAGES.find(s => s.no === no + 1);
-    if (next && !next.unlocked) next.unlocked = true;
+    if (next && !next.unlocked) { next.unlocked = true; newlyUnlocked = true; }
+  }
+  // 2026/12/24修正(周B): 補いで解放したときも解放演出の見張りを始める
+  // (始めないと島へ戻っても発表が出ず、再読み込みまで遅れる)
+  if (newlyUnlocked && typeof window['sailOnStageUnlocked'] === 'function') {
+    window['sailOnStageUnlocked']();
   }
 }
 window.reconcileLateStageUnlocks = reconcileLateStageUnlocks;
@@ -4882,13 +4888,17 @@ function reconcileFeatureFlagUnlocks(): void {
     const st11 = STAGES.find(s => s.no === 11);
     if (st11 && !st11.unlocked && exStageState.filter(s => s.cleared).length >= needed) {
       st11.unlocked = true;
+      if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
     }
   }
   if (typeof window !== 'undefined' && window.FEATURE_FLAGS?.exStages) return;
   if (typeof STAGES === 'undefined') return;
   const st10 = STAGES.find(s => s.no === 10);
   const st11 = STAGES.find(s => s.no === 11);
-  if (st10 && st10.unlocked && st11 && !st11.unlocked) st11.unlocked = true;
+  if (st10 && st10.unlocked && st11 && !st11.unlocked) {
+    st11.unlocked = true;
+    if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
+  }
 }
 window.reconcileFeatureFlagUnlocks = reconcileFeatureFlagUnlocks;
 
@@ -5163,12 +5173,28 @@ if (btnExStageAction) {
     const st = exStageState[selectedExIdx];
     if (!st) return;
     if (st.unlocked) {
-      // 「出発する」と同じ手順(ステージ選択・島オーバーレイを閉じてから遷移)で祭壇の決戦アリーナへ
-      closeExStageSelectScreen();
-      closeStageSelectScreen();
-      if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
-      closeIslandOverlay();
-      if (typeof enterExArena === 'function') enterExArena(selectedExIdx);
+      // 2026/12/24修正(周B): 祭壇の鳥居と違い、島のEX選択からは食中毒・
+      // 準備不足の警告なしで即挑戦していた。鳥居と同じ門前警告を通し、
+      // 引き返したら選択画面を開いたままにする(警告が無ければ従来どおり即挑戦)。
+      const exIdx = selectedExIdx;
+      const exDef = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[exIdx] : null;
+      bossGate = {
+        mesh: null, x: null, z: null,
+        triggered: false, promptOpen: false, promptAnswered: false,
+        kind: 'altar', altarAction: 'challenge',
+        altarBaseStage: exDef ? exDef.baseStage : undefined,
+        skipFinalConfirm: true,
+        label: '', desc: '',
+        nextAction: () => {
+          // 「出発する」と同じ手順(ステージ選択・島オーバーレイを閉じてから遷移)で祭壇の決戦アリーナへ
+          closeExStageSelectScreen();
+          closeStageSelectScreen();
+          if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
+          closeIslandOverlay();
+          if (typeof enterExArena === 'function') enterExArena(exIdx);
+        },
+      };
+      if (typeof showGateConfirm === 'function') showGateConfirm();
     } else {
       if (typeof unlockExStage === 'function') unlockExStage(selectedExIdx);
       // 解放した直後、その場で表示を更新して続けて挑めるようにする
@@ -5259,6 +5285,9 @@ if (btnExStageSelectExit) {
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   const key = event.key.toLowerCase();
   if (key !== 'escape' && key !== 'x') return;
+  // 2026/12/24修正(周B): 確認ダイアログ(試練の門前警告など)が開いている間の
+  // Escape/Xは確認側の「引き返す」に任せ、後ろの選択画面まで閉じない
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (exStageSelectOpen) {
     event.preventDefault();
     event.stopPropagation();

@@ -32,7 +32,7 @@ check('追撃は実式0.45倍・ぼうぎょ半減', sim.includes('boss.atk * 0.
 
 console.log('--- 編成門番の案内(維持) ---');
 check('門前警告はS12以降で編成不足を伝える',
-  main.includes('currentStageNo >= 12 && currentStageNo <= 17')
+  main.includes('prepStageNo >= 12 && prepStageNo <= 17')
   && main.includes('👑 ボス級の仲間が いない（再戦で捕まえよう）')
   && main.includes('💚 回復とくぎの仲間が いない'));
 check('村の子供が終盤編成を伝える', village.includes('再戦で捕まえたボスの仲間と、回復とくぎの子を連れていくと安心だよ'));

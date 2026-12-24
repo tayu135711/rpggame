@@ -21,6 +21,14 @@ ok(food.includes('applyFighterPunchOverlay(model, elapsedMs)'), 'ミキサー後
 ok(food.indexOf('ud.foodMixer.update(dt)') < food.indexOf('applyFighterPunchOverlay(model, elapsedMs)'), '重ねる順序');
 ok(food.includes('ud.counterAnim'), 'かばう反撃でも拳');
 
+// 2026/12/24 実機指摘「殴った後がおかしい」: 攻撃終了・中断後に
+// 背骨のひねりと両腕が待機姿勢へ戻ること(atkAnim が途中で消えても止まらない)
+ok(food.includes('fighterPunchRest'), '待機姿勢の骨向きを控える');
+ok(food.includes('function returnFighterPunchPose'), '待機へ戻す処理がある');
+ok((food.match(/returnFighterPunchPose\(model, elapsedMs\)/g) || []).length >= 2,
+  'atkAnim 無し・範囲外の両方で待機へ戻す');
+ok(food.includes('ud.fighterPunchActive = true'), '攻撃中を記録して終了後に戻す');
+
 // ポーズ関数を抽出して数値確認(TS型注釈を落とす)
 const m = food.match(/function fighterPunchPose[\s\S]*?\n}\n/);
 ok(!!m, 'fighterPunchPose がある');

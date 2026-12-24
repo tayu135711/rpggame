@@ -3946,9 +3946,15 @@ function showGateConfirm() {
   // 経路が通しプレイで多発した(薬0・かび見落とし・推奨Lv未満)。出発前チェック欄は
   // 復活させず、ボスの門の前で「今足りていないもの」だけを1回伝えて引き返せるようにする。
   // 足りているときは何も出さない。数値・判定・報酬は変えない案内だけの追加。
-  // 試練の祭壇の鳥居(kind:'altar')は解放・挑戦の確認にこの関数を流用しており、
-  // 推奨Lvもステージ10のものと食い違うため対象外(解放確認の前に割り込まない)。
-  if (bossAheadGate && gate.kind !== 'altar' && !(gate as any).prepWarned) {
+  // 2026/12/24修正(周B): 試練の鳥居は解放だけのとき対象外のまま、挑戦のときは
+  // 準備不足警告を出す。推奨Lv等の基準はステージ10ではなく素のステージ
+  // (altarBaseStage。EX詳細表示の推奨Lvと同じ基準)を使う。島のEX選択から
+  // 挑む経路も同じ警告を通す(skipFinalConfirmで最終確認だけ省く)。
+  const altarChallenge = gate.kind === 'altar' && (gate as any).altarAction === 'challenge';
+  const prepStageNo = (altarChallenge && typeof (gate as any).altarBaseStage === 'number')
+    ? (gate as any).altarBaseStage as number
+    : (typeof currentStageNo === 'number' ? currentStageNo : null);
+  if (bossAheadGate && (gate.kind !== 'altar' || altarChallenge) && !(gate as any).prepWarned) {
     const w = window as any;
     const bag = (typeof w.consumables === 'object' && w.consumables) ? w.consumables : {};
     const healItems = ['potion', 'potionM', 'potionL', 'potionMax', 'fullRevivePotion']
@@ -3961,7 +3967,7 @@ function showGateConfirm() {
     const molded = members.filter((f) => f.molded
       || (typeof w.getFreshnessStatus === 'function' && w.getFreshnessStatus(f) === 'SPOILED'));
     const lacks: string[] = [];
-    const noRevive = reviveItems <= 0 && typeof currentStageNo === 'number' && currentStageNo >= 6;
+    const noRevive = reviveItems <= 0 && prepStageNo !== null && prepStageNo >= 6;
     if (healItems <= 0 && noRevive) lacks.push('💊 回復と ふっかつのくすりが ない');
     else if (healItems <= 0) lacks.push('💊 回復のくすりが ない');
     else if (noRevive) lacks.push('✨ ふっかつのくすりが ない');
@@ -3969,15 +3975,15 @@ function showGateConfirm() {
     // sim実測でも回復薬6個と12個で勝率に差が出た。0個のときは上の
     // 既存行だけで重複させず、1〜11個のときだけ多めの持参を1行伝える。
     // 12個以上・他ステージでは出さない。数値・判定は変えない案内だけ。
-    if (typeof currentStageNo === 'number' && currentStageNo === 17
+    if (!altarChallenge && prepStageNo === 17
       && healItems >= 1 && healItems < 12) {
       lacks.push('💊 菌王は長丁場。回復薬は多めが安心');
     }
     // 2026/12/20 短縮(スマホ横持ち740x360で「る）」だけ折り返していた)
     if (molded.length > 0) lacks.push(`🍄 ${molded.map((f) => f.name).join('・')}が かびて弱い`);
-    if (typeof currentStageNo === 'number' && currentStageNo >= 1 && currentStageNo <= 17
+    if (prepStageNo !== null && prepStageNo >= 1 && prepStageNo <= 17
       && typeof getStageLevelInfo === 'function' && members.length > 0) {
-      const rec = getStageLevelInfo(currentStageNo).recommended;
+      const rec = getStageLevelInfo(prepStageNo).recommended;
       const avgLv = members.reduce((sum, f) => sum + (f.level || 1), 0) / members.length;
       if (avgLv < rec - 5) lacks.push(`⭐ パーティ平均Lv.${Math.floor(avgLv)}（推奨Lv.${rec}）`);
     }
@@ -3987,12 +3993,12 @@ function showGateConfirm() {
     // 編成だけを門前で1行伝えて「引き返す→編成を見直す」行動に直結させる。
     // 足りていれば出ない。ボス級判定は既存の bodySlam(捕獲ボス)と
     // isBossSpeciesForCapture、回復役は実技解決(getFighterSkillInfo/第2とくぎ)を使う。
-    if (typeof currentStageNo === 'number' && currentStageNo >= 12 && currentStageNo <= 17) {
+    if (!altarChallenge && prepStageNo !== null && prepStageNo >= 12 && prepStageNo <= 17) {
       const companions: any[] = (typeof party !== 'undefined' && Array.isArray(party)) ? [...party] : [];
       // 2026/12/20修正: ボス戦にゲスト参戦する仲間は party 外のため、参戦するのに
       // 「ボス級/回復役がいない」と誤警告していた。戦闘側(battle-ui.ts)と同じ条件で数える。
       // S12初回: タケオが支援参戦(おべんとう回復+とくぎ)。S13: 桜餅がゲスト参戦(バフ役)。
-      if (currentStageNo === 12 && typeof w.isStage12TakeoGuestAllowed === 'function'
+      if (prepStageNo === 12 && typeof w.isStage12TakeoGuestAllowed === 'function'
         && w.isStage12TakeoGuestAllowed({ isBoss: true }, 12,
           (typeof storyFlags !== 'undefined' ? storyFlags : {}),
           (typeof isStageCleared === 'function' ? isStageCleared(12) : false),
@@ -4000,7 +4006,7 @@ function showGateConfirm() {
         companions.push({ name: 'タケオ', isTakeoAlly: true, guestSupport: true,
           skillProfile: { role: 'attack', name: '一本釣りスラッシュ' } });
       }
-      if (currentStageNo === 13 && !companions.some((f: any) => f.isSweetPotatoAlly)) {
+      if (prepStageNo === 13 && !companions.some((f: any) => f.isSweetPotatoAlly)) {
         companions.push({ name: '桜餅', isSweetPotatoAlly: true,
           skillProfile: { role: 'buff', name: 'みんな応援！' } });
       }
@@ -4050,6 +4056,15 @@ function showGateConfirm() {
       return;
     }
     (gate as any).prepWarned = true;
+  }
+  // 2026/12/24追加(周B): 島のEX選択は「いどむ」を押した時点で意思表示済みのため、
+  // 警告(食中毒・準備不足)を通ったら最終確認を重ねずそのまま挑戦へ進む。
+  // 警告で引き返した場合はここへ来ないので、選択画面は開いたまま残る。
+  if ((gate as any).skipFinalConfirm) {
+    gate.triggered = true;
+    gate.promptOpen = false;
+    if (typeof gate.nextAction === 'function') gate.nextAction();
+    return;
   }
   // 2026/12/17 変更(ユーザー指示): ゲートの前ではボス会話を始めない。
   // ここでは確認ダイアログだけを出し、「はい」でボスのいるフィールドへ

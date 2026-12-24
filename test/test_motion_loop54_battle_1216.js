@@ -55,7 +55,9 @@ const remain = (rate, sec) => Math.exp(-rate * sec);
     && !fxSrc.includes('const targetScale = mesh.userData.isTargeted ? 1.06 : 1;')
     && !uiSrc.includes('m.scale.set(scaleVal, scaleVal, scaleVal);'));
   check('対象拡大の同期: チップ/キャンバスどちらのロックでも付き、未ロックでは付かない',
-    uiSrc.includes('m.userData.isTargeted = state.enemies.length > 1')
+    // 2026/12/25 周W: 決着済みモデルへは付け直さないガードが先頭に付いた
+    uiSrc.includes('m.userData.isTargeted = !m.userData.battleEndSettled')
+    && uiSrc.includes('state.enemies.length > 1')
     && uiSrc.includes('!!(state as any).isLockedOn && i === state.targetIdx;'));
   check('コマンド: 前進0.14・振幅1.35倍・前傾0.06へ寄せ、解除も寄せて戻す',
     near(-0.14 * (1 - remain(12, 10)), -0.14)

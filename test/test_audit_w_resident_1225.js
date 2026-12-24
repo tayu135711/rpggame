@@ -173,7 +173,7 @@ check('装備オーラの足元輪は戦闘配置で外れる(決着後残留で
   scene.includes('stripBattleFootRings'));
 // モデルは戦闘ごとに作り直される前提の再確認
 check('戦闘開始・対戦開始でモデルを作り直す(clearBattleModels)',
-  (scene.match(/clearBattleModels\(\);/g) || []).length >= 3);
+  (scene.match(/clearBattleModels\((?:true)?\);/g) || []).length >= 3);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

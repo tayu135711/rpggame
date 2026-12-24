@@ -74,7 +74,10 @@ check('かばう/反撃は足元の輪が無く正面の盾と縁が残る',
 
 // 盾マークは実行中だけ
 check('盾マークは守る実行中だけ出す',
-  sceneSrc.includes('const show = !!entity.defending && (entity.hp ?? 1) > 0\n    && !!(window as any).isBattleResolving;'));
+  // 2026/12/25 周V: 決着後(battleEndSettled)も出さない条件が加わった
+  sceneSrc.includes('const show = !!entity.defending && (entity.hp ?? 1) > 0')
+  && sceneSrc.includes('!(model.userData && model.userData.battleEndSettled)')
+  && sceneSrc.includes('&& !!(window as any).isBattleResolving;'));
 check('ラウンド開始で defending を消した直後に描き直す',
   uiSrc.includes('window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });')
   && /f\.defending = false; \}\);\n(?:.*\n){0,4}?.*updateAllyHpList\(\);/.test(uiSrc));

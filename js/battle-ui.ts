@@ -2347,8 +2347,13 @@ function startBattle(enemy: BattleEnemy): void {
   // 協力戦闘の画面(情報バー・スタンプ)が残ったまま別の戦闘が始まらないよう、
   // 協力以外の戦闘では協力戦闘画面を閉じてから始める
   if (!(enemy as any).isCoopBattle && (window as any).coopBattleActive) {
-    const cb = (window as any).CoopBattle;
-    if (cb && typeof cb.exitBattleScreen === 'function') cb.exitBattleScreen();
+    // 周AH: 画面だけ閉じると協力セッション(接続・開始済み状態)が残って
+    // ロビーへ戻れなくなった。別の戦闘が始まるなら協力は片付ける。
+    if (typeof (window as any).coopAbandonBattle === 'function') (window as any).coopAbandonBattle();
+    else {
+      const cb = (window as any).CoopBattle;
+      if (cb && typeof cb.exitBattleScreen === 'function') cb.exitBattleScreen();
+    }
   }
   // ボス導入会話は実際の戦闘画面を開く前に始まる場合があるため、
   // ここでも前の敗北演出を消しておく。actualStartBattle()だけだと、
@@ -3985,6 +3990,13 @@ function endBattle(): void {
       && typeof (window as any).coopAbandonBattle === 'function') {
     (window as any).coopAbandonBattle();
   }
+  // 周AH: みんなと対戦が外から終わった場合も、編成差し替えと戦闘前HP・MPの
+  // 控えを残さない(協力の片付けと同系統)。確定後の終了では何もしない。
+  if (isArenaBattle() && typeof (window as any).onArenaBattleAbandoned === 'function') {
+    (window as any).onArenaBattleAbandoned();
+  }
+  // 周AH: アリーナの制限時間表示・タイマーを戦闘終了で必ず止める
+  stopArenaCommandTimer();
   (window as any).gameRuntime?.cancel?.('battle');
   closeBattleMenu();
   clearAllBattleTimeouts();

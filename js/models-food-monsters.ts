@@ -352,6 +352,18 @@ function buildFoodMonsterModel(key: string): any | null {
   // 2026/12/21: 生成直後の1回撮影(アイコン等)でも待機姿勢を反映する。
   // ねこバナナは骨変形前ジオメトリが原点から大きくずれ、更新前だと消えた。
   mixer.update(0);
+  // 2026/12/24 実機指摘「まるパンファイター殴った後がおかしい」:
+  // 拳オーバーレイが付けた背骨のひねり・腕の向きは、内蔵クリップの
+  // 該当トラックがほぼ静止しているためミキサー更新だけでは戻らない。
+  // 攻撃終了・中断後に待機姿勢へ戻せるよう、待機の骨向きを控えておく。
+  if (g.userData.fighterPunchBones) {
+    const rest: Record<string, any> = {};
+    for (const k of Object.keys(g.userData.fighterPunchBones)) {
+      const b = g.userData.fighterPunchBones[k];
+      if (b && b.quaternion) rest[k] = b.quaternion.clone();
+    }
+    g.userData.fighterPunchRest = rest;
+  }
   return g;
 }
 
@@ -413,6 +425,49 @@ function aimFighterBone(model: any, bone: any, child: any, dir: [number, number,
   bone.updateMatrixWorld(true);
 }
 
+/**
+ * 2026/12/24 実機指摘「まるパンファイター殴った後がおかしい」:
+ * 攻撃が通常終了したときだけでなく、atkAnim / counterAnim が途中で
+ * 消えた・置き換わったとき(総攻撃への移行、反撃終了など)も、背骨の
+ * ひねりと両腕を待機姿勢へ戻す。従来は atkAnim が無いと即 return し、
+ * 突いた姿勢のまま止まっていた。戻りは300msでなめらかに収める
+ * (攻撃時間・当たる瞬間は変えない)。
+ */
+function returnFighterPunchPose(model: any, elapsedMs: number): void {
+  const ud = model && model.userData;
+  const bones = ud && ud.fighterPunchBones;
+  const rest = ud && ud.fighterPunchRest;
+  if (!bones || !rest) return;
+  const twistLeft = typeof ud.fighterSpineTwist === 'number' && Math.abs(ud.fighterSpineTwist) > 0.001;
+  if (!ud.fighterPunchActive && !ud.fighterPunchReturn && !twistLeft) return;
+  if (!ud.fighterPunchReturn) {
+    const from: Record<string, any> = {};
+    for (const k of Object.keys(rest)) {
+      if (bones[k] && bones[k].quaternion) from[k] = bones[k].quaternion.clone();
+    }
+    ud.fighterPunchReturn = {
+      start: elapsedMs,
+      from,
+      twist: typeof ud.fighterSpineTwist === 'number' ? ud.fighterSpineTwist : 0,
+    };
+    ud.fighterPunchActive = false;
+  }
+  const ret = ud.fighterPunchReturn;
+  const p = Math.max(0, Math.min(1, (elapsedMs - ret.start) / 300));
+  const e = p * p * (3 - 2 * p);
+  for (const k of Object.keys(rest)) {
+    if (bones[k] && ret.from[k]) {
+      bones[k].quaternion.copy(ret.from[k]).slerp(rest[k], e).normalize();
+    }
+  }
+  ud.fighterSpineTwist = ret.twist * (1 - e);
+  if (p >= 1) {
+    ud.fighterSpineTwist = 0;
+    delete ud.fighterPunchReturn;
+  }
+  model.updateMatrixWorld(true);
+}
+
 function applyFighterPunchOverlay(model: any, elapsedMs: number): void {
   const ud = model && model.userData;
   const bones = ud && ud.fighterPunchBones;
@@ -428,25 +483,19 @@ function applyFighterPunchOverlay(model: any, elapsedMs: number): void {
     type = 'normal';
     strikeOverride = 0.62;
   }
-  if (!atk || typeof atk.start !== 'number' || typeof atk.duration !== 'number' || atk.duration <= 0) return;
-  const t = (elapsedMs - atk.start) / atk.duration;
-  if (t < 0 || t > 1) {
-    // 攻撃終了後に背骨のひねりが残らないよう戻す
-    if (bones.spine && typeof ud.fighterSpineTwist === 'number' && Math.abs(ud.fighterSpineTwist) > 0.001) {
-      const modelQuat = new THREE.Quaternion();
-      model.getWorldQuaternion(modelQuat);
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(modelQuat);
-      const turn = new THREE.Quaternion().setFromAxisAngle(up, -ud.fighterSpineTwist);
-      const spineWorldQuat = new THREE.Quaternion();
-      bones.spine.getWorldQuaternion(spineWorldQuat);
-      const parentWorldQuat = new THREE.Quaternion();
-      if (bones.spine.parent) bones.spine.parent.getWorldQuaternion(parentWorldQuat);
-      bones.spine.quaternion.copy(parentWorldQuat.invert().multiply(turn.multiply(spineWorldQuat))).normalize();
-      bones.spine.updateMatrixWorld(true);
-    }
-    ud.fighterSpineTwist = 0;
+  if (!atk || typeof atk.start !== 'number' || typeof atk.duration !== 'number' || atk.duration <= 0) {
+    // atkAnim が途中で消えた場合も突いた姿勢で止めない
+    returnFighterPunchPose(model, elapsedMs);
     return;
   }
+  const t = (elapsedMs - atk.start) / atk.duration;
+  if (t < 0 || t > 1) {
+    // 攻撃終了後・開始前に背骨のひねりと腕が残らないよう待機へ戻す
+    returnFighterPunchPose(model, elapsedMs);
+    return;
+  }
+  ud.fighterPunchActive = true;
+  if (ud.fighterPunchReturn) delete ud.fighterPunchReturn;
   const pose = fighterPunchPose(String(ud.foodMonsterKey || ''), t, type, !!atk.bossUltimate, atk.isEnemy !== false);
   if (strikeOverride !== null) {
     const seg = (a: number, b: number) => {

@@ -1680,7 +1680,13 @@ function makeExpiryPrintLabelMesh(fighter: Fighter, size: any): any {
   ctx.fillText(parts.slice(1).join('・') || '', 256, 204);
   const texture = new THREE.CanvasTexture(canvas);
   texture.encoding = THREE.sRGBEncoding;
-  const width = Math.max(0.55, Math.min(1.5, Math.max(size.x, size.z) * 0.95));
+  // 2026/12/24 修正: ラベル幅は貼る面の幅に合わせる(側面は奥行き size.z)。
+  // 旧式は max(size.x,size.z) 基準で、細い面よりラベルが広くはみ出していた。
+  // 位置・判定は不変。下貼りは縦方向(幅の半分)も奥行きに収める。
+  const faceWidth = info.pos === 'side' ? size.z : size.x;
+  let width = Math.min(1.5, faceWidth * 0.95);
+  if (info.pos !== 'back' && info.pos !== 'side') width = Math.min(width, size.z * 1.9);
+  if (!Number.isFinite(width) || width <= 0) width = 0.55;
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, width * 0.5),
     new THREE.MeshBasicMaterial({ map: texture, side: THREE.FrontSide, transparent: false })
@@ -2779,6 +2785,11 @@ document.getElementById('btn-party-close')!.addEventListener('click', () => {
       playBgm(partyBgmBeforeOpen);
     } else if (islandOverlayOpen) {
       playBgm(BGM_PATHS.island);
+    } else if (typeof currentStageNo !== 'undefined' && currentStageNo === 18
+      && typeof (window as any).getInfiniteExplorationBgm === 'function'
+      && (window as any).getInfiniteExplorationBgm()) {
+      // 2026/12/24 横展開: 無限の島でパーティ画面を閉じたときも階層テーマ曲へ戻す。
+      playBgm((window as any).getInfiniteExplorationBgm());
     } else if (typeof getStageBgm === 'function' && typeof currentStageNo !== 'undefined') {
       playBgm(getStageBgm(currentStageNo ?? 1));
     }

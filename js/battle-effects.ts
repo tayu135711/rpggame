@@ -2010,6 +2010,7 @@ function syncSakuramochiBuffAura(entity: any): void {
   const model = models.find((m: any) => m && m.userData && m.userData.fighter === entity);
   if (!model || !model.userData) return;
   const active = entity.hp > 0
+    && !model.userData.battleEndSettled // 2026/12/25 修正(周V): 決着後はバフ表示を残さない
     && (entity.sakuramochiBuffTurns || 0) > 0
     && (entity.atkBuffTurns || 0) > 0
     && (entity.critBuffTurns || 0) > 0;
@@ -4144,6 +4145,13 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
 window.setChargeGlow = setChargeGlow;
 
 function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
+  // 2026/12/25 修正(周V): 決着済みモデルではため光を付け直さない。
+  // chargingSkill 自体は戦闘終了(endBattle)の状態リセットまで残るため、
+  // ここで止めないと決着戻しの直後に光・構え・ため音が戻ってきていた。
+  if (mesh.userData && mesh.userData.battleEndSettled) {
+    if (mesh.userData.chargeGlow) setChargeGlow(mesh, false);
+    return;
+  }
   let g = mesh.userData ? mesh.userData.chargeGlow : null;
   if (!g) {
     // 2026/12/15 夜間点検: モデル再配置でため光が消され、ため中なのに戻らなかった。
@@ -4780,6 +4788,12 @@ function shieldAnchorPosition(mesh: BattleObject3DLike): { x: number; y: number;
 
 function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
   if (!mesh || !mesh.userData) return;
+  // 2026/12/25 修正(周V): 決着済みモデルでは構え盾を付け直さない
+  // (coverTurns/counterStanceTurns は endBattle まで残るため)。
+  if (mesh.userData.battleEndSettled) {
+    if (mesh.userData.stanceGlow) setStanceGlow(mesh, null);
+    return;
+  }
   const bScene = window.battleScene;
   const existing = mesh.userData.stanceGlow;
   if (!bScene || !bScene.children.includes(mesh)) { if (existing) setStanceGlow(mesh, null); return; }
@@ -8082,7 +8096,7 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
  * ひんしは倒れた姿勢を維持し、撃破演出中(defeatAnim)の敵は触らない。
  * 協力で離脱済みの味方は表示へ戻さない。数値・判定は変えない。
  */
-function settleBattleEndPoses(): void {
+function settleBattleEndPoses(keepCurrentMotion?: boolean): void {
   const models: any[] = [
     ...((window as any).allyModels || []),
     ...((window as any).enemyBattleModels || []),
@@ -8091,6 +8105,36 @@ function settleBattleEndPoses(): void {
     if (!mesh || !mesh.userData) return;
     const ud = mesh.userData;
     if (ud.defeatAnim) return; // 撃破演出(倒れる・消える)はそのまま見せる
+    // 2026/12/25 修正(周V): 決着済みの印を付け、エンティティ状態から
+    // 毎フレーム再適用される常駐表示(ため光・構え盾・状態文法・頭上
+    // アイコン・防御盾・桜餅オーラ)が結果画面の裏へ戻らないようにする。
+    // ため/かばう/バフの実状態(判定側)は endBattle のリセットまで変えない。
+    ud.battleEndSettled = true;
+    if (ud.chargeGlow && typeof setChargeGlow === 'function') setChargeGlow(mesh, false);
+    if (ud.stanceGlow && typeof setStanceGlow === 'function') setStanceGlow(mesh, null);
+    if (typeof (window as any).clearBattleEndResidentDisplays === 'function') {
+      (window as any).clearBattleEndResidentDisplays(mesh);
+    }
+    if (ud.sakuramochiBuffAura && ud.sakuramochiBuffAura.userData
+        && !ud.sakuramochiBuffAura.userData.fadeOutStart) {
+      ud.sakuramochiBuffAura.userData.fadeOutStart = battleNow();
+    }
+    ud.sakuramochiBuffFlowerOpen = false;
+    // 2026/12/25 修正(周V): 通常勝利・全滅のように決着の瞬間が行動の
+    // 途中(とどめの一撃の戻り等)では、常駐表示だけ消して本体モーションは
+    // 最後まで見せる(定位置へ瞬間移動させない)。モーションが終われば
+    // 待機へ自然に戻り、勝利ポーズ側の戻しも従来どおり効く。
+    if (keepCurrentMotion) {
+      ud.highlighted = false;
+      ud.highlightFactor = 1;
+      ud.highlightZOffset = 0;
+      ud.isCommandActive = false;
+      ud.isTargeted = false;
+      ud.chargeScale = 1;
+      ud.chargeTremble = 0;
+      ud.chargeStart = 0;
+      return;
+    }
     if (typeof cancelOverlayMotionsForMesh === 'function') cancelOverlayMotionsForMesh(mesh);
     for (const k of ['atkAnim', 'hitAnim', 'defendAnim', 'counterAnim', 'coverAnim',
       'coverGatherAnim', 'mimicAnim', 'chargeStartAnim', 'landAnim',
@@ -8128,8 +8172,10 @@ function settleBattleEndPoses(): void {
     }
     delete ud.victoryArmBase;
     if (ud.fainted) {
-      // ひんしは直立へ戻さず、定位置の倒れた姿勢で残す
-      if (typeof applyFaintFinalPose === 'function') applyFaintFinalPose(mesh);
+      // ひんしは直立へ戻さず、定位置の倒れた姿勢で残す。
+      // 2026/12/25 修正(周V): 倒れる演出(faintAnim)の途中なら最終姿勢へ
+      // 即時飛ばさず、演出の続きに任せる(全滅・食中毒の決着直後)。
+      if (!ud.faintAnim && typeof applyFaintFinalPose === 'function') applyFaintFinalPose(mesh);
       return;
     }
     if (typeof ud.baseX === 'number') mesh.position.x = ud.baseX;

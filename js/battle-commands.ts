@@ -4085,6 +4085,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name} は へとへとに なった！`);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
+  // 2026/12/25 修正(周V): 勝利確定時点で味方・残りの敵の途中モーションと
+  // 常駐表示(ため光・構え盾・状態表示)を決着戻しで待機へ戻す。ボスの
+  // 最後の一言・勝利ポーズ・リザルトの裏にため/かばう表示を残さない。
+  // 撃破演出中のモデルは settle 側が触らない。報酬・判定は不変。
+  if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses(true);
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
     // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の勝敗は出身ステージの計測に混ぜない
     // (currentStageNo が出身ステージになっているため、win も除外する)
@@ -4370,6 +4375,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
 
     const allDefeated = removeEnemyFromBattle(e);
     if (!allDefeated) { await wait(200); return; }
+    // 2026/12/25 修正(周V): 捕獲で制した勝利も撃破勝利と同じく決着戻し
+    if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses(true);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
 
     if (e.isExBoss && typeof e.exIdx === 'number' && typeof window.runExBossVictorySequence === 'function') {

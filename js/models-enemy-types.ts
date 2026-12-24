@@ -441,7 +441,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // baseHp/atkは仮値で、挑戦開始時に TRAINER の強さに合わせて上書きする。
   // 仲間になった後はタケオと同じく「人」なので鮮度は付かない。
   { name: 'ムキムキマン', color: 0xc0392b, build: buildMukimukiManNPC, baseHp: 100, captureBaseHp: 290, atk: 20, catchMod: 0, element: 'fire', // 2026/12/11 変更(キャラ強さ調整): 仲間時の基礎値を最上位級へ(敵側 baseHp は不変)
-    uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ムキムキパンチ', ultimateMotion: 'breadclub',
+    uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ムキムキパンチ', ultimateMotion: 'fist', // 2026/12/24: 拳キャラなのにフランスパンの棍棒が召喚されていたため拳へ(styleは同じsmashでタイミング不変)
     ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
     ultimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる',
     allyUltimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる' },

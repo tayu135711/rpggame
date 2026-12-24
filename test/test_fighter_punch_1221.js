@@ -69,5 +69,34 @@ ok(battle.includes("'ブリトーファイター': { skillMotion: 'doubleSlap', 
 ok(battle.includes("'まるパンファイター': { skillMotion: 'doubleSlap', signatureMotion: 'smash'"), 'まるパン通常 smash 維持');
 ok(battle.includes("'バーガーファイター': { skillMotion: 'doubleSlap', signatureMotion: 'roll'"), 'バーガー通常 roll 維持');
 
+// 2026/12/24: 見た目と時間保持側の着弾が違うとき、拳の山を着弾へ寄せる。
+// 本体と同じ寄せ替え式で進行度を変換し、突き最大が着弾比率で来ること。
+{
+  ok(battle.includes('visualStrikeRatio') && battle.includes('timingStrikeRatio'),
+    'triggerAttackMotionがatkAnimへ見た目/時間保持の山比率を保存');
+  ok(food.includes('atk.visualStrikeRatio') && food.includes('atk.timingStrikeRatio'),
+    '拳オーバーレイが保存比率で寄せ替える');
+  ok(food.includes('strikeOverride = 0.62') && food.includes('strikeOverride === null'),
+    'かばう反撃0.62は寄せ替え対象外で不変');
+  const remap = (rawT, visual, timing) => rawT < timing
+    ? (rawT / timing) * visual
+    : visual + ((rawT - timing) / Math.max(0.01, 1 - timing)) * (1 - visual);
+  // [見た目type, 見た目の山, 時間保持の着弾]
+  const shiftCases = [
+    ['doubleSlap', 0.645, 0.56], // doubleSlap+smash
+    ['doubleSlap', 0.645, 0.50], // doubleSlap+slash
+    ['slap', 0.68, 0.50],       // slap+slash
+    ['roll', 0.6, 0.56],        // roll+smash
+  ];
+  for (const [type, visual, timing] of shiftCases) {
+    const at = fighterPunchPose('tacoFighter', remap(timing, visual, timing), type, false, true);
+    ok(at.thrust > 0.99, `${type}+着弾${timing} で突き最大 (${at.thrust})`);
+    const early = fighterPunchPose('tacoFighter', remap(Math.max(0, timing - 0.3), visual, timing), type, false, true);
+    ok(early.thrust < 0.35, `${type}+着弾${timing} の手前ではまだ突き切らない (${early.thrust})`);
+    const end = fighterPunchPose('tacoFighter', remap(1, visual, timing), type, false, true);
+    ok(end.thrust < 0.01, `${type}+着弾${timing} 終わりは戻る`);
+  }
+}
+
 console.log(`test_fighter_punch_1221: ${pass} passed / ${fail} failed`);
 process.exit(fail ? 1 : 0);

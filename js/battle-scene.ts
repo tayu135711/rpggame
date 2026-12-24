@@ -818,7 +818,7 @@ function buildBattleSkyLandmark(stageNo: number): any {
   const accent = STAGE_SKY_LANDMARK_COLORS[stageNo] ?? 0xffffff;
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(1.15, 48),
-    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: stageNo === 11 ? 0.22 : 0.72, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: stageNo === 11 ? 0.22 : 0.72, depthWrite: false, fog: false }) // 空の光輪は遠景の目印なので霧で消さない
   );
   disc.renderOrder = -18;
   group.add(disc);
@@ -828,7 +828,7 @@ function buildBattleSkyLandmark(stageNo: number): any {
     const inner = 1.32 + i * 0.2;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(inner, inner + 0.035, 64),
-      new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.58 / (i + 1), side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.58 / (i + 1), side: THREE.DoubleSide, depthWrite: false, fog: false })
     );
     ring.rotation.z = i % 2 === 0 ? -0.16 : 0.16;
     ring.renderOrder = -17;
@@ -1023,7 +1023,7 @@ function spawnBattleBgWisps(): void {
     { x: 0.4, y: 4.0, z: -10.5 },
   ];
   positions.forEach((p, i) => {
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false }); // 浮遊光点は霧で沈ませない
     const sprite = new THREE.Sprite(mat);
     sprite.scale.set(0.9, 0.9, 0.9);
     sprite.position.set(p.x, p.y, p.z);
@@ -1438,7 +1438,7 @@ function updateBattleBackground(): void {
     // 従来通りの明るい単色背景のままにする(スカイドーム等は不要)。
     const sky = new THREE.Color(themeC1).lerp(new THREE.Color(0x8fd0e8), 0.5);
     battleScene.background = sky;
-    battleScene.fog = new THREE.Fog(sky.getHex(), 7, 15);
+    battleScene.fog = new THREE.Fog(sky.getHex(), 9, 22); // プレビュー経路も通常戦闘と同じ霧距離
     battleFloor.material.map = null;
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = 0.35;

@@ -540,4 +540,24 @@ const poisonSkill = { id: '毒針', name: '毒針', element: 'dark', dmgMult: 0,
   assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), '補助技の解決は決定的');
 }
 
+{
+  // 2026/12/24: PvP表示中も素材・龍クリップは仮想時計(battleNow)で進める
+  const common = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-common.ts'), 'utf8');
+  const dragon = fs.readFileSync(path.join(__dirname, '..', 'js', 'models-dragon-glb.ts'), 'utf8');
+  const room = fs.readFileSync(path.join(__dirname, '..', 'js', 'online-room.ts'), 'utf8');
+  assert.match(common, /isRoomBattlePresentationActive[\s\S]{0,200}battleNow/,
+    'updateCharacterPresentationの戦闘表示中判定にPvP表示を含む');
+  assert.match(dragon, /isRoomBattlePresentationActive/,
+    'updateDragonMixerの戦闘表示中判定にPvP表示を含む');
+  // 攻撃技の宣言では支援モーション・支援エフェクトを出さない(待ち・まねる合図は維持)
+  assert.match(room, /skillRole !== 'attack' && typeof window\.triggerSupportSkillMotion/,
+    'PvP攻撃宣言で支援モーションを呼ばない');
+  assert.match(room, /skillRole !== 'attack' && typeof window\.spawnSupportSkillEffect/,
+    'PvP攻撃宣言で支援エフェクトを呼ばない');
+  assert.match(room, /pvpWaitForBattleTime\(850 \+ pvpSupportExtensionMs/,
+    'PvP技宣言の待ち時間は従来どおり');
+  assert.match(room, /event\.viaMimic && model[\s\S]{0,120}playMimicPose/,
+    'まねる合図は従来どおり');
+}
+
 console.log('PvP battle tests passed');

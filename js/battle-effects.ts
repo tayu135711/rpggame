@@ -8148,6 +8148,8 @@ const BOSS_IDLE_STYLES: Record<string, string> = {
   'ジンジャーブレッド将軍': 'stomp', 'ぷかぷかいか': 'float', 'クラーケン大王': 'turn',
   'ブリトーファイター': 'flare', 'まるパンファイター': 'sway', 'バーガーファイター': 'lord',
   'パンプキンナイト': 'stomp', 'わたあめおばけ': 'float',
+  // 2026/12/24: 未登録で通常待機になっていたボスへ既存スタイルを割り当てる
+  'あおカニ大王': 'snap', 'おこげ龍': 'float', 'ロックゴーレム': 'stomp', 'ムキムキマン': 'flare',
 };
 
 function applyBossIdleMotion(mesh: any, baseScale: number, breathPhase: number, kind: string): void {
@@ -11040,18 +11042,22 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   const getEnemyMeshFn = window.enemyMeshFor;
   const mesh = (typeof getEnemyMeshFn === 'function') ? getEnemyMeshFn(e) : null;
   if (mesh) {
+    // 2026/12/24: 専用モデル差し替え(マロンライダー)は placeBattleModels が
+    // 第2形態の拡大・再着色を付け直すため、ここで二重に掛けない。
+    const phase2VisualApplied = !!mesh.userData.phase2;
     // 2026/12/04 追加: 覚醒したことをモデル側にも残す(見た目だけの印)。
     // のこりび菌王の待機モーションが「覚醒後は炎が強くなる」ために読む。
     mesh.userData.phase2 = true;
     // colorIntensity:0 は「第1形態と同色」(龍・石ゴーレム)。0 を 0.5 に
     // 化けさせず、再着色自体をしない(emissive 上書きも避ける)
-    if (typeof window.applyColorVariantToMesh === 'function' && cfg.colorIntensity !== 0) {
+    if (!phase2VisualApplied && typeof window.applyColorVariantToMesh === 'function' && cfg.colorIntensity !== 0) {
       window.applyColorVariantToMesh(mesh, cfg.colorHex, cfg.emissiveHex, cfg.colorIntensity ?? 0.5);
     }
     // 2026/12/02 追加(第2形態の変身演出): 大きさが一気に変わるのではなく、
     // いったん少し縮んでから跳ねるように大きくなる。詳しくは animateBossPhase2Scale。
+    // 再配置で拡大済みの場合は、跳ねる演出だけを今の大きさ基準で出す。
     const oldScale = mesh.userData.baseScale || 1;
-    const newScale = oldScale * (cfg.scaleMult || 1);
+    const newScale = phase2VisualApplied ? oldScale : oldScale * (cfg.scaleMult || 1);
     animateBossPhase2Scale(mesh, oldScale, newScale, e);
   }
 

@@ -255,13 +255,29 @@ function buildFoodGlbModel(key: string): any | null {
         }
         // 2026/12/21 全キャラ点検: かがみもちの黄色い背景板(mat12)は素材の
         // 撮影用背景で、キャラの姿ではないため透明にする(素材正規化)。
+        // 2026/12/24: 透明でも影深度に描かれて板の矩形影が落ちていたため、
+        // 下でメッシュ/グループ自体を外す。ここでは念のため透明化も残す。
         if (key === 'kagamiMochi' && m.name === 'mat12') {
-          m.transparent = true; m.opacity = 0; m.depthWrite = false;
+          m.transparent = true; m.opacity = 0; m.depthWrite = false; m.visible = false;
         }
       });
       o.castShadow = true;
       o.receiveShadow = true;
       o.userData.skipCharacterPolish = true;
+      // 2026/12/24: かがみもちさまの背景板は影も落とさないよう実体を外す。
+      // 単一材質メッシュは非表示、複数材質は該当グループだけ落とす
+      // (Box3 の寸法計算は非表示でも変わらないため大きさ・目の位置は不変)。
+      if (key === 'kagamiMochi') {
+        if (!Array.isArray(o.material) && o.material && o.material.name === 'mat12') {
+          o.visible = false; o.castShadow = false;
+        } else if (Array.isArray(o.material) && o.geometry && Array.isArray(o.geometry.groups)) {
+          const drop = new Set(o.material.map((m: any, i: number) => m && m.name === 'mat12' ? i : -1).filter((i: number) => i >= 0));
+          if (drop.size) {
+            o.geometry = o.geometry.clone();
+            o.geometry.groups = o.geometry.groups.filter((g: any) => !drop.has(g.materialIndex));
+          }
+        }
+      }
     }
   });
   const inner = new THREE.Group();

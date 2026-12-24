@@ -29,6 +29,8 @@ interface FoodMonsterDef {
   death: string;
   joy: string;
   walk?: string;
+  // 2026/12/24: 待機クリップの後半が崩れる素材用。待機として使う秒の範囲[start,end]。
+  idleRange?: [number, number];
   // 2026/12/19: スキニング後の実寸が Box3.setFromObject と大きくずれる素材
   // (クラーケン・ジンジャーブレッド)用に、実測した外接箱で正規化する。
   fitBox?: { min: [number, number, number]; size: [number, number, number] };
@@ -40,7 +42,7 @@ interface FoodMonsterDef {
   // Box3 は骨変形前の bind pose 箱を返すため、腕を広げた素材や原点からずれた素材では
   // 戦闘・フィールドの正規化が実寸とずれて潰れて見えた(ジンジャーブレッドは戦闘高さ0.63)。
   // 正規化側(battle-scene / maze-generate / models-name-fix)はこの実測値を優先する。
-  visualSize?: [number, number, number, number, number?]; // 5番目は体の中心の横ずれ(クラーケン)
+  visualSize?: [number, number, number, number, number?]; // 5番目は体の中心の横ずれ(クラーケン)。2026/12/24: 素材ボス7体の足元補正を待機実測へ合わせた(大きさ不変・接地のみ)
 }
 
 const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
@@ -55,14 +57,14 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   // モーション付き素材をステージ本線ボスへ置き、旧ボスは中ボスへ回す方針。
   // 軽量化済み(テクスチャ512px・JPEG化、不要アニメ削除、キーフレーム間引き)。
   gingerbreadMan: { url: 'images/models/boss-library/gingerbread-man.glb', height: 1.7, idle: 'Armature|Idle', attack: 'Armature|JumpUp', hit: 'Armature|KO', death: 'Armature|FallingKO', joy: 'Armature|Victory', walk: 'Armature|Run',
-    fitBox: { min: [-0.7, 0.82, -0.67], size: [1.44, 1.86, 1.35] }, visualSize: [1.25, 1.79, 0.8, -0.10], },
-  squidBoss:      { url: 'images/models/boss-library/squid.glb',           height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [1.03, 1.69, 0.9, -0.06], },
+    fitBox: { min: [-0.7, 0.82, -0.67], size: [1.44, 1.86, 1.35] }, visualSize: [1.25, 1.79, 0.8, 0.00], },
+  squidBoss:      { url: 'images/models/boss-library/squid.glb',           height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [1.03, 1.69, 0.9, -0.09], },
   kraken:         { url: 'images/models/boss-library/kraken.glb',          height: 1.9, idle: 'Idle', attack: 'Spin', hit: 'Splash', death: 'Submerge', joy: 'Splash', walk: 'Movement',
-    fitBox: { min: [-3280, -124, -1099], size: [4376, 2660, 3348] }, visualSize: [3.92, 2.33, 3.13, -0.38, 0.27], },
-  tacoFighter:    { url: 'images/models/boss-library/taco-fighter.glb',    height: 1.7, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.07, 1.75, 1.0, -0.06], },
-  arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.96, 1.69, 1.05, -0.05], },
-  hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01', visualSize: [3.66, 1.68, 1.72, -0.12], },
-  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', visualSize: [3.13, 2.31, 1.54, -0.08], },
+    fitBox: { min: [-3280, -124, -1099], size: [4376, 2660, 3348] }, visualSize: [3.92, 2.33, 3.13, -0.02, 0.27], },
+  tacoFighter:    { url: 'images/models/boss-library/taco-fighter.glb',    height: 1.7, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.07, 1.75, 1.0, 0.01], },
+  arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.96, 1.69, 1.05, 0.00], },
+  hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01', visualSize: [3.66, 1.68, 1.72, -0.01], },
+  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', idleRange: [0, 0.83], visualSize: [3.13, 2.31, 1.54, -0.16], }, // 2026/12/24: 待機クリップ後半(0.83秒以降)で体が伸びて沈むため前半だけを待機にする。足元補正も実測へ
   // わたあめおばけ: 実測(Idle 2秒の和集合)で実体が中心 z+1.10・足元 y+0.94
   // 浮いて手前にずれていたため、ルート骨を戻して中心・足元に合わせる。
   // visualSize は中心ずれ修正後の実測(幅2.01・高さ1.67・奥行き1.62・足元0)。
@@ -343,7 +345,19 @@ function buildFoodMonsterModel(key: string): any | null {
 
   const mixer = new THREE.AnimationMixer(root);
   const actions: Record<string, any> = {};
-  slot.clips.forEach((clip: any) => { actions[clip.name] = mixer.clipAction(clip); });
+  const foodDef = FOOD_MONSTER_DEFS[key];
+  slot.clips.forEach((clip: any) => {
+    // 2026/12/24: 待機クリップの後半が崩れる素材(パンプキンナイト)は前半だけ切り取る
+    if (foodDef && foodDef.idleRange && clip.name === foodDef.idle
+        && THREE.AnimationUtils && typeof THREE.AnimationUtils.subclip === 'function') {
+      const fps = 60;
+      const sub = THREE.AnimationUtils.subclip(clip, clip.name,
+        Math.round(foodDef.idleRange[0] * fps), Math.round(foodDef.idleRange[1] * fps), fps);
+      actions[clip.name] = mixer.clipAction(sub);
+    } else {
+      actions[clip.name] = mixer.clipAction(clip);
+    }
+  });
   g.userData.foodMixer = mixer;
   g.userData.foodActions = actions;
   g.userData.foodCurrent = null;

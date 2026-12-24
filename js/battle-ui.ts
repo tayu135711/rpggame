@@ -3234,6 +3234,10 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     if ((enemy as any).isArenaBattle || (enemy as any).isTrainerBattle) {
       // アリーナ・トレーナー戦: 音楽の卵「ファイッ」(対戦と共通)
       window.playBgm(window.BGM_PATHS.fight || window.BGM_PATHS.battle);
+    } else if ((enemy as any).isInfiniteBoss) {
+      // 2026/12/24: 無限の島ボスは isBoss のため通常戦闘BGM分岐にも入らず、
+      // 探索曲のまま戦っていた。登録済みの boss18(強敵曲)を流す。
+      if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(18));
     } else if ((enemy as any).isNightmareClown) {
       // ピエロ戦闘(悪夢のポップコーンピエロ): PeriTune「Conjurer」
       window.playBgm(window.BGM_PATHS.clown || window.BGM_PATHS.battle);
@@ -8360,7 +8364,17 @@ function finishRoundBookkeeping(): void {
       syncFoodPoisonBattleBadge();
       log('<span style="color:var(--red); font-weight:bold;">食中毒が 限界を こえた……！ 3ターン以内に 勝てなかったため ゲームオーバー！</span>');
       if (typeof window.getPlayerFighters === 'function') {
-        window.getPlayerFighters().forEach((f: Fighter) => { f.hp = 0; });
+        window.getPlayerFighters().forEach((f: Fighter) => {
+          const wasAlive = f.hp > 0;
+          f.hp = 0;
+          // 2026/12/24: HPを直接0にしていたため味方が立ったまま暗転していた。
+          // 通常のひんしと同じ倒れる演出を出す(判定・ペナルティは不変)。
+          if (wasAlive && typeof findModelFor === 'function'
+              && typeof window.triggerFaintEffect === 'function') {
+            const m = findModelFor(f);
+            if (m) window.triggerFaintEffect(m);
+          }
+        });
       }
       updateAllyHpList();
       finishRoundBookkeeping(); // 通常の全滅=ゲームオーバー経路へ

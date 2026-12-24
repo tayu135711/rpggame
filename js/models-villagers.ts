@@ -268,6 +268,9 @@ function buildKenneyGlbModel(key: string, targetHeight: number, clipName: string
   const action = actions[clipName] || actions['idle'];
   if (action) { action.setLoop(THREE.LoopRepeat, Infinity); action.play(); g.userData.kenneyCurrent = action; }
   mixer.update(0); // 待機の最初の姿勢にしておく(毎フレーム更新が無い場面用)
+  // 2026/12/24: female-a だけ待機姿勢で足元が約6.7%沈む(bind箱で正規化するため)。
+  // 他5体は沈まないので、この素材だけ持ち上げる。
+  if (key === 'female-a') root.position.y += targetHeight * 0.067;
   return g;
 }
 

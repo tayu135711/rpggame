@@ -227,7 +227,7 @@ test('pickBossSpeechLine: 「怒りの」を外して引き、台詞が無い名
 });
 test('ボス以外はしゃべらない / 戦闘が終わったらふきだしを消す / 必殺技はカットインと同時、通常こうげきは約半分', () => {
   const bs = read('js/battle-scene.ts'), ui = read('js/battle-ui.ts'), fx = read('js/battle-effects.ts');
-  assert.ok(bs.includes('if (!e || !(e.isBoss || e.isGuardBoss || e.isExBoss)) return;'));
+  assert.ok(bs.includes('if (!e || !(e.isBoss || guardBossSpeech || e.isExBoss)) return;')); // 2026/12/24 6周目: 通常種の守り配置を除く
   assert.ok(ui.includes("window.showBossSpeech(e, 'ultimate', 1, 2300)"));
   assert.ok(ui.includes("window.showBossSpeech(e, skill ? 'skill' : 'attack', skill ? 1 : 0.5)"));
   assert.ok(/function endBattle\(\): void \{[\s\S]{0,200}window\.hideBossSpeech\(\)/.test(ui));

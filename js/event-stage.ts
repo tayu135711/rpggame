@@ -1051,6 +1051,11 @@ function openNutritionTrialEvent(): void {
         if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose && m.dispose());
       });
       renderer.dispose();
+      // 2026/12/25修正(周Y): 画面のたびに作る使い捨てレンダラーは
+      // dispose だけではWebGLコンテキストが返らず、幕を進めるうちに
+      // 上限へ達して島の3Dまで表示不能になっていた(E2Eで再現)。
+      // canvasごと捨てるため forceContextLoss で明示的に返す。
+      try { if (typeof renderer.forceContextLoss === 'function') renderer.forceContextLoss(); } catch (e) { /* noop */ }
     };
   };
 
@@ -1289,21 +1294,17 @@ function openNutritionTrialEvent(): void {
           if (obj.material) (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((m: any) => m.dispose && m.dispose());
         });
         renderer.dispose();
+        // 2026/12/25修正(周Y): 探索画面へ戻るたびに作り直すため、
+        // 突きつけ画面と同じくコンテキストを明示的に返す。
+        try { if (typeof renderer.forceContextLoss === 'function') renderer.forceContextLoss(); } catch (e) { /* noop */ }
       },
     };
   };
 
   const showEvidence = (note = '') => {
     const a = act();
-    const spotsHtml = a.evidence.map((ev, i) => {
-      const pos = FIELD_SPOTS[i % FIELD_SPOTS.length]!;
-      const got = collected.has(ev.id);
-      return `<div class="nt-field-spot${got ? ' got' : ''}" data-nt-spot="${ev.id}"
-        style="left:${pos.x}%;top:${pos.y}%">
-        ${evidenceIcon(ev.id)}
-        <span class="nt-field-spot-name">${got ? '✓ ' : ''}${esc(ev.spot.replace(/を見る$/, ''))}</span>
-      </div>`;
-    }).join('');
+    // 2026/12/25整理(周Y): 3D探索化で証拠の場所は3Dマーカーが担うため、
+    // 旧2Dの場所表示(spotsHtml)は描画されずに残っていた分を外した。
     const hudHtml = a.evidence.map((ev) => collected.has(ev.id)
       ? `<button type="button" class="nt-field-hud-item got" data-nt-action="review" data-nt-id="${ev.id}" aria-label="${esc(ev.name)}を見直す">${evidenceIcon(ev.id)}</button>`
       : `<span class="nt-field-hud-item">${evidenceIcon(ev.id)}</span>`).join('');
@@ -1378,9 +1379,6 @@ function openNutritionTrialEvent(): void {
         promptEl.innerHTML = html;
         promptEl.querySelectorAll<HTMLElement>('[data-nt-action]').forEach((btn) => {
           btn.addEventListener('click', () => onAction(btn.dataset.ntAction || '', btn.dataset.ntId || ''));
-        });
-        fieldEl.querySelectorAll<HTMLElement>('[data-nt-spot]').forEach((el) => {
-          el.classList.toggle('near', !!near && near.dist < 15 && el.dataset.ntSpot === near.id);
         });
         fieldEl.classList.toggle('hall-ready', all);
       }

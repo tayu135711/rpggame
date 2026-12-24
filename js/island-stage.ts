@@ -3589,17 +3589,13 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表のてき' : '道中にも出現'}</small></span>`).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
-  // 未解放のうちは詳細の説明もカードと同じ目的1行だけにする
-  // (3行の紹介文には敵や場面の手がかりが入るため、解放後にだけ出す)。
-  const purposes: Record<number, string> = {
-    101: 'カビ海賊の難破船を探索して、船長を倒そう',
-    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
-    103: 'おかし工房の市場で買い物して、元帥を倒そう',
-    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
-    105: 'うらみを持った魚たちを鎮めて、あおカニ大王を倒そう',
-    106: '村人の証言に混ざった栄養のうそを、証拠で解こう',
-  };
-  setText('stage-detail-desc', unlocked ? (descriptions[stageNo] ?? 'イベントステージへ出発できます。') : (purposes[stageNo] ?? '？？？'));
+  // 2026/12/25修正(周Y未解放漏れ): 未解放の詳細説明に目的文を出すと、
+  // カードの「？？？」と食い違い、ボス名(船長・大佐・元帥・番人・
+  // あおカニ大王)まで読めてしまっていた。メイン詳細と同じく、
+  // 未解放のうちは解放条件だけを出す(紹介文は解放後にだけ出す)。
+  setText('stage-detail-desc', unlocked
+    ? (descriptions[stageNo] ?? 'イベントステージへ出発できます。')
+    : `🔒 ${getEventStageUnlockHint(stageNo)}`);
   // 下部のパーティ列はイベント詳細でも出す (未解放のときは伏せる)
   renderStagePreviewParty(unlocked);
   const lv = document.getElementById('stage-detail-lv-badge');
@@ -5482,11 +5478,17 @@ function selectExStage(exIdx: number, tileEl: any) {
   if (exStageDetailBarEl) exStageDetailBarEl.classList.add('show');
 }
 
+let exStageJustUnlockedAtMs = Number.NEGATIVE_INFINITY;
 if (btnExStageAction) {
   btnExStageAction.addEventListener('click', () => {
     if (selectedExIdx === null) return;
     const st = exStageState[selectedExIdx];
     if (!st) return;
+    // 2026/12/25修正(周Y): 解放ボタンを二重に押すと、同じ場所で
+    // 「いどむ」に変わったボタンへ2回目が当たり、解放だけのつもりが
+    // そのまま挑戦に入ってしまっていた。解放直後の短い間は挑戦を
+    // 受け付けない(表示の更新と続けて挑める形は従来どおり)。
+    if (st.unlocked && performance.now() - exStageJustUnlockedAtMs < 700) return;
     if (st.unlocked) {
       // 2026/12/24修正(周B): 祭壇の鳥居と違い、島のEX選択からは食中毒・
       // 準備不足の警告なしで即挑戦していた。鳥居と同じ門前警告を通し、
@@ -5512,6 +5514,7 @@ if (btnExStageAction) {
       if (typeof showGateConfirm === 'function') showGateConfirm();
     } else {
       if (typeof unlockExStage === 'function') unlockExStage(selectedExIdx);
+      if (st.unlocked) exStageJustUnlockedAtMs = performance.now();
       // 解放した直後、その場で表示を更新して続けて挑めるようにする
       // loop54島: 解放したタイル・証の数・進捗が二値で替わっていたため、
       // 解放した直後だけ印を付ける(開くとき・復元時は付けない)

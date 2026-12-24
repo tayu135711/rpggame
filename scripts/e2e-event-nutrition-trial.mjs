@@ -61,6 +61,23 @@ const clickCenter = async (selector) => {
   await page.mouse.click(box.x, box.y).catch(() => {});
   return true;
 };
+// 2026/12/25追随(周Y): 証拠集めは3D探索になり、旧2Dの場所要素
+// ([data-nt-spot] / .nt-field-hall)は無くなった。移動はフィールドの
+// タップ(行きたい場所の%座標)で行う現行操作に合わせ、証拠の配置
+// (event-stage.ts FIELD_SPOTS)と集会所前の座標をタップする。
+const clickFieldAt = async (xPct, yPct) => {
+  const box = await safeEval(() => {
+    const el = document.querySelector('[data-nt-field]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  });
+  if (!box) return false;
+  await page.mouse.click(box.x + (box.w * xPct) / 100, box.y + (box.h * yPct) / 100).catch(() => {});
+  return true;
+};
+const FIELD_SPOTS = [{ x: 16, y: 34 }, { x: 84, y: 34 }, { x: 16, y: 76 }];
 const overlayState = () => safeEval(() => {
   const box = document.querySelector('.nutrition-trial-box');
   if (!box) return null;
@@ -71,6 +88,18 @@ const overlayState = () => safeEval(() => {
     noScroll: box.scrollHeight <= box.clientHeight + 1,
   };
 });
+
+// 2026/12/25(周Y): DOMに文字があるだけでは不十分。全画面3Dの裏に
+// 隠れていないことを、要素中心の最前面要素で確かめる。
+const isOnTopInViewport = (selector) => safeEval((sel) => {
+  const el = document.querySelector(sel);
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  if (r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth) return false;
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return !!top && (top === el || el.contains(top));
+}, selector);
 
 try {
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -163,7 +192,7 @@ try {
   await sleep(1000);
 
   let state = await overlayState();
-  check('intro-opens', !!state && state.text.includes('プリンが、冷蔵庫の前で倒れていた'), state ? '' : 'no overlay');
+  check('intro-opens', !!state && state.text.includes('プリンが冷蔵庫の前で倒れていた'), state ? '' : 'no overlay');
   check('intro-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
   // 夜間点検: イベント表示中は裏の島が歩かないこと(オーバーレイ検出に載ること)
   const islandBefore = await safeEval(() => (typeof islandPlayer !== 'undefined' && islandPlayer)
@@ -201,9 +230,11 @@ try {
     const flow = actsFlow[actIdx];
     await clickCenter('[data-nt-action="to-evidence"]');
     await sleep(500);
-    for (const id of flow.evidence) {
+    for (let evIdx = 0; evIdx < flow.evidence.length; evIdx++) {
+      const id = flow.evidence[evIdx];
       // フィールドを歩いて証拠の場所へ行き、近づいたら調べる
-      await clickCenter(`[data-nt-spot="${id}"]`);
+      const spot = FIELD_SPOTS[evIdx % FIELD_SPOTS.length];
+      await clickFieldAt(spot.x, spot.y);
       let promptReady = false;
       for (let wait = 0; wait < 80 && !promptReady; wait++) {
         await sleep(300);
@@ -213,6 +244,9 @@ try {
       check(`${flow.shotPrefix}-walk-to-${id}`, promptReady === true);
       await clickCenter(`[data-nt-prompt] [data-nt-action="collect"][data-nt-id="${id}"]`);
       await sleep(400);
+      // 証拠発見画面から探索へ戻る(現行の「つづける」ボタン)
+      await clickCenter('[data-nt-action="to-evidence"]');
+      await sleep(400);
     }
     state = await overlayState();
     check(`${flow.shotPrefix}-evidence-collected`, !!state && state.text.includes('3/3'));
@@ -220,8 +254,8 @@ try {
     if (actIdx === 0) await shot('04-evidence');
     await shot(`${flow.shotPrefix}-evidence`);
 
-    // 集会所へ歩いて戻る
-    await clickCenter('.nt-field-hall');
+    // 集会所へ歩いて戻る(集会所の前=フィールド中央上部をタップ)
+    await clickFieldAt(50, 26);
     let hallReady = false;
     for (let wait = 0; wait < 80 && !hallReady; wait++) {
       await sleep(300);
@@ -248,6 +282,7 @@ try {
     state = await overlayState();
     if (actIdx < actsFlow.length - 1) {
       check(`${flow.shotPrefix}-testimony-rewritten`, !!state && state.text.includes('証言が書き換わった'));
+      check(`${flow.shotPrefix}-rewrite-note-visible`, await isOnTopInViewport('.nt-fullscreen .nutrition-trial-body > .nutrition-trial-note'));
       check(`${flow.shotPrefix}-actclear-fits-no-scroll`, !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
       await shot(`${flow.shotPrefix}-actclear`);
       await clickCenter('[data-nt-action="next-act"]');
@@ -257,6 +292,7 @@ try {
       await shot(`act${actIdx + 2}-testimony`);
     } else {
       check('resolved-with-reward', !!state && state.text.includes('事件解決') && state.text.includes('コイン'));
+      check('resolved-rewards-visible', await isOnTopInViewport('.nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards'));
       check('resolved-fits-no-scroll', !!state && state.fits && state.noScroll, JSON.stringify(state && { fits: state.fits, noScroll: state.noScroll }));
       await shot('07-resolved-reward');
     }

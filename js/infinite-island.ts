@@ -649,6 +649,9 @@ function setupInfiniteFloor(floor: number): void {
 /** 挑戦開始 (航行側の遷移が終わったあとに呼ばれる) */
 function beginInfiniteIslandRun(startFloor: number): void {
   if (!isInfiniteIslandUnlocked()) return;
+  // 2026/12/25修正(周Y): 挑戦中に重なって呼ばれると、シード更新と
+  // 宝箱ID掃除で進行中の挑戦が作り直されてしまうため受け付けない。
+  if (infiniteRun.active) return;
   const floor = INFINITE_CHECKPOINT_FLOORS.includes(startFloor) ? startFloor : 1;
   infiniteRecord.runSeedCounter += 1;
   // 前回の挑戦の宝箱IDは掃除する (セーブを際限なく増やさない)
@@ -925,14 +928,20 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
       keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 近づくと出る確認のため決定キーの誤爆を防ぐ
       onYes: () => {
         if (cp > 0) {
+          // 2026/12/25修正(周Y): 「1Fから」を no 側に置くと、Esc/X の
+          // キャンセル操作(confirm-dialog.ts が onNo を呼ぶ)でも
+          // 1Fから潜り始めてしまっていた。1F開始は3つ目の選択肢へ移し、
+          // no は「やめる」(航行へ戻る)にする。
           openConfirmDialog({
             id: 'infinite-island-checkpoint',
             message: `チェックポイント （${cp}F） から再開しますか？\n「1Fから」を選ぶと、宝箱も新しく生成される`,
             yesLabel: `${cp}Fから`,
-            noLabel: '1Fから',
+            altLabel: '1Fから',
+            noLabel: 'やめる',
             initialFocus: 'yes',
             onYes: () => enter(cp),
-            onNo: () => enter(1),
+            onAlt: () => enter(1),
+            onNo: () => { infiniteIslandConfirmCooldownUntil = performance.now() + 2500; },
           });
         } else {
           enter(1);

@@ -38,14 +38,14 @@ function bossName(stageNo) {
 const name105 = bossName(105);
 check('イベント105の実ボス名が引ける', !!name105, `idx=${bossIdx[105]}`);
 
-// 105の文面5か所
+// 105の文面(解放後に見える箇所)
 function lineContaining(src, needle) {
   return src.split('\n').find((l) => l.includes(needle)) || '';
 }
 const spots105 = [
   ['イベントカード説明(island-stage directEvents)', lineContaining(islandSrc, "{ no: 105, name: '魚のうらみ'")],
   ['詳細説明(island-stage descriptions)', lineContaining(islandSrc, "105: 'うらみを持った魚たちを鎮めて")],
-  ['未解放時の目的文(island-stage purposes)', islandSrc.split('\n').filter((l) => l.includes("105: 'うらみを持った魚たちを鎮めて")).pop() || ''],
+  // 2026/12/25追随(周Y): 未解放時の目的文は廃止(ボス名漏れ)。解放後の文面だけを見る。
   ['発見ヒント(island-stage discoveryTexts)', lineContaining(islandSrc, "105: { mood: 'タケオに魚をあげすぎて")],
 ];
 for (const [label, line] of spots105) {

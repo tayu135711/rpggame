@@ -21845,11 +21845,26 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 .nt-fullscreen .nt-court-3d-wrap { position: absolute; inset: 0; }
 .nt-fullscreen .nt-court-3d { width: 100%; height: 100%; border-radius: 0; }
 .nt-fullscreen .nt-bubbles { position: absolute; left: 12px; right: 12px; bottom: 178px; z-index: 2; }
-.nt-fullscreen .nt-presented { position: absolute; left: 50%; bottom: 196px; transform: translateX(-50%); z-index: 2; }
+/* 2026/12/25修正(周Y): 突きつけた証拠の札が会話ふきだしに重なって
+   相手のセリフを隠していたため、題名の下へ移す。 */
+.nt-fullscreen .nt-presented { position: absolute; left: 50%; top: 52px; bottom: auto; transform: translateX(-50%); z-index: 2; }
 .nt-fullscreen .nutrition-trial-foot { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 3; }
 .nt-fullscreen .nt-court-name { display: none; }
+/* 2026/12/25修正(周Y): 全画面化のとき、幕クリアの書き換え文と
+   解決時の報酬一覧が3D画面の裏に隠れて見えなくなっていた。
+   ふきだしとボタンの間の帯へ絶対配置して必ず見せる。 */
+.nt-fullscreen .nutrition-trial-body > .nutrition-trial-note,
+.nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards {
+  position: absolute; left: 12px; right: 12px; bottom: 76px; z-index: 3;
+  background: rgba(255, 248, 220, .94); color: var(--ink);
+  box-shadow: 0 4px 14px rgba(0,0,0,.35);
+}
+.nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards { background: rgba(226, 248, 220, .96); }
 @media (max-height: 420px) {
   .nt-fullscreen .nt-bubbles { bottom: 150px; }
+  .nt-fullscreen .nt-presented { top: 44px; }
+  .nt-fullscreen .nutrition-trial-body > .nutrition-trial-note,
+  .nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards { bottom: 64px; }
   .nt-fullscreen .nt-court-name { display: none; }
 }
 

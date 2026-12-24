@@ -226,7 +226,12 @@ let itemShopCooldownUntil = 0;
 let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
 const itemShopListEl = document.getElementById('item-shop-list')!;
 
-function renderPurchaseButton(id: string, price: number, label: string, currency: 'coins' | 'diamonds' = 'coins', extraClass = ''): string {
+function renderPurchaseButton(id: string, price: number, label: string, currency: 'coins' | 'diamonds' = 'coins', extraClass = '', capNote = ''): string {
+  // 2026/12/24修正(周Q): 所持上限で買えないときは残高が足りていても押せなくし、
+  // 理由(上限まであと何こか)をボタンに出す。価格・残高判定は従来どおり。
+  if (capNote) {
+    return `<button class="btn shop-buy-btn ${extraClass} shop-buy-btn-unaffordable" id="${id}" disabled>${capNote}</button>`;
+  }
   const balance = currency === 'diamonds' ? diamonds : coins;
   const affordable = balance >= price;
   const unit = currency === 'diamonds' ? 'ダイヤ' : 'コイン';
@@ -977,6 +982,19 @@ const ITEM_SHOP_PAGE_SIZE = 6;
 // 2026/12/13 追加(ユーザー要望): アイテムは一気に30個まで買えて、所持上限は99個。
 let shopBuyQty = 1;
 const SHOP_ITEM_CAP = 99;
+/**
+ * 2026/12/24修正(周Q): 購入で増える消耗品の所持上限99こを全商品でそろえる。
+ * まとめ買い(くすり・素材)は上限までの個数だけ買う形だったが、えさ・
+ * とくせいえさ・家具・ダイヤ消耗品は上限なく買い続けられた。買うと上限を
+ * 超えるときだけ理由を返し、ボタン表示と購入側の両方で同じ判定を使う。
+ * 報酬・クイズ・付属などの付与は従来どおり上限を超えても消さない。
+ */
+function shopPurchaseCapNote(current: number, gain: number): string {
+  const cur = (typeof current === 'number' && Number.isFinite(current)) ? Math.floor(current) : 0;
+  if (cur + gain <= SHOP_ITEM_CAP) return '';
+  return `上限${SHOP_ITEM_CAP}こまで（あと${Math.max(0, SHOP_ITEM_CAP - cur)}こ）`;
+}
+(window as any).shopPurchaseCapNote = shopPurchaseCapNote;
 /** まとめ買いの個数。選んだ個数・上限99までの残り・払える個数のうち一番小さいもの。
  * credit=true(きずぐすりだけ)は、1こも払えないとき(所持金<価格)に限り
  * ツケ上限(potionCreditRoom)の範囲で買える個数を返す。払えるときは従来どおり。 */
@@ -1377,7 +1395,7 @@ function renderDecorationShopRows(): string {
         <div class="shop-item-name">${def.icon ? def.icon + ' ' : ''}${def.label}${shopNewBadge(def.unlockStage)}</div>
         <div class="shop-item-desc">島に かざれる家具 (のこり ${owned}こ)</div>
       </div>
-      ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, price, `${price}コインで買う`, 'coins', 'btn-buy-decoration')}
+      ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, price, `${price}コインで買う`, 'coins', 'btn-buy-decoration', shopPurchaseCapNote(owned, 1))}
     </div>`;
   }).join('');
   return `<div class="shop-item-row shop-section-title shop-decoration-row">かざりもの</div>${rows}`;
@@ -1392,6 +1410,12 @@ function buyDecorationItem(itemKey: string): void {
   if (itemDef.source && itemDef.source !== 'shop') return;
   // 2026/12/03 変更(cz): 値段は種類ごと(既存7種は30コインのまま、新家具は50〜100コイン)
   const price = (typeof itemDef.price === 'number' && itemDef.price > 0) ? itemDef.price : DECORATION_ITEM_PRICE;
+  if (shopPurchaseCapNote(decorationInventory[itemKey] || 0, 1)) {
+    showToast('もう上限まで持っているよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'それ以上は持てないみたいだね。';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
   if (coins < price) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
@@ -1823,7 +1847,7 @@ function renderFishingGearShopRows() {
           <div class="shop-item-name">えさ (${BAIT_REFILL_AMOUNT}こ入り)</div>
           <div class="shop-item-desc">釣りに使うえさ (のこり ${baitCount}こ)</div>
         </div>
-        ${renderPurchaseButton('btn-buy-bait', BAIT_REFILL_PRICE, `${BAIT_REFILL_PRICE}コインで買う`)}
+        ${renderPurchaseButton('btn-buy-bait', BAIT_REFILL_PRICE, `${BAIT_REFILL_PRICE}コインで買う`, 'coins', '', shopPurchaseCapNote(baitCount, BAIT_REFILL_AMOUNT))}
       </div>`;
     // 2026/12/09 追加(店の品揃えパワーアップ): ステージ9に着いたら「とくせいえさ」も並べる。
     // つりざおの段階表示(戦闘UI担当)には触れない。
@@ -1835,7 +1859,7 @@ function renderFishingGearShopRows() {
           <div class="shop-item-name">とくせいえさ (${PREMIUM_BAIT_REFILL_AMOUNT}こ入り)${shopNewBadge(9)}</div>
           <div class="shop-item-desc">レアな魚(ブリ・マグロ)が出やすくなる えさ。持っていると先に使うよ (のこり ${premiumCount}こ)</div>
         </div>
-        ${renderPurchaseButton('btn-buy-premium-bait', PREMIUM_BAIT_REFILL_PRICE, `${PREMIUM_BAIT_REFILL_PRICE}コインで買う`)}
+        ${renderPurchaseButton('btn-buy-premium-bait', PREMIUM_BAIT_REFILL_PRICE, `${PREMIUM_BAIT_REFILL_PRICE}コインで買う`, 'coins', '', shopPurchaseCapNote(premiumCount, PREMIUM_BAIT_REFILL_AMOUNT))}
       </div>`;
     }
   }
@@ -1899,6 +1923,12 @@ function buyFishingRod() {
 }
 
 function buyBait() {
+  if (shopPurchaseCapNote(baitCount, BAIT_REFILL_AMOUNT)) {
+    showToast('えさは上限まで持っているよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
   if (coins < BAIT_REFILL_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
@@ -1920,6 +1950,12 @@ function buyBait() {
 // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを買う(ステージ9〜)
 function buyPremiumBait() {
   if (typeof isStageReachedNo === 'function' && !isStageReachedNo(9)) return;
+  if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.premiumBait || 0) : 0, PREMIUM_BAIT_REFILL_AMOUNT)) {
+    showToast('とくせいえさは上限まで持っているよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
   if (coins < PREMIUM_BAIT_REFILL_PRICE) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
@@ -2226,21 +2262,21 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻の帽子（星4・頭）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」と弱点ダメージアップがつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」と弱点ダメージアップがつく装備。部位を選んで買えるよ（栄養の余韻は協力・対戦では効かない）</div>
       </div>
       ${nutritionEquipButton('btn-buy-nutrition-equip-head')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻の服（星4・服）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」とHP自動回復がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」とHP自動回復がつく装備。部位を選んで買えるよ（栄養の余韻は協力・対戦では効かない）</div>
       </div>
       ${nutritionEquipButton('btn-buy-nutrition-equip-body')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻のくつ（星4・足）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」とMP自動回復がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」とMP自動回復がつく装備。部位を選んで買えるよ（栄養の余韻は協力・対戦では効かない）</div>
       </div>
       ${nutritionEquipButton('btn-buy-nutrition-equip-feet')}
     </div>
@@ -2248,38 +2284,38 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">けいけんブースト</div>
-        <div class="shop-item-desc">次の3戦だけ、けいけんちが2倍になる (のこり ${expBoostCount}戦ぶん)</div>
+        <div class="shop-item-desc">次の3戦だけ、けいけんちが2倍になる (のこり ${expBoostCount}戦ぶん。協力・アリーナ・対戦では減らない。ゴールドが残っている間はゴールドが先)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-exp-boost', DIAMOND_EXP_BOOST_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで買う`, 'diamonds')}
+      ${renderPurchaseButton('btn-buy-exp-boost', DIAMOND_EXP_BOOST_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote(expBoostCount, (typeof EXP_BOOST_BATTLES === 'number') ? EXP_BOOST_BATTLES : 3))}
     </div>${(typeof isStageReachedNo === 'function' && isStageReachedNo(13)) ? `
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">けいけんブースト・ゴールド${shopNewBadge(13)}</div>
-        <div class="shop-item-desc">次の5戦だけ、けいけんちが3倍になる (のこり ${(typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0}戦ぶん)</div>
+        <div class="shop-item-desc">次の5戦だけ、けいけんちが3倍になる (のこり ${(typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0}戦ぶん。協力・アリーナ・対戦では減らない)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-exp-boost-gold', DIAMOND_EXP_BOOST_GOLD_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_GOLD_PRICE}こで買う`, 'diamonds')}
+      ${renderPurchaseButton('btn-buy-exp-boost-gold', DIAMOND_EXP_BOOST_GOLD_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_GOLD_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0, (typeof EXP_BOOST_GOLD_BATTLES === 'number') ? EXP_BOOST_GOLD_BATTLES : 5))}
     </div>` : ''}
     <div class="shop-item-row shop-section-title">弁当につめるサポート</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！</div>
-        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
+        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ。弁当につめられる戦闘だけ。ゴールドがあるときは先にゴールドを聞く)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
+      ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote(insuranceCount, 1))}
     </div>${(typeof isStageReachedNo === 'function' && isStageReachedNo(13)) ? `
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！ゴールド${shopNewBadge(13)}</div>
-        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、成功率が15ポイント上がって なげなおせる (のこり ${(typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0}こ)</div>
+        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、成功率が15ポイント上がって なげなおせる (のこり ${(typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0}こ。弁当につめられる戦闘だけ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-catch-insurance-gold', DIAMOND_CATCH_INSURANCE_GOLD_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_GOLD_PRICE}こで買う`, 'diamonds')}
+      ${renderPurchaseButton('btn-buy-catch-insurance-gold', DIAMOND_CATCH_INSURANCE_GOLD_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_GOLD_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0, 1))}
     </div>` : ''}
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">あまい香り</div>
-        <div class="shop-item-desc">次の1回だけ、つめる成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
+        <div class="shop-item-desc">次の1回だけ、つめる成功率が上がる (のこり ${sweetScentCount}回ぶん。弁当につめられる戦闘だけ)</div>
       </div>
-      ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds')}
+      ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote(sweetScentCount, 1))}
     </div>
     <!-- 2026/12/06 変更(宝箱レア度): 家具「ウィルオウィスプ」は金の宝箱入手に移行したため、ダイヤショップの掲載を外した -->`;
   const quizHtml = `
@@ -2367,6 +2403,11 @@ function buyExpBoostGold() {
   if (typeof isStageReachedNo === 'function' && !isStageReachedNo(13)) return;
   const price = (typeof DIAMOND_EXP_BOOST_GOLD_PRICE === 'number') ? DIAMOND_EXP_BOOST_GOLD_PRICE : 8;
   const battles = (typeof EXP_BOOST_GOLD_BATTLES === 'number') ? EXP_BOOST_GOLD_BATTLES : 5;
+  if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0, battles)) {
+    showToast('もう上限まで持っているよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    return;
+  }
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
@@ -2387,6 +2428,11 @@ function buyCatchInsuranceGold() {
   if (!diamondShopUiReady) return;
   if (typeof isStageReachedNo === 'function' && !isStageReachedNo(13)) return;
   const price = (typeof DIAMOND_CATCH_INSURANCE_GOLD_PRICE === 'number') ? DIAMOND_CATCH_INSURANCE_GOLD_PRICE : 5;
+  if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0, 1)) {
+    showToast('もう上限まで持っているよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    return;
+  }
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
@@ -2404,6 +2450,11 @@ function buyCatchInsuranceGold() {
 
 function buyCatchInsurance() {
   if (!diamondShopUiReady) return;
+  if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? consumables.catchInsurance : 0, 1)) {
+    showToast('もう上限まで持っているよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    return;
+  }
   if (diamonds < DIAMOND_CATCH_INSURANCE_PRICE) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
@@ -2424,6 +2475,11 @@ function buyExpBoost() {
   if (!diamondShopUiReady) return;
   const price = (typeof DIAMOND_EXP_BOOST_PRICE === 'number') ? DIAMOND_EXP_BOOST_PRICE : 5;
   const battles = (typeof EXP_BOOST_BATTLES === 'number') ? EXP_BOOST_BATTLES : 3;
+  if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.expBoostBattles || 0) : 0, battles)) {
+    showToast('もう上限まで持っているよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    return;
+  }
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
@@ -2443,6 +2499,11 @@ function buyExpBoost() {
 function buySweetScent() {
   if (!diamondShopUiReady) return;
   const price = (typeof DIAMOND_SWEET_SCENT_PRICE === 'number') ? DIAMOND_SWEET_SCENT_PRICE : 5;
+  if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.sweetScent || 0) : 0, 1)) {
+    showToast('もう上限まで持っているよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
+    return;
+  }
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';

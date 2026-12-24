@@ -233,6 +233,9 @@ function makeShopRuntime(overrides = {}) {
     tiersCode,
     stripTypes(extractFn(fishingSrc, 'isFishingRodTierUnlocked') || ''),
     stripTypes(extractFn(fishingSrc, 'getFishingRodEffectText') || ''),
+    // 2026/12/24修正(周Q): えさ購入上限の共通判定も実関数で読み込む
+    'const SHOP_ITEM_CAP = 99;',
+    stripTypes(extractFn(shopSrc, 'shopPurchaseCapNote') || ''),
     stripTypes(extractFn(shopSrc, 'renderFishingGearShopRows') || ''),
     stripTypes(extractFn(shopSrc, 'buyFishingRod') || ''),
   ].join('\n');

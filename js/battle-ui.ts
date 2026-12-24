@@ -3540,7 +3540,8 @@ function startRound(): void {
   // (敵の反撃 → finishEnemyTurn → startRound の順で呼ばれるため、
   //  防御の効果が実際に使われた"後"にリセットされる)
   if (typeof window.getAllFighters === 'function') {
-    window.getAllFighters().forEach((f: Fighter) => { f.defending = false; (f as any).coconutReturnedThisRound = false; });
+    window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });
+    window.getAllFighters().forEach((f: Fighter) => { (f as any).coconutReturnedThisRound = false; });
     // 2026/12/16 修正: defending を消した直後にカードと頭上表示を描き直す。
     // 以前は描き直しが無く、前ラウンドの盾マークと「ぼうぎょ中」バッジが
     // コマンド選択中も残って見えた(防御効果自体の持続・数値は不変)。

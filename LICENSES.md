@@ -96,7 +96,6 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 改変：大きさなどの改変あり（表示倍率の調整。素材自体の形状・色は不変）
 - クレジット表記："The Drowned Behemoth" by Polyfork (https://polyfork.dev/asset/the-drowned-behemoth-base), CC BY 4.0. 大きさなどの改変あり
 
-### Kenney 3Dモデル5キット
 ### Kenney 3Dモデル7キット
 
 - 作者：Kenney（www.kenney.nl）
@@ -332,19 +331,21 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 
 ## 音楽・効果音
 
-### BGM（MusMus・創作堂さくら紅葉・PeriTune）
+### BGM（MusMus・創作堂さくら紅葉・PeriTune・音楽の卵）
 
 - 作者・配布元：MusMus（watson、17曲）、創作堂さくら紅葉
-  （彼方サーバー・坂田白、5曲）、PeriTune（17曲）
+  （彼方サーバー・坂田白、5曲）、PeriTune（18曲）、
+  音楽の卵（takai、7曲）
 - ライセンス：各配布元の規約（MusMusと創作堂さくら紅葉は
-  クレジット表記必須、PeriTuneは任意）
+  クレジット表記必須、PeriTuneと音楽の卵は任意だが方針で表記）
 - 入手元URL：https://musmus.main.jp ／ https://yukizakura.net/ ／
-  https://peritune.com/
-- 確認日：2026-12-08（規約確認。曲一覧と条件の詳細は
-  `docs/music-credits.md`）
+  https://peritune.com/ ／ https://ontama-m.com/
+- 確認日：2026-12-08（規約確認。音楽の卵は2026-12-16確認。
+  曲一覧と条件の詳細は `docs/music-credits.md`）
 - クレジット表記：BGM: MusMus（https://musmus.main.jp）／
   創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／
-  BGM: PeriTune（https://peritune.com/）
+  BGM: PeriTune（https://peritune.com/）／
+  BGM: 音楽の卵（https://ontama-m.com/）（takai）
 
 ### 効果音ラボ（効果音・声素材）
 

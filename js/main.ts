@@ -2437,10 +2437,22 @@ function animate() {
     // 2026/09/01 修正: 宝箱・回復スポット確認は汎用ConfirmDialog(confirm-dialog.ts)のconfirmDialogOpenに統合された
     // 2026/12/15 夜間点検: 宝箱の喜び演出が報酬会話で凍結し、会話後に山場を飛ばして
     // 瞬時に戻っていた。操作は止めたまま、宝箱と主人公の表示だけ進める。
-    if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
-    // 2026/12/24修正(周I終了後状態): 金箱ショーケースも蓋・喜びと
-    // 同じく会話・メニュー中に進める(金箱だけ凍結していた)。
-    if (typeof (window as any).updateGoldenChestShowcase === 'function') (window as any).updateGoldenChestShowcase(dt);
+    // 2026/12/24修正(周L終了後状態): 宝箱演出は報酬会話中は進めるが、
+    // メニュー・確認・ステージ選択の裏では進めない。周Iでメニュー中も
+    // 進むようになり、開封直後にメニューを開くと金箱ショーケースと
+    // 主人公の喜びが裏で終わり切り、閉じたときには宝箱ごと消えていた。
+    // 喜びは実時間基準のため、止めた分だけ開始時刻を繰り延べる。
+    const chestPresentationHeld = typeof (window as any).chestPresentationHeldByMenu === 'function'
+      && (window as any).chestPresentationHeldByMenu();
+    if (!chestPresentationHeld) {
+      if (typeof updateChestAnimations === 'function') updateChestAnimations(dt);
+      // 2026/12/24修正(周I終了後状態): 金箱ショーケースも蓋・喜びと
+      // 同じく会話中に進める(金箱だけ凍結していた)。
+      if (typeof (window as any).updateGoldenChestShowcase === 'function') (window as any).updateGoldenChestShowcase(dt);
+    } else if (typeof player !== 'undefined' && player?.userData?.chestOpenAnim
+      && typeof player.userData.chestOpenAnim.start === 'number') {
+      player.userData.chestOpenAnim.start += Math.max(0, dt) * 1000;
+    }
     // 2026/12/16 追加(モーション点検ループ14): ステージ5暗転の復帰・石像発光は
     // 会話が開いた直後に始まるため、表示の寄せだけ会話中も進める(判定は止めたまま)。
     if (typeof (window as any).updateStage5SpiritLightVisuals === 'function') (window as any).updateStage5SpiritLightVisuals(dt);

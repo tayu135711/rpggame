@@ -1026,8 +1026,11 @@ function refreshAssetPendingModels(): void {
     // 会話登録などが持つ外側の参照は保ち、素材側の目印・まばたき・
     // ミキサー等は新しい姿のものへ替える
     const preserved: any = {};
+    // 2026/12/24修正(周L): 素材到着で姿を作り替えても、会話後に戻る
+    // 向き(村人・仲良し2人組・トレーナー)を失わない
     ['dialogueSpeakerNames', 'friendlyPairPartner', 'isFriendlyPairPartner',
-      'friendlyPairStageNo', 'friendlyPairIdx', 'villagerIdlePhaseOffset'].forEach(k => {
+      'friendlyPairStageNo', 'friendlyPairIdx', 'villagerIdlePhaseOffset',
+      'villagerHomeYaw', 'friendlyPairHomeYaw', 'trainerHomeYaw'].forEach(k => {
       if (k in model.userData) preserved[k] = model.userData[k];
     });
     Object.assign(model.userData, fresh.userData, preserved);

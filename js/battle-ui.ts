@@ -8099,6 +8099,7 @@ function finishRoundBookkeeping(): void {
   const stillAlive = (typeof window.getPlayerFighters === 'function')
     ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
   if (!stillAlive) {
+    if (gameOverReturnTimeout !== null) return; // 全滅・リタイアの帰還確定後は没収を重ねない
     // 2026/12/08 追加(フェーズ5): アリーナの敗北はコインを落とさず、結果記録へ回す
     try {
       const foesNow: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];

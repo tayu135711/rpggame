@@ -750,6 +750,9 @@ function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): v
  */
 function onInfiniteBossVictory(e: any): void {
   if (!infiniteRun.active) return;
+  // 2026/12/24修正(周P): 同じ階の勝利が重なって届いても、節目・制覇報酬と
+  // 下りの階段を二重に作らない。次の階へ進むと bossDefeated は戻る。
+  if (infiniteRun.bossDefeated) return;
   const floor = infiniteRun.floor;
   infiniteRun.bossDefeated = true;
   const milestone = infiniteGrantMilestone(floor);

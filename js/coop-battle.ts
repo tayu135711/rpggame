@@ -3375,7 +3375,7 @@ function coopMemberIconUrl(memberId: string): string {
   const snap = (s.readyFighters[memberId] || [])[0];
   if (!snap) return '';
   if (snap.drawn && snap.drawn.iconUrl) return snap.drawn.iconUrl;
-  const cacheKey = `${memberId}:${snap.typeName}:${snap.name}:${snap.evolved ? 'e' : 'n'}`;
+  const cacheKey = `${memberId}:${snap.typeName}:${snap.name}:${snap.evolved ? 'e' : 'n'}:${snap.skin || ''}:${snap.form || ''}:${snap.formColor ?? ''}:${snap.appearance || ''}:${snap.gender || ''}:${snap.isTrainer ? 't' : 'm'}`; // loop12: 姿を変えて再参加したら古いアイコンを返さない
   if (coopMemberIconCache[cacheKey]) return coopMemberIconCache[cacheKey]!;
   let url = '';
   let fighter: any = null;

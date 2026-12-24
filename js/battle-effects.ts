@@ -2208,7 +2208,9 @@ function syncSakuramochiBuffAura(entity: any): void {
     const B = SAKURAMOCHI_BUFF_MOTION;
     const target = active ? 1 : 0;
     if (typeof model.userData.sakuramochiFlowerBlend !== 'number') {
-      model.userData.sakuramochiFlowerBlend = target;
+      const flowerSeed = model.userData._residentSeed && model.userData._residentSeed.flowerBlend;
+      model.userData.sakuramochiFlowerBlend = typeof flowerSeed === 'number' ? flowerSeed : target;
+      if (model.userData._residentSeed) delete model.userData._residentSeed.flowerBlend;
     }
     const token = (model.userData.sakuramochiFlowerToken || 0) + 1;
     model.userData.sakuramochiFlowerToken = token;
@@ -2266,7 +2268,11 @@ function syncSakuramochiBuffAura(entity: any): void {
   }
   model.add(aura);
   model.userData.sakuramochiBuffAura = aura;
-  const start = battleNow();
+  // loop12: 再配置前の開始時刻を引き継ぎ、濃さ・回転を跳ばせない
+  const auraSeed = model.userData._residentSeed;
+  const start = (auraSeed && typeof auraSeed.auraStart === 'number') ? auraSeed.auraStart : battleNow();
+  if (auraSeed) delete auraSeed.auraStart;
+  aura.userData.start = start;
   (function animateAura() {
     // 2026/12/14 夜間点検: 戦闘終了でモデルが破棄されてもrAFが残っていた。
     if (model.userData.sakuramochiBuffAura !== aura) return;
@@ -4350,6 +4356,20 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
     particles: [] as BattleObject3DLike[],
     entity: chargeGlowEntityFor(mesh),
   };
+  // loop12: 再配置前の濃さ・構え・音の段階を引き継ぐ(一瞬消えない)
+  const chargeSeed = mesh.userData._residentSeed && mesh.userData._residentSeed.charge;
+  if (chargeSeed) {
+    const g = mesh.userData.chargeGlow;
+    if (typeof chargeSeed.start === 'number') g.start = chargeSeed.start;
+    if (typeof chargeSeed.lastSpawn === 'number') g.lastSpawn = chargeSeed.lastSpawn;
+    if (typeof chargeSeed.lastPulseSound === 'number') g.lastPulseSound = chargeSeed.lastPulseSound;
+    if (typeof chargeSeed.pulseStep === 'number') g.pulseStep = chargeSeed.pulseStep;
+    if (typeof chargeSeed.poseBlend === 'number') g.poseBlend = chargeSeed.poseBlend;
+    if (typeof chargeSeed.lastPoseArmL === 'number') g.lastPoseArmL = chargeSeed.lastPoseArmL;
+    if (typeof chargeSeed.lastPoseArmR === 'number') g.lastPoseArmR = chargeSeed.lastPoseArmR;
+    if (chargeSeed.lastPoseParts) g.lastPoseParts = chargeSeed.lastPoseParts;
+    delete mesh.userData._residentSeed.charge;
+  }
 }
 window.setChargeGlow = setChargeGlow;
 
@@ -5059,6 +5079,16 @@ function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, en
     start: prevStanceStart !== null ? prevStanceStart : battleNow(), flashStart: 0,
     poseBlend: prevPoseBlend, weaponPoseCur: prevWeaponPose,
   };
+  // loop12: 再配置前の濃さ・構え・受け止め閃光を引き継ぐ
+  const stanceSeed = mesh.userData._residentSeed && mesh.userData._residentSeed.stance;
+  if (stanceSeed && stanceSeed.kind === kind) {
+    const g = mesh.userData.stanceGlow;
+    if (typeof stanceSeed.start === 'number') g.start = stanceSeed.start;
+    if (typeof stanceSeed.poseBlend === 'number') g.poseBlend = stanceSeed.poseBlend;
+    if (typeof stanceSeed.weaponPoseCur === 'number') g.weaponPoseCur = stanceSeed.weaponPoseCur;
+    if (typeof stanceSeed.flashStart === 'number') g.flashStart = stanceSeed.flashStart;
+    delete mesh.userData._residentSeed.stance;
+  }
 }
 window.setStanceGlow = setStanceGlow;
 

@@ -94,6 +94,24 @@ check('ジオラマの霧が島の範囲に掛からない距離', islandStage.i
 check('空の色が影色寄りで白っぽくない', islandStage.includes("lerp(new THREE.Color(theme?.shade || '#c98270'), 0.62)"));
 check('未解放ステージの目隠し表示が残る', islandStage.includes('st.unlocked && !sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null'));
 
+// --- ボスをデカデカと見せる (2026/12/24 ユーザー意見) ---
+check('ボスの種族を STAGE_BOSS_TYPE_IDX から引く', islandStage.includes('function getStagePreviewBossIdx') && islandStage.includes('STAGE_BOSS_TYPE_IDX'));
+check('ステージ11のボス(バーガーファイター)を補う', /stageNo === 11\) return 95/.test(islandStage));
+check('ボスを中央に大きく置く', islandStage.includes('bossModel.position.set(0, 0, 0.2)') && islandStage.includes('Math.min(1.85 / bossH, 3.3 / bossW)'));
+check('ボスがカメラの方を向く', islandStage.includes('bossModel.rotation.y = Math.atan2(camera.position.x'));
+check('ボスだけを見せ、代表てきと群れを出さない',
+  islandStage.includes('const m1 = bossModel ? null') && islandStage.includes('const m2 = bossModel ? null')
+  && islandStage.includes('const crowdList = bossModel ? []'));
+check('ボスは黒いシルエットで出す', islandStage.includes('MeshBasicMaterial') && islandStage.includes('color: 0x17121c') && islandStage.includes('fog: false'));
+check('色は本編と同じレンダリング設定', islandStage.includes('renderer.toneMapping = THREE.NoToneMapping') && islandStage.includes('renderer.outputEncoding = THREE.LinearEncoding') && !islandStage.includes('ACESFilmicToneMapping'));
+check('ライティングが本編並みの強さ', islandStage.includes('stageNo >= 100 ? 0.85 : 0.78') && islandStage.includes('stageNo >= 100 ? 0.6 : 0.52'));
+check('白い覆いと彩度補正が無い', !css.includes('linear-gradient(180deg, rgba(255,255,255,.08)') && !css.includes('filter: saturate(1.1)'));
+check('ボスの素材が届くまでジオラマを固定しない', islandStage.includes('[bossModel, m1, m2].concat(crowd.children)'));
+check('ボス名の札がHTMLにある', html.includes('id="stage-detail-boss-name"'));
+check('ボス名の札に省略表示がある', /#stage-detail-boss-name\s*\{[^}]*text-overflow:\s*ellipsis/.test(css));
+check('未解放・未発見ではボス名を伏せる', islandStage.includes('renderStagePreviewBossPlate(st.no, !!st.unlocked && !sailDiscoveryBlocked)'));
+check('イベントでもボス名を出す(106は除く)', islandStage.includes('renderStagePreviewBossPlate(stageNo, unlocked && stageNo !== 106)'));
+
 // --- 解放まわりの機能は変えていない ---
 check('未解放ステージを一覧に出さない処理が残る', islandStage.includes('if (!st.unlocked) return;'));
 check('未発見ステージを一覧に出さない処理が残る', islandStage.includes('if (discoveryBlocked) return;'));

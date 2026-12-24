@@ -200,6 +200,13 @@ function isBossRushBattleActive(): boolean {
 }
 
 function bossRushBossName(fightIndex: number): string {
+  // 2026/12/24 修正(リリース前チェック3周目): 20戦目の菌王は形態変化で
+  // 実際の敵名が変わるため、進行表示も現在の敵名を優先する
+  // (対戦表の開始時名のままだと「寄生虫ビブリオ」で止まっていた)。
+  const bs: any = (typeof battleState !== 'undefined') ? battleState : null;
+  const cur = bs && Array.isArray(bs.enemies)
+    ? bs.enemies.find((en: any) => en && en.hp > 0 && en.type && en.type.name) : null;
+  if (cur) return cur.type.name;
   const entry = BOSS_RUSH_LINEUP[fightIndex];
   if (!entry) return '';
   const types = (typeof window !== 'undefined' && Array.isArray(window.ENEMY_TYPES)) ? window.ENEMY_TYPES : [];

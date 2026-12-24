@@ -2349,7 +2349,7 @@ function startBattle(enemy: BattleEnemy): void {
         // 2026/12/04 廃止(ユーザー決定): パーティの話・パーティの反応(戦闘開始時に
         // 仲間が大きな会話窓で汎用の一言を言う演出)は、流れを止めるため取り除いた。
         // 残すのはボス自身の登場演出・叫び・物語の会話だけ。
-        const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 104);
+        const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 103 || stageNo === 104 || stageNo === 105); // 2026/12/24: 103・105も会話の見せ方と咆哮をそろえる
         const introFlag = isGolemBoss ? 'seenGolemIntro' : isDragonBoss ? 'seenDragonIntro'
           : isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
         const alreadySeen = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag];
@@ -5250,11 +5250,16 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
-  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false, chargeRelease: boolean = false, desperateIntensity: number = 0): Promise<void> => {
+  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false, chargeRelease: boolean = false, desperateIntensity: number = 0, ultimateMotion: string = ''): Promise<void> => {
     // 全攻撃全体化の通常攻撃だけ、見た目と時間(thrust)を分ける
     const timingMotion = arenaAllAttacksAoe && !useSkill ? 'thrust' : motionUsed;
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease, desperateIntensity, timingMotion });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease, desperateIntensity, timingMotion, bossUltimate: !!ultimateMotion, bossMotion: ultimateMotion || undefined });
+    }
+    // 2026/12/24 修正(リリース前チェック3周目): アリーナ敵の仲間ボス必殺技も
+    // 武器召喚を出す(必殺だけ。通常・とくぎでは出さない)。
+    if (ultimateMotion && ultimateMotion !== 'breath' && typeof window.spawnUltimateWeaponFX === 'function') {
+      window.spawnUltimateWeaponFX(mesh, ultimateMotion as any, { x: 0, z: 1 });
     }
     const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
       ? window.getAttackMotionDuration(timingMotion, true) : 1150;
@@ -5674,8 +5679,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // アリーナ敵だけ1体にしか効いていなかった(プレイヤー側は全体)。
   const arenaSkillIsAoe = !!(skill.aoe || (skill.role === 'debuff' && skill.target === 'all'));
   const targets = arenaSkillIsAoe ? alive.slice() : [primaryTarget];
-  const motionUsed = (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
-  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire, skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (e.hp / Math.max(1, e.maxHp)))) : 0);
+  const arenaUltimateMotion = (typeof (skill as any).ultimateMotion === 'string' && (skill as any).ultimateMotion) ? (skill as any).ultimateMotion : '';
+  const motionUsed = arenaUltimateMotion
+    ? (arenaUltimateMotion === 'breath' ? 'breath' : ((window.ULTIMATE_WEAPON_CONFIGS && window.ULTIMATE_WEAPON_CONFIGS[arenaUltimateMotion]?.style) || 'bodyslam'))
+    : (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
+  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire, skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (e.hp / Math.max(1, e.maxHp)))) : 0, arenaUltimateMotion);
   if (!battleState) return;
   const hasDamage = typeof skill.dmgMult === 'number' && skill.dmgMult > 0;
   // 2026/12/11 追加(キャラ強さ調整): 背水の一撃・ため攻撃の倍率

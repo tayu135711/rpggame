@@ -408,6 +408,7 @@ interface CoopEvent {
   cleanse?: boolean;
   targetDown?: boolean; // この一撃で対象(しもべ)が倒れた
   motion?: string;
+  ultimateMotion?: string; // 仲間ボス必殺の再生用(表示だけ)
   explosion?: boolean; // 2026/12/11 追加: 爆発系の技の再生用
   summon?: boolean;
   minion?: { hp: number; maxHp: number; atk: number };
@@ -1049,7 +1050,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   }
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
   const element = skill.effectElement || f.element;
-  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, skillRole: skill.role, element, motion: skill.motion, explosion: !!skill.explosion, actorName: f.name, ...(skill.desperate ? { desperateIntensity: 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (f.maxHp > 0 ? f.hp / f.maxHp : 1))) } : {}) };
+  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, skillRole: skill.role, element, motion: skill.motion, ultimateMotion: skill.ultimateMotion, explosion: !!skill.explosion, actorName: f.name, ...(skill.desperate ? { desperateIntensity: 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (f.maxHp > 0 ? f.hp / f.maxHp : 1))) } : {}) };
   const mpCost = opts?.chargeFire ? 0 : (skill.mpCost || 0);
   // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
   // 別の味方への自動振り替えはしない(通常戦闘・PvPと同じ)。
@@ -1499,6 +1500,7 @@ function coopSkillSnapshot(skill: any): any {
     coverTurns: skill.coverTurns, coverMult: skill.coverMult,
     chargeMult: skill.chargeMult, mimic: !!skill.mimic, desperate: !!skill.desperate,
     nutritionGain: skill.nutritionGain,
+    ultimateMotion: typeof skill.ultimateMotion === 'string' ? skill.ultimateMotion.slice(0, 32) : undefined,
   };
 }
 
@@ -5589,9 +5591,14 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
   // 2026/12/17 修正: 旧版ホストから一本釣りスラッシュが slash で届いても、
   // 竿・糸・針の釣りモーションで再生する(長さ・当たる瞬間は slash と同じ)。
-  const rawMotionType = ev.skillName === '一本釣りスラッシュ' ? 'fishing'
+  // 2026/12/24 修正(リリース前チェック3周目): 仲間ボスの必殺技は協力でも
+  // 通常戦闘と同じ必殺モーション+武器召喚で再生する(従来は通常動きに落ちていた)。
+  const coopUltimateMotion = typeof ev.ultimateMotion === 'string' && ev.ultimateMotion ? ev.ultimateMotion : '';
+  const rawMotionType = coopUltimateMotion
+    ? (coopUltimateMotion === 'breath' ? 'breath' : (w.ULTIMATE_WEAPON_CONFIGS?.[coopUltimateMotion]?.style || 'bodyslam'))
+    : ev.skillName === '一本釣りスラッシュ' ? 'fishing'
     : ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
-  const motionType = typeof w.resolveCharacterElementMotion === 'function'
+  const motionType = !coopUltimateMotion && typeof w.resolveCharacterElementMotion === 'function'
     ? w.resolveCharacterElementMotion(fighter, ev.element || null, rawMotionType) : rawMotionType;
   const timing = coopMotionTiming(motionType, false);
   let counterMs = 0;
@@ -5610,7 +5617,10 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
       if (model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
     }
     if (typeof w.triggerAttackMotion === 'function') {
-      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, skillCharge: !!ev.skillName, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
+      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, skillCharge: !!ev.skillName, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0, bossUltimate: !!coopUltimateMotion, bossMotion: coopUltimateMotion || undefined });
+      if (coopUltimateMotion && coopUltimateMotion !== 'breath' && typeof w.spawnUltimateWeaponFX === 'function') {
+        w.spawnUltimateWeaponFX(model, coopUltimateMotion, { x: 0, z: -1 });
+      }
     }
     await coopWait(timing.strikeDelayMs);
   }
@@ -5668,7 +5678,10 @@ async function coopPlayFighterAoeAttack(hits: CoopEvent[]): Promise<void> {
     w.logAction(fighter.name, first.skillName || 'こうげき', firstEnemy ? firstEnemy.type.name : undefined);
   }
   // 旧版ホストの slash でも、技名が一本釣りスラッシュなら釣りモーションにする。
-  const motionType = first.skillName === '一本釣りスラッシュ' ? 'fishing'
+  const coopUltimateMotion = typeof first.ultimateMotion === 'string' && first.ultimateMotion ? first.ultimateMotion : '';
+  const motionType = coopUltimateMotion
+    ? (coopUltimateMotion === 'breath' ? 'breath' : (w.ULTIMATE_WEAPON_CONFIGS?.[coopUltimateMotion]?.style || 'bodyslam'))
+    : first.skillName === '一本釣りスラッシュ' ? 'fishing'
     : first.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
   if (hits.some((h) => h.chargeRelease)) {
@@ -5681,7 +5694,11 @@ async function coopPlayFighterAoeAttack(hits: CoopEvent[]): Promise<void> {
       explosion: hits.some((h) => !!h.explosion), skillCharge: true,
       chargeRelease: hits.some((h) => !!h.chargeRelease),
       desperateIntensity: first.desperateIntensity || 0,
+      bossUltimate: !!coopUltimateMotion, bossMotion: coopUltimateMotion || undefined,
     });
+    if (coopUltimateMotion && coopUltimateMotion !== 'breath' && typeof w.spawnUltimateWeaponFX === 'function') {
+      w.spawnUltimateWeaponFX(model, coopUltimateMotion, { x: 0, z: -1 });
+    }
   }
   await coopWait(timing.strikeDelayMs);
   if (!coopAlive()) return;

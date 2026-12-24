@@ -30,7 +30,9 @@ ok(battleUi.includes("timingMotion: 'thrust'"),
   '棘攻撃の時間・着弾は thrust を timingMotion で保持');
 
 // 3. ブレス必殺ボスも通常/とくぎの動き分けに入る
-ok(!battleUi.includes("ultimateMotion !== 'breath'"),
+// 2026/12/24 追随: アリーナ必殺の武器召喚ガード(ultimateMotion !== 'breath')は
+// 武器FXを出さないためのもので、動き分けの除外ではない。動き分け側に除外が無いことを見る。
+ok(!battleUi.includes("e.type.ultimateMotion !== 'breath'"),
   'ブレス必殺ボスを動き分けから除外しない');
 ok(battleUi.includes("ultimateMotionStr === 'breath' ? 'breath'"),
   'ブレスボスの時間・着弾は breath を保持');

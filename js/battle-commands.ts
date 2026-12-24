@@ -648,6 +648,7 @@ function getFighterSkillInfo(fighter: Fighter, opts?: { forPvp?: boolean }): Ski
       // 2026/10/08 変更: 味方になった後の説明が野生時と違う技(allyUltimateDesc)はそちらを優先する
       desc: (fighter.typeRef!.allyUltimateDesc as string) || (fighter.typeRef!.ultimateDesc as string) || `てき 全員に、野生時と おなじ 必殺の 全体こうげき！`,
       aoe: true, // 2026/10/08 追加: 説明は「てき ぜんいん」なのに、パネルの対象ラベルが「敵1体」になっていた
+      ultimateMotion: (fighter.typeRef as any).ultimateMotion as string | undefined,
       mpCost: (baseSkill && baseSkill.mpCost) || 12,
     });
   }

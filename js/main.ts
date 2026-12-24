@@ -1396,7 +1396,13 @@ function startBossArenaDialogueStaging(enemy: any, speakerNames?: string[]): boo
       height = measured.height * meshScale;
       span = Math.max(measured.width || 0, measured.depth || 0) * meshScale;
     } else {
-      const bounds = new THREE.Box3().setFromObject(enemy.mesh);
+      // 2026/12/24 修正(リリース前チェック3周目): 頭上「！」マーカー(Sprite)は
+      // Box3に含まれ、高さが約1.7水増しされてカメラが余分に引いていた。
+      // Spriteを除いたメッシュだけの箱を測る。
+      const bounds = new THREE.Box3();
+      enemy.mesh.traverse((obj: any) => {
+        if (obj && obj.isMesh && obj.geometry) bounds.expandByObject(obj);
+      });
       const size = bounds.getSize(new THREE.Vector3());
       if (Number.isFinite(size.y) && size.y > 0.5) height = size.y;
       const measuredSpan = Math.max(size.x, size.z);

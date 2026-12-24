@@ -3506,9 +3506,13 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   const rawSpan = measuredRoom ? Math.max(measuredRoom.width, measuredRoom.depth)
     : Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
   const trainerScale = window.PLAYER_BATTLE_SCALE ?? 0.45;
+  // 2026/12/24 修正(リリース前チェック3周目): 下限0.48が横幅上限1.65を破り、
+  // クラーケン大王等が上限を約14%超えていた。下限適用後に横幅上限を再適用する。
   const scale = isTrainer
     ? trainerScale
-    : Math.max(0.48, Math.min(1.05, rawHeight > 0.1 ? Math.min(1.12 / rawHeight, 1.65 / Math.max(rawSpan, 0.1)) : 0.72));
+    : Math.min(
+        Math.max(0.48, Math.min(1.05, rawHeight > 0.1 ? Math.min(1.12 / rawHeight, 1.65 / Math.max(rawSpan, 0.1)) : 0.72)),
+        rawSpan > 0.1 ? 1.65 / rawSpan : 1.05);
   model.scale.set(scale, scale, scale);
 
   model.userData.fighter = fighter;

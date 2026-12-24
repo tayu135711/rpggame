@@ -4014,6 +4014,8 @@ function openWarehouse102SortChoice(cargo: Warehouse102Cargo): void {
   if (hintBtnEl) hintBtnEl.style.display = 'none';
   if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = '荷物を 仕分ける';
+  qEl.style.display = ''; // 周S: 回廊クイズが消した問題文表示を戻す
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
   qEl.textContent = cargo.kind === 'spoiled'
     ? '段ボール箱。テープとラベルが 緑がかっていて、カビくさいにおいがする…… どう仕分ける？'
     : '段ボール箱。テープもラベルも きれいで、においも ふつうだ。どう仕分ける？';

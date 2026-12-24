@@ -1255,9 +1255,8 @@ function openNutritionTrialEvent(): void {
     } catch (e) { /* 大きさ調整に失敗しても表示は続ける */ }
     const baseY = player.position.y;
     scene.add(player);
-    let lastX = 50;
     return {
-      draw: (x: number, y: number, walking: boolean) => {
+      draw: (x: number, y: number, walking: boolean, dirX: number = 0, dirY: number = 0) => {
         const w = canvas.clientWidth || 640;
         const h = canvas.clientHeight || 320;
         if (canvas.width !== w || canvas.height !== h) {
@@ -1268,8 +1267,14 @@ function openNutritionTrialEvent(): void {
         player.position.x = wx(x);
         player.position.z = wz(y);
         player.position.y = baseY + (walking ? Math.abs(Math.sin(performance.now() / 110)) * 0.09 : 0);
-        if (Math.abs(x - lastX) > 0.01) player.rotation.y = x > lastX ? Math.PI / 2 : -Math.PI / 2;
-        lastX = x;
+        // 周S: 以前は左右移動でしか向きが変わらず、上下に歩いても横向きの
+        // まま滑っていた。進行方向へなめらかに向き、止まったらその向きで待機する。
+        if (walking && (dirX || dirY)) {
+          const targetYaw = Math.atan2(dirX, dirY);
+          let yawDiff = targetYaw - player.rotation.y;
+          yawDiff = Math.atan2(Math.sin(yawDiff), Math.cos(yawDiff));
+          player.rotation.y += yawDiff * 0.35;
+        }
         markers.forEach((m, i) => {
           m.rotation.y += 0.05;
           m.position.y = 1.15 + Math.sin(performance.now() / 320 + i) * 0.14;
@@ -1409,7 +1414,7 @@ function openNutritionTrialEvent(): void {
       }
       playerEl.style.left = `${pos.x}%`;
       playerEl.style.top = `${pos.y}%`;
-      if (field3d) field3d.draw(pos.x, pos.y, !!(vx || vy));
+      if (field3d) field3d.draw(pos.x, pos.y, !!(vx || vy), vx, vy);
       updatePrompt();
       raf = requestAnimationFrame(step);
     };
@@ -1429,8 +1434,10 @@ function openNutritionTrialEvent(): void {
       const dir = keyMap[e.key];
       if (dir) keys.delete(dir);
     };
+    const onBlur = () => { keys.clear(); target = null; };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     fieldEl.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('[data-nt-dir]')) return;
       const rect = fieldEl.getBoundingClientRect();
@@ -1457,6 +1464,7 @@ function openNutritionTrialEvent(): void {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
     };
   };
 

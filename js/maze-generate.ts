@@ -11593,6 +11593,7 @@ function updateVillagerIdle(dt: number): void {
     // 2026/12/24修正(周F終了後状態): 会話が終わったら元の向きへなめらかに戻す
     if (v.mesh && typeof v.mesh.userData.villagerHomeYaw === 'number'
       && !(typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)
+      && !(typeof window.battleState !== 'undefined' && window.battleState)
       && typeof v.mesh.userData.faceTargetYaw !== 'number') {
       const homeDiff = Math.atan2(
         Math.sin(v.mesh.userData.villagerHomeYaw - v.mesh.rotation.y),
@@ -11642,12 +11643,29 @@ function updateVillagerProximity(): void {
     keyDown, villagerInteractKeyWasDown, villagerInteractLastCallMs, nowMs);
   villagerInteractKeyWasDown = keyDown;
   villagerInteractLastCallMs = nowMs;
-  if (villagerNPCs.length === 0) return;
-
-  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  // 2026/12/24修正(周S): 操作停止分岐(会話/確認/メニュー中)からも呼ばれ、
+  // キー状態だけ同期してヒントを消す。以前は停止中に近接判定が止まるため
+  // 「話す」ヒントがモーダルの上に残り、閉じた瞬間に押しっぱなしの決定キーで
+  // 再会話ループにもなっていた(トレーナー側の同期と同系統)。
+  if (villagerNPCs.length === 0) {
+    if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
+    return;
+  }
+  if ((typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)
+    || (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen)
+    || (typeof window.battleState !== 'undefined' && window.battleState)
+    || (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen())
+    || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
+    || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen)) {
+    if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
+    return;
+  }
 
   const player = window.player;
-  if (!player) return;
+  if (!player) {
+    if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
+    return;
+  }
 
   for (const v of villagerNPCs) {
     if (!v.mesh || (v as any).idleOnly) continue;
@@ -12052,7 +12070,11 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   if (hintBtnEl) hintBtnEl.style.display = 'none';
   if (hintTextEl) hintTextEl.style.display = 'none';
   titleEl.textContent = 'へんじを えらんでね';
+  // 2026/12/24修正(周S): 回廊クイズは答え合わせで問題文を消すため、
+  // 共有モーダルの次の利用者で問題文が見えなくなっていた。表示を戻す。
+  qEl.style.display = '';
   qEl.textContent = (def && def.prompt) || '';
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
   if (resultEl) resultEl.style.display = 'none';
   if (nextBtn) nextBtn.style.display = 'none';
   optsEl.style.display = 'grid';

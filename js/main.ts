@@ -2465,6 +2465,11 @@ function animate() {
     if (typeof (window as any).updateMarket103RushClock === 'function') (window as any).updateMarket103RushClock(dt);
     // 話しかけ向きだけは会話中も進める(終了後に急に回らないように)
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
+    // 周S: 村人/村の近接もキー同期とヒント消しだけ進める(関数側で
+    // 会話/確認/メニュー中は発火しないよう止める)。閉じた瞬間の
+    // 押しっぱなし再発火と、モーダル上へのヒント残留を防ぐ。
+    if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
+    if (typeof updateVillageTown === 'function') updateVillageTown();
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     // 2026/12/16 追加(モーション点検ループ12): 悪夢ピエロの登場演出は
     // nightmareStagingActive 自体がこの停止分岐に入るため、ここでも

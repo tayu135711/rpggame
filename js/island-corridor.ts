@@ -405,6 +405,7 @@ function openShrineQuiz(questionIdx: number) {
   gateNoEl.innerHTML = dots.map(state => `<span class="shrine-gate-dot ${state}"></span>`).join('');
 
   titleEl.textContent  = `まなびの 鳥居 ${questionIdx + 1}/3`;
+  if (typeof updateVillagerHint === 'function') updateVillagerHint(false);
   // 2026/12/20 追加(案C): 説明と実習をセットにする。問題の前に豆知識の本文を見せ、
   // 答えの言葉だけ伏せ字にして、読んでから答える形にする。
   // 報酬・判定・出題条件・解放条件・セーブ形式は変えない。

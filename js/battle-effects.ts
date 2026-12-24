@@ -4605,6 +4605,9 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
     mesh.userData.counterStrikeMs = lastCounterStrikeMs;
     mesh.userData.counterMotionType = motionType;
     if (mesh.userData.counterAnim) delete mesh.userData.counterAnim;
+    // loop8: かばう反撃は受け止めた被弾への返しなので、その被弾反応は
+    // 消費済みにする。残すと反撃終了後にのけぞりが遅れて再生されていた。
+    if (mesh.userData.hitAnim) delete mesh.userData.hitAnim;
     counterMotionUntil = Math.max(counterMotionUntil, battleNow() + duration);
     if (typeof extendCoverFormationForCounter === 'function') extendCoverFormationForCounter(mesh, duration);
     const coverAnim = mesh.userData.coverAnim;
@@ -8002,7 +8005,7 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   // 捕獲成功時は弁当に入って姿が消えている(visible=false)ので対象外。
   const bossFall = !!(mesh.userData && mesh.userData.isBoss && mesh.visible !== false);
   mesh.userData.defeatAnim = bossFall
-    ? { start: battleNow(), holdStart: battleNow(), duration: BOSS_DEFEAT_FALL_MOTION.fallMs, mats, matState, onComplete, giantCollapse, bossFall: true, phase: 'hold', claimed: false, mistGroup: null, fallDone: null, impactDone: false }
+    ? { start: battleNow(), holdStart: battleNow(), duration: BOSS_DEFEAT_FALL_MOTION.fallMs, mats, matState, onComplete, giantCollapse, bossFall: true, phase: 'hold', claimed: false, mistGroup: null, fallDone: null, impactDone: false, startX: mesh.position.x, startZ: mesh.position.z, startRotY: mesh.rotation.y || 0 } // loop8: 踏み込み位置・向きから定位置へ吸収する
     : { start: battleNow(), duration: giantCollapse ? ONIGIRI_LORD_DEFEAT_MS : 480, mats, matState, onComplete, giantCollapse };
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
@@ -8917,9 +8920,14 @@ function updateAttackMotions() {
     const highlightZ = residentBlend(mesh, '_highlightZValue',
       (mesh.userData.highlighted && typeof mesh.userData.highlightZOffset === 'number')
         ? mesh.userData.highlightZOffset : 0, 12, 0);
+    // loop8: 加算式モーション(反撃・かばう・ため開始・まねる・ボス技溜め)も
+    // 非待機として扱う。含めないと待機復帰ブレンドが加算演出の開始時点で
+    // 始まってしまい、終了時に腕が待機角度へ跳んでいた。
     const idleOnly = !mesh.userData.atkAnim && !mesh.userData.hitAnim && !mesh.userData.defendAnim
       && !mesh.userData.settleAnim && !mesh.userData.defeatAnim && !mesh.userData.fainted
       && !mesh.userData.enterAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim
+      && !mesh.userData.counterAnim && !mesh.userData.coverAnim && !mesh.userData.coverGatherAnim
+      && !mesh.userData.chargeStartAnim && !mesh.userData.mimicAnim && !mesh.userData.bossSkillChargeAnim
       && !(mesh.userData.overlayMotionCount > 0) && !mesh.userData.sakuramochiBuffMotionActive;
     if (!idleOnly && typeof markNonIdleForReturnBlend === 'function') markNonIdleForReturnBlend(mesh);
     const targetBlend = residentBlend(mesh, '_targetBlend',
@@ -8969,9 +8977,18 @@ function updateAttackMotions() {
         // getScreenShakeScale 経由で reduced-motion / ゆれ設定に連動する。
         const reduced = false;
         const baseY = typeof mesh.userData.baseY === 'number' ? mesh.userData.baseY : 0;
-        mesh.rotation.y = mesh.userData.baseRotationY ?? 0;
-        mesh.position.x = bx;
-        mesh.position.z = bz;
+        // loop8: 踏み込み中に倒れたボスが定位置・基準向きへ瞬間移動していた。
+        // 開始位置・向きを420msで定位置・基準向きへ吸収する(演出時間は不変)。
+        const absorbT = Math.min(1, (battleNow() - (da.holdStart || da.start)) / 420);
+        const absorbE = 1 - Math.pow(1 - absorbT, 2);
+        const baseRotY = mesh.userData.baseRotationY ?? 0;
+        const startRotY = typeof da.startRotY === 'number' ? da.startRotY : baseRotY;
+        let rotDelta = baseRotY - startRotY;
+        while (rotDelta > Math.PI) rotDelta -= Math.PI * 2;
+        while (rotDelta < -Math.PI) rotDelta += Math.PI * 2;
+        mesh.rotation.y = startRotY + rotDelta * absorbE;
+        mesh.position.x = (typeof da.startX === 'number' ? da.startX : bx) + (bx - (typeof da.startX === 'number' ? da.startX : bx)) * absorbE;
+        mesh.position.z = (typeof da.startZ === 'number' ? da.startZ : bz) + (bz - (typeof da.startZ === 'number' ? da.startZ : bz)) * absorbE;
         if (da.phase === 'hold') {
           const holdElapsed = battleNow() - (da.holdStart || da.start);
           if (!da.claimed && holdElapsed >= BOSS_DEFEAT_FALL_MOTION.holdAutoMs) {

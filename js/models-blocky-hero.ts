@@ -155,7 +155,7 @@ function loadBlockySkinTexture(skin: unknown): Promise<any> {
           const trainer = (window as any).TRAINER;
           if (trainer) {
             const used = blockyOutfitParts(trainer);
-            if (used.head === key || used.body === key || used.legs === key) trainer._iconUrl = null; // 絵が届いたら、顔アイコンも作り直せるようにする
+            if (used.head === key || used.body === key || used.legs === key) { trainer._iconUrl = null; trainer._portraitUrl = null; trainer._statusPreviewUrl = null; } // loop8: 絵が届いたら顔アイコンだけでなく編成・ステータス画像も作り直す
           }
           resolve(tex);
         },
@@ -483,7 +483,7 @@ function applyBlockyHeroToPlayers(): void {
   const trainer = (window as any).TRAINER;
   // 選ばれている見た目の絵を先に読み込んでから作り直す(顔アイコンが違う絵で撮られないように)
   loadBlockySkinTexture(trainer && trainer.skin).then(() => {
-    if (trainer) trainer._iconUrl = undefined; // パーティ画面の顔アイコンも作り直す
+    if (trainer) { trainer._iconUrl = undefined; trainer._portraitUrl = null; trainer._statusPreviewUrl = null; } // loop8: 顔アイコン・編成・ステータス画像を作り直す
     if (typeof (window as any).refreshPlayerFieldModel === 'function') (window as any).refreshPlayerFieldModel();
   });
 }

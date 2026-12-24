@@ -430,7 +430,7 @@ function buildChocoGhostEvolved() {
   }
 
   addAuraRing(g, 0x6a1ba0, 0.025, 0.9);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }
 
 /** バースデーケーキ王 進化形態: バースデーケーキ大王 (光) */
@@ -446,7 +446,7 @@ function buildCakeKingEvolved() {
   g.add(halo);
 
   addAuraRing(g, 0xb07800, 0.02, 0.95);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }
 
 /** ドーナツリング 進化形態: アツアツドーナツリング (炎) */
@@ -464,7 +464,7 @@ function buildDonutRingEvolved() {
   }
 
   addAuraRing(g, 0xc8361a, 0.02, 0.85);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }
 
 /** いちごタルト姫 進化形態: ダブルいちごタルト姫 (光) */
@@ -486,7 +486,7 @@ function buildTartPrincessEvolved() {
   g.add(tiara);
 
   addAuraRing(g, 0xe0a020, 0.025, 0.85);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }
 
 /** 抹茶ロール 進化形態: 抹茶ロール大樹 (自然) */
@@ -504,7 +504,7 @@ function buildMatchaRollEvolved() {
   }
 
   addAuraRing(g, 0x246e2e, 0.02, 0.8);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }
 
 /** 毒きのこ (自然属性) — 画像のようなずっしり丸い体に赤いキノコが生えているモンスター */
@@ -641,5 +641,5 @@ function buildMushroomBossEvolved(opts: any = {}) {
   });
 
   addAuraRing(g, 0x1a5e22, 0.04, 1.1);
-  return g;
+  return wrapModelRootScale(g); // loop10: 生成時倍率を表示側の正規化で捨てない
 }

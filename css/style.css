@@ -6253,6 +6253,11 @@ body.boss-dialogue-staging #map-enemy-labels { /* 2026/12/20 夜点検: 会話�
   object-fit: contain;
   margin: 6px auto;
 }
+/* loop10: 見ただけ(未捕獲)は一覧と同じく詳細もシルエットにする */
+.dex-detail-icon.dex-detail-seen-only {
+  filter: brightness(0);
+  opacity: 0.55;
+}
 .dex-detail-name {
   font-size: 16px;
   font-weight: 800;

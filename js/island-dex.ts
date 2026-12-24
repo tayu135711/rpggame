@@ -3380,7 +3380,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
 
   dexDetailContentEl.innerHTML = `
     <div style="font-size:var(--fs-xs); opacity:0.6; font-weight:800;">No.${idx + 1}</div>
-    <img class="dex-detail-icon" src="${iconUrl}" alt="${displayName}" ${isCaught ? `style="cursor:pointer;" onclick="openMonster3DViewer(${idx}, ${useEvolved})" title="タップして3Dで見る"` : ''}>
+    <img class="dex-detail-icon${isCaught ? '' : ' dex-detail-seen-only'}" src="${iconUrl}" alt="${displayName}" ${isCaught ? `style="cursor:pointer;" onclick="openMonster3DViewer(${idx}, ${useEvolved})" title="タップして3Dで見る"` : ''}>
     <div class="dex-detail-name">${displayName}</div>
     <div style="display:flex; justify-content:center; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">
       ${type.element ? `<span style="background:${elemColor}; color:#fff; font-size:var(--fs-xs); padding:2px 8px; border:1.5px solid var(--ink); font-weight:800; border-radius:10px;">${elemName}属性</span>` : ''}

@@ -1608,6 +1608,7 @@ function getStatusOverheadEmoji(entity: any): string | null {
   // loop30: ボス大技のため・腐敗・龍の覚醒・味方のため中はバッジだけ/無表示で
   // 頭上に出なかった(予告として一番見たい状態)。
   if (entity.ultimateCharged) return '⚠️';
+  if (entity.coconutTaken) return '🥥';
   if (entity.rotting) return '🍂';
   if (entity.dragonAwakened) return '🐉';
   if (entity.chargingSkill) return '💥';
@@ -1681,7 +1682,8 @@ function getStatusGrammarState(entity: any): StatusGrammarState {
   if ((entity.glareTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'glare'; st.unable = true; }
   if (entity.bound) { debuff = true; st.ailment = st.ailment || 'bound'; st.unable = true; note(entity.boundTurns); }
   if ((entity.stunTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'stun'; st.unable = true; note(entity.stunTurns); }
-  if (entity.rotting) { debuff = true; st.ailment = 'rot'; st.unable = true; }
+  if (entity.coconutTaken) { debuff = true; st.ailment = 'coconut'; st.unable = true; }
+  else if (entity.rotting) { debuff = true; st.ailment = 'rot'; st.unable = true; }
   if (entity.ultimateCharged) { st.danger = true; }
   if (entity.chargingSkill) { buff = true; }
   st.polarity = (buff && debuff) ? 'both' : buff ? 'buff' : debuff ? 'debuff' : neutral ? 'neutral' : null;
@@ -1719,6 +1721,8 @@ function computeStatusGrammarPose(st: StatusGrammarState, tSec: number, reduced:
   switch (st.ailment) {
     case 'bound': case 'stun': case 'glare': // 止まる・固まる
       p.y -= 0.03; p.scaleY *= 0.96; p.rotX += 0.05; break;
+    case 'coconut': // 離脱中は姿が見えないため、枠だけ行動不能として扱う
+      p.y -= 0.03; p.scaleY *= 0.96; break;
     case 'rot': // 傷む・沈む
       p.y -= 0.05; p.scaleY *= 0.93; p.rotZ += Math.sin(tSec * 0.9) * 0.04 * vib; break;
     case 'confuse': // ふらつく
@@ -3263,7 +3267,7 @@ function placeBattleModels(): void {
     tagCharacterMotionIdentity(m, f);
     m.userData.battleIdleLife = 'ally'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印(models-common.ts)
     // 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方のモデルは再配置でも出さない
-    m.visible            = !f.coopRetired;
+    m.visible            = !f.coopRetired && !f.coconutTaken;
     // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
     // 今まで通り名前で判定する(騎士・忍者などは剣)。
     // 2026/12/09 修正(夜間監査): 敵側と判定を統一し、敵でも味方でも同じ武器を持つようにする。

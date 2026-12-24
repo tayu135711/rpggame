@@ -173,7 +173,7 @@ function queueAllOut(special: boolean): boolean {
       ? `${escapeHtml(f.name)} は からみつかれて まだ うごけない！`
       : `${escapeHtml(f.name)} は からみつかれて うごけない！`);
   });
-  rottingFighters.forEach(f => log(`${escapeHtml(f.name)} は 腐敗して うごけない！`));
+  rottingFighters.forEach(f => log((f as any).coconutTaken ? `${escapeHtml(f.name)} は ココナッツに されて 離脱している！` : `${escapeHtml(f.name)} は 腐敗して うごけない！`));
   confusedFighters.forEach(f => log(`${escapeHtml(f.name)} は こんらんして 総攻撃には 参加しない！`));
   angryFighters.forEach(f => log(`${escapeHtml(f.name)} は おこっていて 総攻撃には 参加しない！`));
   const leadFighter = fightersToAct[0];
@@ -977,7 +977,7 @@ if (btnSkillClose) {
 function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?: SkillDef | null): void {
   if (!battleState || !fighter) return;
   const candidates: Fighter[] = (typeof window.getAllFighters === 'function')
-    ? window.getAllFighters().filter((f: Fighter) => skill.targetKind === 'fainted' ? f.hp <= 0 : f.hp > 0) : [];
+    ? window.getAllFighters().filter((f: Fighter) => skill.targetKind === 'fainted' ? f.hp <= 0 : (f.hp > 0 && !(f as any).coconutTaken)) : [];
   if (!candidates.length) {
     if (typeof window.showToast === 'function') {
       window.showToast(skill.targetKind === 'fainted' ? '復活できる みかたがいないよ' : '回復できる みかたがいないよ');
@@ -1035,8 +1035,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 対象の有効判定は演出の前に行う(行動は順番に実行されるため、演出中に状態は変わらない)。
   // 別の味方への自動振り替えはしない(PvPの「味方対象は流れない」規則とそろえる)。
   const allies: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  const living = allies.filter(f => f.hp > 0);
-  const selectedAllies = skill.target === 'single' && selectedTarget ? [selectedTarget] : living;
+  const living = allies.filter(f => f.hp > 0 && !(f as any).coconutTaken);
+  const selectedAllies = skill.target === 'single' && selectedTarget && !(selectedTarget as any).coconutTaken ? [selectedTarget] : (skill.target === 'single' ? [] : living);
   const debuffEnemy = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   const hasHealEffect = !!skill.healPct;
   const hasReviveEffect = !!skill.revivePct;
@@ -1196,7 +1196,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     // 2026/12/11 追加(キャラ強さ調整): 復活+回復の技 (シュークリームレスキュー) は
     // 生きている味方の中でいちばん傷ついた1人を healPct ぶん回復する。
     if (revived.length > 0 && skill.healPct) {
-      const livingNow = allies.filter(f => f.hp > 0);
+      const livingNow = allies.filter(f => f.hp > 0 && !(f as any).coconutTaken);
       const healOne = livingNow.slice().sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
       if (healOne && healOne.hp < healOne.maxHp) {
         const amount = Math.max(1, Math.round(healOne.maxHp * (skill.healPct || 0)));
@@ -2033,7 +2033,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const sigHealMult = (typeof getSignatureHealMult === 'function') ? getSignatureHealMult(fighter) : 1;
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
-        if (f.hp > 0 && f.hp < f.maxHp) {
+        if (f.hp > 0 && !(f as any).coconutTaken && f.hp < f.maxHp) {
           const hpBeforeRider = f.hp;
           f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * (skill.healPct || 0) * sigHealMult));
           healedAny = true;
@@ -3972,6 +3972,21 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     window.maybeTriggerBossPhase2(e);
     if (e.isPhase2) return;
   }
+  // 2026/12/24: あやつりココナッツは報酬・図鑑・ドロップなし。
+  // 殻を倒したら離脱中の味方を傷つけず戻し、通常の撃破処理へは入れない。
+  if ((e as any).isCoconutShell) {
+    if ((e as any).defeatHandled) return;
+    (e as any).defeatHandled = true;
+    if (typeof window.updateStatusOverheadIcon === 'function') window.updateStatusOverheadIcon(e);
+    log(`${e.type.name} をたおした！`);
+    const boss = (e as any).coconutShellBoss as BattleEnemy | null;
+    if (boss && typeof (window as any).releaseCoconutTakeover === 'function') {
+      (window as any).releaseCoconutTakeover(boss, 'shell');
+    } else {
+      removeEnemyFromBattle(e);
+    }
+    return;
+  }
   // 2026/11/21 追加: 同じ敵について2回呼ばれても、経験値・コイン・ボス撃破の処理が二重にならないようにする。
   // (ボス撃破の処理が2回走ると、ステージ16の連戦の段階が1つ飛んだり、報酬や宝箱が二重になったりする)
   if ((e as any).defeatHandled) return;
@@ -4025,7 +4040,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => {
-      if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
+      if (f.hp > 0 && !(f as any).coconutTaken && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
     });
   }
 
@@ -4054,6 +4069,10 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/03 追加(da): ボスがたおれたら、その分身も消える(経験値・コインは付かない)。
   // 2026/12/03 変更(バグ修正の弾・大1): 分身だけでなく、召喚された仲間も同じく消える。
   // 以前は召喚された雑魚が残ると勝利処理が走らず、クリア・宝箱・解放が無かった。
+  // 2026/12/24: ボス撃破時は殻を消し、離脱中の味方を戻してから勝利処理へ進む。
+  if (e.isBoss && typeof (window as any).releaseCoconutTakeover === 'function') {
+    (window as any).releaseCoconutTakeover(e, 'boss');
+  }
   if (e.isBoss || (e as any).isGuardBoss) removeBossSummonedMinions(e); // 2026/12/17: 衛兵ボスの召喚体も残さない
 
   // 2026/12/04 追加(eb): 菌王を倒したら、腐敗させていた仲間は元に戻る
@@ -4334,12 +4353,16 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => {
-        if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
+        if (f.hp > 0 && !(f as any).coconutTaken && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
       });
     }
 
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
+    // 2026/12/24: ボス捕獲時も殻を消し、離脱中の味方を戻してから勝利処理へ進む。
+    if (e.isBoss && typeof (window as any).releaseCoconutTakeover === 'function') {
+      (window as any).releaseCoconutTakeover(e, 'boss');
+    }
     // 2026/12/03 追加(バグ修正の弾・大1): ボスをつかまえたときも、呼んだ敵(分身・召喚された仲間)を消す。
     // 以前は分身すら消えず、雑魚が残ると勝利処理が走らなかった(たおしたときと同じ)。
     if (e.isBoss || (e as any).isGuardBoss) removeBossSummonedMinions(e); // 2026/12/17: 衛兵ボスの召喚体も残さない
@@ -4513,15 +4536,15 @@ const REVIVE_TIERS: ReviveTier[] = [
 
 function renderItemPanel(): void {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  const canUsePotion   = consumables.potion > 0 && !!battleState && fighters.some(f => f.hp > 0 && f.hp < f.maxHp);
+  const canUsePotion   = consumables.potion > 0 && !!battleState && fighters.some(f => f.hp > 0 && !(f as any).coconutTaken && f.hp < f.maxHp);
   const hasFainted     = !!battleState && fighters.some(f => f.hp <= 0);
   const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
   // 上位の復活薬は所持数>0の行だけ出すため、基本薬の個数では縛らない(回復薬の上位行と同じ考え方)
   const canUseReviveTier = !!battleState && hasFainted;
-  const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
+  const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && !(f as any).coconutTaken && (f.mp || 0) < (f.maxMp || 0));
   const canUseMpPotion = consumables.mpPotion > 0 && !!battleState && hasMpToRestore;
   // 完全な復活の薬: たおれた仲間がいるか、誰かのHP/MPが減っていれば使える
-  const needsFullRevive = !!battleState && fighters.some(f => f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0));
+  const needsFullRevive = !!battleState && fighters.some(f => !(f as any).coconutTaken && (f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0)));
   const canUseFullRevivePotion = consumableCount('fullRevivePotion') > 0 && needsFullRevive;
   const itemPanelTitleEl = document.getElementById('item-panel-title');
   if (itemPanelTitleEl) itemPanelTitleEl.textContent = 'アイテム';
@@ -4537,7 +4560,7 @@ function renderItemPanel(): void {
     itemPanelList.innerHTML = `
       ${itemRow('btn-use-potion', '🧪', 'きずぐすり', consumables.potion <= 0 ? 'もっていないよ' : canUsePotion ? `HP +${POTION_HEAL}` : 'みんなHPまんたんだよ', consumables.potion, !canUsePotion)}
       ${POTION_TIERS.slice(1).filter(t => potionCount(t.key) > 0).map(t =>
-        itemRow(`btn-use-${t.key}`, '🧪', t.name, fighters.some(f => f.hp > 0 && f.hp < f.maxHp) ? (t.full ? 'HP全回復' : `HP +${t.heal}`) : 'みんなHPまんたんだよ', potionCount(t.key), !battleState || !fighters.some(f => f.hp > 0 && f.hp < f.maxHp))
+        itemRow(`btn-use-${t.key}`, '🧪', t.name, fighters.some(f => f.hp > 0 && !(f as any).coconutTaken && f.hp < f.maxHp) ? (t.full ? 'HP全回復' : `HP +${t.heal}`) : 'みんなHPまんたんだよ', potionCount(t.key), !battleState || !fighters.some(f => f.hp > 0 && !(f as any).coconutTaken && f.hp < f.maxHp))
       ).join('')}
       ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', consumables.revive <= 0 ? 'もっていないよ' : hasFainted ? `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活` : 'たおれている仲間がいないよ', consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
@@ -4571,7 +4594,7 @@ function openItemTargetSelect(kind: string): void {
   if (!battleState || !activeFighter) return;
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const isRevive = REVIVE_TIERS.some(t => t.key === kind);
-  const candidates = fighters.filter(f => isRevive ? f.hp <= 0 : f.hp > 0);
+  const candidates = fighters.filter(f => isRevive ? f.hp <= 0 : (f.hp > 0 && !(f as any).coconutTaken));
   if (candidates.length === 0) return;
 
   const itemPanelTitleEl = document.getElementById('item-panel-title');
@@ -4658,23 +4681,27 @@ window.performFullRevivePotion = performFullRevivePotion;
 
 async function performFullRevivePotionCore(actor: Fighter | null = null): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  const needsHeal = fighters.some(f => f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0));
+  const needsHeal = fighters.some(f => !(f as any).coconutTaken && (f.hp < f.maxHp || (f.mp || 0) < (f.maxMp || 0)));
   if (!needsHeal) {
     consumables.fullRevivePotion++;
     log('みんな HPもMPも まんたんだった… アイテムは もどってきた！');
     return;
   }
   const revived = fighters.filter(f => f.hp <= 0);
+  const coconutTakenSnapshot = fighters.filter(f => (f as any).coconutTaken)
+    .map(f => ({ f, hp: f.hp, mp: f.mp }));
   revived.forEach(f => { f.chargingSkill = null; f.chargeTargetRef = null; });
   // 既存の全回復(いやしのいずみ・島帰還)と同じ healPartyFully を使う。
   // たおれたなかまも復活し、HP・MPともまんたんになる。
   if (typeof healPartyFully === 'function') healPartyFully();
   else fighters.forEach(f => { f.hp = f.maxHp; f.mp = f.maxMp; });
+  // ココナッツ化で離脱中の味方は回復対象外。HP/MPは離脱時のまま保つ。
+  coconutTakenSnapshot.forEach(({ f, hp, mp }) => { f.hp = hp; f.mp = mp; });
   log('<span style="color:var(--gold); font-weight:bold;">金ぴかの完全な復活の薬で、みんな ふっかつして HPとMPが まんたんになった！</span>');
   const actorModel = actor && typeof window.findModelFor === 'function' ? window.findModelFor(actor) : null;
   const itemMotionStartAt = battleNow();
   if (actorModel && typeof window.triggerItemUseMotion === 'function') window.triggerItemUseMotion(actorModel, !!actor?.isTrainer);
-  fighters.forEach(f => {
+  fighters.filter(f => !(f as any).coconutTaken).forEach(f => {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(f, true);
     const model = (typeof findModelFor === 'function') ? findModelFor(f) : null;
     if (model && revived.includes(f) && typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(model);
@@ -4717,8 +4744,13 @@ async function performPotionHeal(target: Fighter, tier: PotionTier = POTION_TIER
 
 async function performPotionHealCore(target: Fighter, tier: PotionTier = POTION_TIERS[0]!, actor: Fighter | null = null): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  if (target && (target as any).coconutTaken) {
+    consumables[tier.key]++;
+    log(`<b>${escapeHtml(target.name)}</b> は ココナッツに されて 離脱している… アイテムは もどってきた！`);
+    return;
+  }
   if (!target || target.hp <= 0) {
-    const alive = fighters.filter(f => f.hp > 0);
+    const alive = fighters.filter(f => f.hp > 0 && !(f as any).coconutTaken);
     if (alive.length === 0) return;
     target = alive.reduce((a, b) => (a.hp / a.maxHp <= b.hp / b.maxHp ? a : b));
   }
@@ -4844,8 +4876,13 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
 
 async function performMpPotionHealCore(target: Fighter, actor: Fighter | null = null): Promise<void> {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  if (target && (target as any).coconutTaken) {
+    consumables.mpPotion++;
+    log(`<b>${escapeHtml(target.name)}</b> は ココナッツに されて 離脱している… アイテムは もどってきた！`);
+    return;
+  }
   if (!target || target.hp <= 0) {
-    const alive = fighters.filter(f => f.hp > 0);
+    const alive = fighters.filter(f => f.hp > 0 && !(f as any).coconutTaken);
     if (alive.length === 0) return;
     target = alive.reduce((a, b) => (a.mp / a.maxMp <= b.mp / b.maxMp ? a : b));
   }

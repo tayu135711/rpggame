@@ -14573,7 +14573,12 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     baseTypeName: baseType.name,
     assetEnhanceOpts: { outlineColor: 0x2d2030, outlineScale: 1.02, accentColor: bossAccent, accentIntensity: 0.68 },
     assetNormalize: { height: effectiveFieldTargetHeight, span: effectiveFieldMaxSpan, markerScale: 2.3 },
-    hp: bossType.baseHp, maxHp: bossType.baseHp,
+    // 2026/12/24: ココナッツ大将軍は第1形態HPを最大HPの80%から始める。
+    // 最大HP自体は現行569のままにし、HP0後の25%復帰と合わせて総HP約105%にする。
+    // boost付き(ボスラッシュ・無限の島)やステージ3以外では第2形態を出さないため満タン。
+    hp: (enemyTypeIdx === 13 && currentStageNo === 3 && !boost)
+      ? Math.max(1, Math.round(bossType.baseHp * 0.8)) : bossType.baseHp,
+    maxHp: bossType.baseHp,
     alive: true, isBoss: true, isGuardBoss: true,
     enemyTypeIdx,
     wasChasing: false,

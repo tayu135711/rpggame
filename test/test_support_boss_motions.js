@@ -428,7 +428,7 @@ check('ボスの待機の種類がある(10種類)',
 check('主なボスの待機の種類が決まっている',
   STYLES['バースデーケーキ王'] === 'stomp' && STYLES['カニロード'] === 'snap'
     && STYLES['海の精霊'] === 'float' && STYLES['溶岩ステーキ王'] === 'flare'
-    && STYLES['ココナッツ大将軍'] === 'stomp' && STYLES['マロンライダー'] === 'gallop'
+    && STYLES['ココナッツ大将軍'] === 'sway' // 2026/12/24 ヤシ姿は足が無いので踏み鳴らさず揺れる && STYLES['マロンライダー'] === 'gallop'
     && STYLES['カビカビ船長'] === 'wobble' && STYLES['うに大王'] === 'turn'
     && STYLES['おにぎりロード'] === 'lord'
     && STYLES['のこりび菌王'] === 'ember'); // 2026/12/04: 最終形態は専用の ember(溶岩ステーキ王の flare とは別)

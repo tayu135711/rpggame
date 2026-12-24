@@ -253,6 +253,8 @@ interface BossPhase2Config {
   phase2BuildName?: string;
   /** 第2形態の防御倍率(受けるダメージ×この値)。未設定は防御変化なし (2026/12/13 追加) */
   defMult?: number;
+  /** 第1形態の開始HP割合(最大HP比)。未設定は満タン (2026/12/24 ココナッツ大将軍) */
+  phase1HpPct?: number;
 }
 
 /* ---- 迷路パラメータ ---- */
@@ -3679,7 +3681,7 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
   },
   'ココナッツ大将軍': {
     attack: ['みよ！ この かたい からを！', 'ずっしり おもい いちげきだ！'],
-    skill: ['ころがって すすむぞ！ どけどけ！'],
+    skill: ['ゆれて すすむぞ！ どけどけ！'],
     ultimate: ['そらから ココナッツを おとすぞ！！'],
   },
   'ケガ二マン': {
@@ -4142,6 +4144,28 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
   // 2026/12/08 変更: 道中のボスの第2形態は廃止し、最終ボス(のこりび菌王)だけに残した。
   // 旧設定(羊羹将軍・ココナッツ大将軍・うに大王・カニロード・おにぎりロード・
   // マロンライダー・龍のひげ飴の精)はここから外したため発動しない。
+  // 2026/12/24 追加(ユーザー決定): ココナッツ大将軍だけの名物ギミック。
+  // 第1形態は現行最大HPの80%、HP0で一度だけ25%で復帰し総HP約105%。
+  // 体は染めず、冠の実3個の目だけを濃い赤の斜め睨み目へ差し替える。
+  // 本編ステージ3のみ。EX・ボスラッシュ・協力・PvP・アリーナでは出さない。
+  13: { // ココナッツ大将軍(ステージ3ボス)
+    colorHex: 0x8a5a2a,
+    emissiveHex: 0xc20010,
+    colorIntensity: 0,
+    scaleMult: 1.12,
+    atkMult: 1.1,
+    phase1HpPct: 0.8,
+    reviveHpPct: 0.25,
+    mainStageOnly: 3,
+    phase2BuildName: 'buildCoconutGeneralPhase2',
+    displaySuffix: '（第2形態）',
+    bannerText: 'ココナッツ大将軍 第2形態！',
+    logText: '<b>ココナッツ大将軍の冠の実が、濃い赤の目で睨みつけた……！</b>',
+    phase2MoveName: '怒りのココナッツ落とし',
+    phase2UltimateDesc: '怒りの目をした大きなココナッツを落とす。すばやさを下げ、こんらんさせる',
+    phase2Dialogue: ['ココナッツ大将軍「まだだ……！ 実は、落ちてからが本番だ！」', 'ココナッツ大将軍「みんな、ココナッツになれ！」'],
+    phase2Line: 'まだだ……！ 実は、落ちてからが本番だ！',
+  },
   54: { // のこりび菌王(最終ボス・菌王ビブリオ大王の第3形態)。2026/12/04 追加(eb): 最終形態の覚醒。
     colorHex: 0x1a0a08,
     emissiveHex: 0xff5a1a,

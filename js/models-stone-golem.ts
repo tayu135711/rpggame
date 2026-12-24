@@ -371,7 +371,8 @@ function updateStoneGolemMixer(model: any, elapsedMs: number): void {
     // 咆哮が攻撃前に切れていた。光の寿命1050仮想msに合わせた仮想窓で判定する
     // (elapsedMsは戦闘中battleNowそのもの。戦闘外では光の予告を出さない)。
     const glowAgeMs = (bs && typeof ud.bossChargeGlowAt === 'number') ? elapsedMs - ud.bossChargeGlowAt : -1;
-    const charging = !ud.atkAnim && !ud.bossSkillChargeAnim && !ud.hitAnim
+    // 2026/12/25 修正(周V): 決着後は必殺ため表示を残さず待機クリップへ戻す
+    const charging = !ud.battleEndSettled && !ud.atkAnim && !ud.bossSkillChargeAnim && !ud.hitAnim
       && (!!ud.chargeGlow || ultCharged || (glowAgeMs >= 0 && glowAgeMs < 1200));
     if (charging && played.charge !== 'on') {
       played.charge = 'on';

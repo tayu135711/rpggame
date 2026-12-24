@@ -1817,7 +1817,8 @@ function getStatusOverheadTexture(emoji: string, st?: StatusGrammarState): any |
 function syncStatusGrammarVisual(entity: any, model: any): void {
   if (!model || typeof THREE === 'undefined' || typeof THREE.Group !== 'function') return;
   const st = getStatusGrammarState(entity);
-  const alive = entity && (entity.hp ?? 1) > 0;
+  // 2026/12/25 修正(周V): 決着済みモデルでは状態文法表示を残さない
+  const alive = entity && (entity.hp ?? 1) > 0 && !(model.userData && model.userData.battleEndSettled);
   const existing = model.userData ? model.userData.statusGrammarVisual : null;
   const disposeVisual = (g: any) => {
     if (!g) return;
@@ -1911,6 +1912,8 @@ function syncStatusGrammarVisual(entity: any, model: any): void {
  */
 function applyStatusGrammarPose(mesh: any, tSec: number): void {
   if (!mesh || !mesh.userData) return;
+  // 2026/12/25 修正(周V): 決着済みモデルは中立の待機姿勢のままにする
+  if (mesh.userData.battleEndSettled) return;
   const entity = mesh.userData.fighter || mesh.userData.enemy || null;
   if (!entity) return;
   const st = getStatusGrammarState(entity);
@@ -2166,10 +2169,13 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
   if (typeof THREE === 'undefined' || typeof THREE.Sprite !== 'function') return;
   const model = modelForStatusEntity(entity);
   if (!model || typeof model.add !== 'function' || typeof model.remove !== 'function') return;
+  // 2026/12/25 修正(周V): 決着済みモデルへ頭上アイコンを付け直さない
+  // (状態の残りターンは endBattle まで残るが、もう次の行動は無い)。
+  const battleEndSettled = !!(model.userData && model.userData.battleEndSettled);
   // 2026/12/04 追加: ぼうぎょ中の盾は頭上ではなく目の前に出すので、ここで一緒に更新する
   updateDefendFrontShield(entity, model);
   syncStatusGrammarVisual(entity, model);
-  const emoji = getStatusOverheadEmoji(entity);
+  const emoji = battleEndSettled ? null : getStatusOverheadEmoji(entity);
   const grammarState = getStatusGrammarState(entity);
   const iconKey = emoji ? emoji + '|' + grammarState.key : '';
   const alive = (entity.hp ?? 1) > 0;
@@ -2317,6 +2323,7 @@ function updateDefendFrontShield(entity: any, model: any): void {
   // 2026/12/16 修正: 盾マークは守る実行中だけ出す。コマンド選択中は
   // defending が残っていても出さない(防御効果・カードのバッジは不変)。
   const show = !!entity.defending && (entity.hp ?? 1) > 0
+    && !(model.userData && model.userData.battleEndSettled) // 2026/12/25 修正(周V): 決着後は出さない
     && !!(window as any).isBattleResolving;
   const applyShieldEnv = (shield: any) => (v: number) => {
     if (typeof shield.traverse === 'function') {
@@ -2358,6 +2365,61 @@ function updateDefendFrontShield(entity: any, model: any): void {
   if (model.userData) model.userData.defendFrontShield = shield;
   animateResidentDisplay(shield, 1, applyShieldEnv(shield));
 }
+
+/**
+ * 2026/12/25 追加(周V): 決着時に、そのモデルの常駐表示(防御盾・頭上
+ * アイコン・状態文法の粒)を片付ける。settleBattleEndPoses から呼ぶ。
+ * 状態の残りターン自体は endBattle のリセットまで変えない(表示だけ)。
+ * 再適用側(updateStatusOverheadIcon 等)は battleEndSettled で止まる。
+ */
+function clearBattleEndResidentDisplays(model: any): void {
+  if (!model || !model.userData) return;
+  const shield = model.userData.defendFrontShield || null;
+  if (shield) {
+    model.userData.defendFrontShield = null;
+    const applyShieldEnv = (v: number) => {
+      if (typeof shield.traverse === 'function') {
+        shield.traverse((o: any) => {
+          if (o && o.isMesh && o.material) o.material.opacity = v;
+        });
+      }
+      const ls = typeof shield.userData._layoutScale === 'number' ? shield.userData._layoutScale : 1;
+      const sc = ls * (0.85 + 0.15 * v);
+      if (shield.scale && typeof shield.scale.set === 'function') shield.scale.set(sc, sc, sc);
+    };
+    animateResidentDisplay(shield, 0, applyShieldEnv, () => {
+      removeDefendFrontShieldNode(shield);
+    });
+  }
+  const icon = model.userData.statusOverheadIcon || null;
+  if (icon) {
+    model.userData.statusOverheadIcon = null;
+    model.userData.statusOverheadEmoji = '';
+    const applyIconEnv = (v: number) => {
+      if (icon.material) icon.material.opacity = v;
+      const ls = typeof icon.userData._layoutScale === 'number' ? icon.userData._layoutScale : 1;
+      const sc = ls * (0.7 + 0.3 * v);
+      if (icon.scale && typeof icon.scale.set === 'function') icon.scale.set(sc, sc, 1);
+    };
+    animateResidentDisplay(icon, 0, applyIconEnv, () => {
+      try { model.remove(icon); } catch (e) { /* noop */ }
+      if (icon.material && typeof icon.material.dispose === 'function') {
+        try { icon.material.dispose(); } catch (e) { /* noop */ }
+      }
+    });
+  }
+  const visual = model.userData.statusGrammarVisual || null;
+  if (visual) {
+    model.userData.statusGrammarVisual = null;
+    model.userData.statusGrammarKey = '';
+    try { model.remove(visual); } catch (e) { /* noop */ }
+    if (typeof visual.traverse === 'function') visual.traverse((o: any) => {
+      if (o.geometry && o.geometry.dispose) { try { o.geometry.dispose(); } catch (e) { /* noop */ } }
+      if (o.material && o.material.dispose) { try { o.material.dispose(); } catch (e) { /* noop */ } }
+    });
+  }
+}
+(window as any).clearBattleEndResidentDisplays = clearBattleEndResidentDisplays;
 
 /**
  * 素早さを返す(専用のステータス値は持たず、こうげき力から簡易的に算出する。

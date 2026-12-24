@@ -295,7 +295,8 @@ function updateBehemothMixer(model: any, elapsedMs: number): void {
       && (e.mesh === model || (typeof (window as any).enemyMeshFor === 'function' && (window as any).enemyMeshFor(e) === model))));
     if (ud.hitAnim) played.charge = 'off';
     const glowAgeMs = (bs && typeof ud.bossChargeGlowAt === 'number') ? elapsedMs - ud.bossChargeGlowAt : -1;
-    const charging = !ud.atkAnim && !ud.bossSkillChargeAnim && !ud.hitAnim
+    // 2026/12/25 修正(周V): 決着後は必殺ため表示を残さず待機クリップへ戻す
+    const charging = !ud.battleEndSettled && !ud.atkAnim && !ud.bossSkillChargeAnim && !ud.hitAnim
       && (!!ud.chargeGlow || ultCharged || (glowAgeMs >= 0 && glowAgeMs < 1200));
     if (charging && played.charge !== 'on') {
       played.charge = 'on';

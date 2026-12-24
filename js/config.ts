@@ -3854,7 +3854,7 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
   },
   'ムキムキマン': {
     attack: ['ムキムキパンチだ！', '筋肉は 裏切らない！'],
-    skill: ['タンパク質を もりあげる！'],
+    skill: ['たんぱく質を もりあげる！'],
     ultimate: ['ムキムキフルパワーだ！！'],
   },
   'あおカニ大王': {

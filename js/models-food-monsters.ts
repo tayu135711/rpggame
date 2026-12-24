@@ -64,7 +64,7 @@ const FOOD_MONSTER_DEFS: Record<string, FoodMonsterDef> = {
   tacoFighter:    { url: 'images/models/boss-library/taco-fighter.glb',    height: 1.7, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.07, 1.75, 1.0, 0.01], },
   arepaFighter:   { url: 'images/models/boss-library/arepa-fighter.glb',   height: 1.6, idle: 'Take 001', attack: 'Take 001', hit: 'Take 001', death: 'Take 001', joy: 'Take 001', visualSize: [2.96, 1.69, 1.05, 0.00], },
   hamburguerFighter: { url: 'images/models/boss-library/hamburguer-fighter.glb', height: 1.6, idle: 'HamburguerFigther_Idle_01', attack: 'HamburguerFigther_Idle_01', hit: 'HamburguerFigther_Idle_01', death: 'HamburguerFigther_Idle_01', joy: 'HamburguerFigther_Idle_01', visualSize: [3.66, 1.68, 1.72, -0.01], },
-  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', idleRange: [0, 0.83], attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', visualSize: [3.13, 2.31, 1.54, -0.16], }, // 2026/12/24: 待機クリップ後半(0.83秒以降)で体が伸びて沈むため前半だけを待機にする。足元補正も実測へ
+  pumpkinKnight:  { url: 'images/models/boss-library/pumpkin-knight.glb',  height: 1.7, idle: 'pumpkin pose1', attack: 'Forward', hit: 'Take Hit', death: 'Death', joy: 'Victory Pose', walk: 'Forward', idleRange: [0, 0.83], visualSize: [3.13, 2.31, 1.54, -0.16], }, // 2026/12/24: 待機クリップ後半(0.83秒以降)で体が伸びて沈むため前半だけを待機にする。足元補正も実測へ
   // わたあめおばけ: 実測(Idle 2秒の和集合)で実体が中心 z+1.10・足元 y+0.94
   // 浮いて手前にずれていたため、ルート骨を戻して中心・足元に合わせる。
   // visualSize は中心ずれ修正後の実測(幅2.01・高さ1.67・奥行き1.62・足元0)。

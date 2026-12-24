@@ -3907,14 +3907,15 @@ function renderStagePreviewBossPlate(stageNo: number, show: boolean): void {
 }
 
 // ボス素材の到着待ちで仮姿を撮った場合、少し待って同じステージを選び直し、
-// 本来の姿のシルエットへ撮り直す(最大5回まで)。
+// 本来の姿へ撮り直す。素材の到着が遅い端末でも仮姿のまま固定しないよう、
+// 最大15回(約30秒)まで待つ。
 function scheduleStagePreviewBossRetry(stageNo: number, reselect: () => void): void {
   if ((window as any).__stagePreviewBossPending !== stageNo) return;
   const w = window as any;
   w.__stagePreviewBossRetryCount = (w.__stagePreviewBossRetryStage === stageNo)
     ? (w.__stagePreviewBossRetryCount || 0) + 1 : 1;
   w.__stagePreviewBossRetryStage = stageNo;
-  if (w.__stagePreviewBossRetryCount > 5) return;
+  if (w.__stagePreviewBossRetryCount > 15) return;
   setTimeout(reselect, 2000);
 }
 
@@ -3947,7 +3948,7 @@ function selectStage(st: any, tileEl: any) {
   if (legacyBossWrapEl) legacyBossWrapEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
 
 // 2026/11/09 追加: 各ステージの探索風景ジオラマ(マップ背景 + モンスター2体 + 右側アングルカメラ)
-const stageDioramaUrlCache: Record<number, string> = {};
+const stageDioramaUrlCache: Record<string, string> = {}; // キーは「ステージ:姿/シルエット」
 
 // 各ステージの出現代表モンスター(ENEMY_TYPESのインデックス)
 const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
@@ -4175,9 +4176,60 @@ const STAGE_PREVIEW_CAMERA_CONFIGS: Record<number, StagePreviewCameraConfig> = {
   105: { camPos: [2.8, 1.4, 3.3], lookAt: [0, .6, 0], fov: 35, lightColor: 0xcff4ff, hemiSky: 0x8fd4e8, hemiGround: 0x1e3a44, m1Pos: [.46, 0, .22], m1RotY: -.22, m2Pos: [-.6, 0, -.18], m2RotY: -.14 },
 };
 
+// 2026/12/24 追加(ユーザー指摘): ステージをクリアしたら探索プレビューの
+// ボスは黒いシルエットではなく本来の姿で出す。未クリア・未解放はシルエット。
+// イベント(101〜105)は各イベントのクリア記録で判定する。セーブ形式は不変。
+function isStagePreviewBossRevealed(stageNo: number): boolean {
+  if (stageNo >= 101 && stageNo <= 105) {
+    const garden = typeof (window as any).getEventGardenSaveState === 'function'
+      ? (window as any).getEventGardenSaveState() : null;
+    if (!garden) return false;
+    if (stageNo === 101) return !!(garden.bossCleared || (garden.wreckClears || 0) >= 1);
+    if (stageNo === 102) return (garden.warehouseClears || 0) >= 1;
+    if (stageNo === 103) return (garden.marketClears || 0) >= 1;
+    if (stageNo === 104) return (garden.stationClears || 0) >= 1;
+    return (garden.fishGrudgeClears || 0) >= 1;
+  }
+  return typeof isStageCleared === 'function' && isStageCleared(stageNo);
+}
+
+// 2026/12/24 追加(ユーザー指摘「ちゃんと戦闘の構えをとってくださいね」):
+// 生成直後(クリップ0秒)は直立・Tポーズの素材があるため、戦闘の待機と
+// 同じ経路で少し進めて構えの姿勢で撮る。ファイター系は拳のガード構え
+// (攻撃の溜め)まで進め、手組みモデルは腕を前に構える。
+function poseStagePreviewBoss(model: any): void {
+  try {
+    const ud = model.userData || {};
+    if (ud.fighterPunchBones && typeof (window as any).updateFoodMonsterMixer === 'function') {
+      ud.atkAnim = { start: 0, duration: 1200, type: 'normal', isEnemy: true };
+      for (let ms = 0; ms <= 420; ms += 60) (window as any).updateFoodMonsterMixer(model, ms);
+      delete ud.atkAnim;
+    } else {
+      const mixers = [ud.foodMixer, ud.dragonMixer, ud.golemMixer, ud.behemothMixer];
+      mixers.forEach((mixer: any) => {
+        if (mixer && typeof mixer.update === 'function') {
+          // 戦闘の待機が始まって少し経った姿勢で撮る
+          for (let i = 0; i < 10; i++) mixer.update(0.06);
+        }
+      });
+      if (ud.armL && ud.armR) {
+        // 元の角度に足す(絶対値で上書きすると部品が外れるモデルがある)
+        ud.armL.rotation.x += -0.55;
+        ud.armR.rotation.x += -0.55;
+        ud.armL.rotation.z += -0.25;
+        ud.armR.rotation.z += 0.25;
+      }
+    }
+    // わずかに前へ重心を置き、棒立ちではなく向き合う構えに見せる
+    model.rotation.x += 0.05;
+  } catch (e) { /* 構えが付けられなくても待機姿勢のまま撮る */ }
+}
+
 function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (typeof THREE === 'undefined' || typeof document === 'undefined') return null;
-  if (stageDioramaUrlCache[stageNo]) return stageDioramaUrlCache[stageNo];
+  const revealBoss = isStagePreviewBossRevealed(stageNo);
+  const cacheKey = `${stageNo}:${revealBoss ? 'real' : 'silhouette'}`;
+  if (stageDioramaUrlCache[cacheKey]) return stageDioramaUrlCache[cacheKey];
 
   const enemyTypes = (window as any).ENEMY_TYPES;
   if (!enemyTypes) return null;
@@ -4219,18 +4271,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
     const cfg = STAGE_PREVIEW_CAMERA_CONFIGS[stageNo] || DEFAULT_CAMERA_CONFIG;
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(cfg.fov, width / height, 0.1, 40);
-
-    // ステージごとの右側カメラワーク
-    // 2026/12/09: 実機指摘で「キャラが小さく見える」ため、引きを弱めてキャラを主役に寄せた
-    // (2026/11/17に1.3まで引いていたが、枠が高くなった今は寄せても島の雰囲気が残る)
-    const PULL_BACK = stageNo >= 100 ? 0.9 : 1.08;
-    camera.position.set(
-      cfg.lookAt[0] + (cfg.camPos[0] - cfg.lookAt[0]) * PULL_BACK,
-      cfg.lookAt[1] + (cfg.camPos[1] - cfg.lookAt[1]) * PULL_BACK + 0.1,
-      cfg.lookAt[2] + (cfg.camPos[2] - cfg.lookAt[2]) * PULL_BACK,
-    );
-    camera.lookAt(cfg.lookAt[0], cfg.lookAt[1] + 0.1, cfg.lookAt[2]);
+    // 2026/12/24 変更(ユーザー指摘「シルエットの大きさバラバラじゃない？」):
+    // ステージごとにカメラ距離・角度が違い、同じ表示高さでも小さく・
+    // 見下ろしで潰れて見えるボスがあった。全ステージ共通の目線カメラに
+    // そろえ、ボスがフィールドに立って向き合う構図で撮る。色と光だけ
+    // ステージ設定(cfg)から引き継ぐ。
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 40);
+    camera.position.set(1.05, 1.3, 4.35);
+    camera.lookAt(0, 0.92, 0);
 
     // ステージの世界観に合わせたライティング。強さは戦闘(hemi0.71+sun0.52)・
     // 島(hemi0.78+sun0.48)と同程度にし、白飛びで色が薄くならないようにする
@@ -4264,7 +4312,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     // 全ステージ同じ基準で、遠くの海だけがやわらかくかすむ
     const skyColor = new THREE.Color(theme?.light || '#ffe1bc').lerp(new THREE.Color(theme?.shade || '#c98270'), 0.62);
     renderer.setClearColor(skyColor, 1);
-    scene.fog = new THREE.Fog(skyColor, 12, 30);
+    scene.fog = new THREE.Fog(skyColor, 9, 26);
     // 2026/12/08 改善: 空のグラデーションと島の土台・海で「島」らしく見せる
     try {
       const skyCanvas = document.createElement('canvas');
@@ -4313,25 +4361,22 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     scene.add(floorMesh);
     // ゆかのタイル目地。以前は線が強く、未完成のデバッグ用グリッドのように
     // 見えていたため、ステージの床色を主役にして目地は控えめにする。
+    // 2026/12/24 整理(ユーザー指示「オブジェクトも整理してください」):
+    // 床のタイル目地はデバッグ用グリッドに見えるため置かない。
     const gridLines = new THREE.GridHelper(14, 14, theme?.mortar || '#8b5146', theme?.mortar || '#8b5146');
     gridLines.position.y = 0.002;
     (gridLines.material as any).transparent = true;
-    (gridLines.material as any).opacity = 0.12;
+    (gridLines.material as any).opacity = 0;
+    gridLines.visible = false;
     scene.add(gridLines);
 
     // 背景の壁。以前の高さ2.4の箱壁は、画面の大半を単色で埋めて
     // 「グリッドの部屋」に見せてしまっていた。低い縁石・建物の土台程度にし、
     // 奥の空とランドマークが見える高さへ下げる。
-    const wallGeo = new THREE.BoxGeometry(2.2, 0.72, 0.72);
+    const wallGeo = new THREE.BoxGeometry(2.2, 0.6, 0.72);
     const wallMat = new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.75 });
-    const wallPositions: [number, number, number][] = [
-      [-2.6, 0.36, -2.45],
-      [-0.9, 0.36, -2.9],
-      [0.9, 0.36, -2.9],
-      [2.6, 0.36, -2.45],
-      [-3.4, 0.36, -0.75],
-      [3.4, 0.36, -0.75],
-    ];
+    // 奥の低い縁だけを残し、左右の箱壁はボスと重なるため置かない
+    const wallPositions: [number, number, number][] = []; // 箱壁はベンチに見えるため置かない
     // 低い壁の上に、ステージの差し色のふちどりを置く。
     const capGeo = new THREE.BoxGeometry(2.28, 0.12, 0.8);
     const capMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.6 });
@@ -4340,7 +4385,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       w.position.set(...pos);
       scene.add(w);
       const cap = new THREE.Mesh(capGeo, capMat);
-      cap.position.set(pos[0], pos[1] + 0.36 + 0.06, pos[2]);
+      cap.position.set(pos[0], pos[1] + 0.3 + 0.06, pos[2]);
       scene.add(cap);
     });
 
@@ -4350,14 +4395,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       color: theme?.shade || '#c98270',
       roughness: 0.92,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.18,
     });
-    const route = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.15), routeMat);
+    const route = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5.2), routeMat);
     route.rotation.x = -Math.PI / 2;
     route.position.set(0, 0.006, 0.15);
     scene.add(route);
-    const routeEdgeMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.8, transparent: true, opacity: 0.72 });
-    [-1.18, 1.18].forEach(x => {
+    const routeEdgeMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.8, transparent: true, opacity: 0 }); // 縁の線は散らかるため出さない
+    [-1.72, 1.72].forEach(x => {
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 4.8), routeEdgeMat);
       edge.position.set(x, 0.025, -0.25);
       route.add(edge);
@@ -4394,38 +4439,20 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       addLandmarkBox(x + 0.48, 0.65, z, 0.13, 1.3, 0.13, mat);
       addLandmarkBox(x, 1.25, z, 1.1, 0.14, 0.13, mat);
     };
-    // 1〜16を4つの景観系統に分けつつ、ステージ番号ごとに色は既存テーマから取得する。
-    if ([1, 2, 3, 8, 13].includes(stageNo)) {
-      addLandmarkBox(-1.8, 0.22, -2.25, 0.8, 0.44, 0.5);
-      addLandmarkBox(1.7, 0.18, -2.15, 0.55, 0.35, 0.55, shadeMat);
-      if (stageNo === 2 || stageNo === 13) addLandmarkArch(0, -2.35);
-    } else if ([4, 5, 6, 9].includes(stageNo)) {
-      addLandmarkBox(-1.9, 0.28, -2.25, 0.7, 0.56, 0.7, shadeMat);
-      addLandmarkBox(1.85, 0.34, -2.2, 0.48, 0.68, 0.48);
-      addLandmarkArch(0, -2.45, theme?.accent || '#fff0d4');
-    } else if (stageNo === 10 || stageNo === 11) {
-      addLandmarkArch(0, -2.48, theme?.accent || '#fff0d4');
-      addLandmarkCrystal(-1.7, -2.0);
-      addLandmarkCrystal(1.7, -2.0);
-    } else if (stageNo === 12) {
-      addLandmarkTree(-1.9, -2.2);
-      addLandmarkTree(1.85, -2.15);
-      addLandmarkCrystal(0, -2.35, theme?.light || '#b9e4bc');
+    // 2026/12/24 整理: 背景の小物は左右奥に1つずつだけ置き、中央の
+    // 門・結晶などボスと重なる配置はやめる。島の雰囲気は空・海・地面の
+    // 色と、この左右の目印で伝える。
+    if (stageNo === 12) {
+      addLandmarkTree(-2.9, -2.6);
+      addLandmarkTree(2.9, -2.6);
     } else if (stageNo === 14) {
-      addLandmarkCrystal(-1.7, -2.25, '#dff6ff');
-      addLandmarkCrystal(0, -2.5, '#bde8ff');
-      addLandmarkCrystal(1.7, -2.25, '#dff6ff');
-    } else if (stageNo === 15) {
-      addLandmarkBox(-1.9, 0.2, -2.25, 0.55, 0.4, 0.55, shadeMat);
-      addLandmarkBox(1.8, 0.18, -2.15, 0.75, 0.36, 0.5);
-    } else if (stageNo === 16) {
-      addLandmarkBox(-1.8, 0.5, -2.25, 0.3, 1.0, 0.3, accentMat);
-      addLandmarkBox(1.8, 0.5, -2.25, 0.3, 1.0, 0.3, accentMat);
-      addLandmarkArch(0, -2.42, '#ffd17a');
-    } else {
-      addLandmarkBox(-1.7, 0.3, -2.3, 0.65, 0.6, 0.65, shadeMat);
-      addLandmarkBox(1.7, 0.3, -2.3, 0.65, 0.6, 0.65, accentMat);
+      addLandmarkCrystal(-2.9, -2.6, '#dff6ff');
+      addLandmarkCrystal(2.9, -2.6, '#dff6ff');
+    } else if (stageNo === 10 || stageNo === 11 || stageNo === 16) {
+      addLandmarkBox(-2.9, 0.55, -2.7, 0.22, 1.1, 0.22, accentMat);
+      addLandmarkBox(2.9, 0.55, -2.7, 0.22, 1.1, 0.22, accentMat);
     }
+    // それ以外のステージは奥の低い縁だけにして、小物を置かない
     scene.add(landmark);
 
     // 2026/12/24 変更(ユーザー意見): 探索プレビューはボスだけをデカデカと、
@@ -4437,29 +4464,19 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     if (bossType && typeof bossType.build === 'function') {
       try { bossModel = bossType.build(); } catch (e) { bossModel = null; }
     }
-    if (bossModel) {
-      const measuredBoss = bossModel.userData && bossModel.userData.measuredSize;
-      const bossBox = measuredBoss ? null : new THREE.Box3().setFromObject(bossModel);
-      const bossH = measuredBoss ? measuredBoss.height
-        : Math.max(0.1, bossBox.max.y - bossBox.min.y);
-      const bossW = measuredBoss ? measuredBoss.width
-        : Math.max(0.1, bossBox.max.x - bossBox.min.x);
-      // 高さ2.0を目安に、横に広いボス(クラーケン・カニロード等)は幅3.6で
-      // 頭打ちにして、PC・スマホ横持ちの切り取りでも頭が切れず大きく見える
-      // 大きさにそろえる。
-      const bossScale = Math.min(1.85 / bossH, 3.3 / bossW);
-      bossModel.scale.multiplyScalar(bossScale);
-      bossModel.position.set(0, 0, 0.2);
-      // カメラの方を向く(群れと同じ向きの決め方)
-      bossModel.rotation.y = Math.atan2(camera.position.x - 0, camera.position.z - 0.2);
-      // 黒いシルエット: 全パーツを光・霧の影響を受けない黒一色にする。
-      // 切り抜き(alphaTest)だけ元の材質から引き継ぎ、板が残らないようにする。
-      bossModel.traverse((o: any) => {
+    // 黒いシルエット化(未クリアのみ)。切り抜き(alphaTest)だけ元の材質から
+    // 引き継ぎ、板が残らないようにする。霧は受ける設定にして、フィールドの
+    // 奥行きになじませる(ボスまでの距離ではほぼ効かない)。
+    const toSilhouetteModel = (model: any) => {
+      model.traverse((o: any) => {
         if (!o || !o.isMesh) return;
         o.castShadow = true;
         const toSilhouette = (mat: any) => new THREE.MeshBasicMaterial({
-          color: 0x17121c,
-          fog: false,
+          color: 0x1a1420,
+          fog: true,
+          // 2026/12/24 修正: 骨変形(skinning)を引き継がないと、構えを付けても
+          // bind pose(Tポーズ・胴だけの姿)で描かれてしまう
+          skinning: !!(mat && mat.skinning),
           transparent: !!(mat && mat.transparent),
           opacity: mat && typeof mat.opacity === 'number' ? mat.opacity : 1,
           alphaTest: mat && typeof mat.alphaTest === 'number' ? mat.alphaTest : 0,
@@ -4468,11 +4485,34 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
         });
         o.material = Array.isArray(o.material) ? o.material.map(toSilhouette) : toSilhouette(o.material);
       });
-      // 待機姿勢は生成時に反映済み(mixer.update(0))。ここで余分に進めると
-      // ルート骨が沈む素材があるため、追加の更新はしない。
+    };
+    if (bossModel) {
+      // 戦闘の構えを付けてから大きさを測る(構えで広がった分も含める)
+      poseStagePreviewBoss(bossModel);
+      const measuredBoss = bossModel.userData && bossModel.userData.measuredSize;
+      const bossBox = measuredBoss ? null : new THREE.Box3().setFromObject(bossModel);
+      const bossH = measuredBoss ? measuredBoss.height
+        : Math.max(0.1, bossBox.max.y - bossBox.min.y);
+      const bossW = measuredBoss ? measuredBoss.width
+        : Math.max(0.1, bossBox.max.x - bossBox.min.x);
+      // 2026/12/24 変更(ユーザー指摘): 全ボスの表示高さを2.0にそろえて
+      // デカデカと見せる。横に広いボス(カニロード等)だけ幅4.6で頭打ちにし、
+      // PC・スマホ横持ちの切り取りでも全体が収まる範囲で最大にする。
+      const bossScaleComp = ({ 5: 1.05, 10: 1.1, 12: 1.25, 14: 1.2, 17: 1.15, 101: 1.1, 104: 1.2 } as Record<number, number>)[stageNo] || 1;
+      const bossScale = Math.min(2.0 / bossH, 4.8 / bossW) * bossScaleComp;
+      bossModel.scale.multiplyScalar(bossScale);
+      bossModel.position.set(0, 0, 0);
+      if (!measuredBoss && bossBox) {
+        // 手組みモデルは足元・中心のずれを寄せて地面に立たせる
+        bossModel.position.x = -(bossBox.min.x + bossBox.max.x) / 2 * bossScale;
+        bossModel.position.y = -bossBox.min.y * bossScale;
+        bossModel.position.z = -(bossBox.min.z + bossBox.max.z) / 2 * bossScale;
+      }
+      // カメラへ少し斜めに体を向け、フィールドで向き合う感じにする
+      bossModel.rotation.y = 0.22;
+      bossModel.traverse((o: any) => { if (o && o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      if (!revealBoss) toSilhouetteModel(bossModel);
       scene.add(bossModel);
-      // ボスの頭が枠の切り取りで切れないよう、注視点を少し上げる
-      camera.lookAt(cfg.lookAt[0], cfg.lookAt[1] + 0.45, cfg.lookAt[2]);
     }
 
     // ボスだけを見せるため、代表てきは出さない。ボスの組み立てに失敗した
@@ -4482,6 +4522,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       m1.position.set(...cfg.m1Pos);
       m1.rotation.y = cfg.m1RotY;
       m1.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
+      if (!revealBoss) toSilhouetteModel(m1);
       scene.add(m1);
     }
     const m2 = bossModel ? null : (type2.build ? type2.build() : null);
@@ -4489,6 +4530,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       m2.position.set(...cfg.m2Pos);
       m2.rotation.y = cfg.m2RotY;
       m2.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
+      if (!revealBoss) toSilhouetteModel(m2);
       scene.add(m2);
     }
 
@@ -4513,7 +4555,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
         shadowCz = obj.position.z;
       }
       const r = Math.max(0.2, Math.max(sx, sz) * 0.5 * 0.95);
-      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false }));
+      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
+      blob.scale.set(1, 0.62, 1); // 接地感が出るよう奥行き方向へ潰した楕円影にする
       blob.rotation.x = -Math.PI / 2;
       blob.position.set(shadowCx, 0.012, shadowCz);
       crowd.add(blob);
@@ -4555,19 +4598,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       addBlobShadow(cm);
     });
 
-    const dropColors = [theme?.accent || '#fff0d4', theme?.light || '#ffe1bc', theme?.mortar || '#8b5146'];
-    for (let i = 0; i < 18; i++) {
-      const s = 0.07 + rnd() * 0.1;
-      const drop = new THREE.Mesh(
-        i % 3 === 0 ? new THREE.SphereGeometry(s, 8, 6) : new THREE.BoxGeometry(s * 1.6, s, s * 1.6),
-        new THREE.MeshStandardMaterial({ color: dropColors[i % dropColors.length], roughness: 0.7 }),
-      );
-      const ang = rnd() * Math.PI * 2, rad = 0.7 + rnd() * 2.6;
-      drop.position.set(Math.cos(ang) * rad, s * 0.5, Math.sin(ang) * rad - 0.3);
-      drop.rotation.y = rnd() * Math.PI;
-      crowd.add(drop);
-    }
-
+    // 2026/12/24 整理: 地面の散らかった落ちものは置かない(ボスを主役にする)
     } catch (crowdErr) { console.warn('Stage crowd failed:', crowdErr); }
     renderer.render(scene, camera);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.9); // 背景を塗りつぶしたので、PNGより軽いJPEGで十分
@@ -4577,7 +4608,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const hasAssetFallback = [bossModel, m1, m2].concat(crowd.children).some((m: any) =>
       m && typeof (window as any).isAssetFallbackCapture === 'function'
       && (window as any).isAssetFallbackCapture(m));
-    if (!hasAssetFallback) stageDioramaUrlCache[stageNo] = dataUrl;
+    if (!hasAssetFallback) stageDioramaUrlCache[cacheKey] = dataUrl;
     // ボス素材がまだ届いていない仮姿(卵型)で撮れたら、呼び出し側に知らせて
     // 素材到着後に撮り直してもらう。シルエットでも仮姿のまま固定しない。
     (window as any).__stagePreviewBossPending = hasAssetFallback ? stageNo : null;

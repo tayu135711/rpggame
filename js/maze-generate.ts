@@ -8419,6 +8419,8 @@ function spawnSillyMimic(x: number, z: number): void {
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, 'あほなミミック');
   mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/24 修正: 基準倍率を控えないと共通表示が約1.0へ戻していた。
+  mesh.userData.baseScale = 1.25;
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true, '?', 0x7dd7ff);
@@ -13937,7 +13939,12 @@ if (typeof window !== 'undefined') (window as any).updateAlertMarkerFade = updat
  * 戻り値: scale(付けた倍率)・height(正規化後の実効身長)・topY(素モデルの頭のy)。
  */
 function normalizeFieldBossMesh(mesh: any, targetHeight: number, maxSpan: number): { scale: number; height: number; topY: number } {
-  const bounds = new THREE.Box3().setFromObject(mesh);
+  // 2026/12/24 修正: 接地影(本体幅の約1.15倍)・光輪・輪郭を含めて測ると
+  // measuredSize の無いボスが約13%小さく潰れていた。本体だけの箱で測る
+  // (目標寸法は不変)。
+  const bounds = (typeof equipmentBodyLocalBox === 'function')
+    ? equipmentBodyLocalBox(mesh)
+    : new THREE.Box3().setFromObject(mesh);
   // 2026/12/19 サイズ感点検: 素材ボスは待機中の実測寸法(measuredSize)を優先する。
   // bind pose 箱基準だとジンジャーブレッド将軍がフィールド高さ1.14(主人公1.22より小さい)、
   // わたあめおばけ/パンプキンナイトが4.6/4.25と目標3.6を大きく超えていた。

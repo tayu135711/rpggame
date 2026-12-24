@@ -112,16 +112,23 @@ function buildAltarGateBoss(exIdx: number, revealed: boolean): any | null {
   // どのボスも同じくらいの高さ(1.7)・幅(2.0以内)に収めて、鳥居の中に立たせる
   // 2026/12/23 最終点検: 素材ボスは実測寸法(measuredSize)を優先する。
   // bind箱基準だとクラーケン等が鳥居幅を超え、足元も沈む。
-  const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
+  // 2026/12/24 修正: 接地影・輪郭を含めて測ると measuredSize の無いボスが
+  // 約13%小さくなっていた。本体だけの箱で測り、中心・足元も本体基準にする
+  // (目標寸法1.7/2.0は不変)。
+  const bodyBox = (typeof equipmentBodyLocalBox === 'function')
+    ? equipmentBodyLocalBox(mesh)
+    : new THREE.Box3().setFromObject(mesh);
+  const size = bodyBox.getSize(new THREE.Vector3());
   const measured = mesh.userData && mesh.userData.measuredSize;
-  let centerX = 0;
-  let bottomY: number | null = null;
+  let centerX = (bodyBox.min.x + bodyBox.max.x) / 2;
+  let bottomY: number | null = bodyBox.min.y;
   if (measured) {
     size.set(measured.width, measured.height, measured.depth);
     centerX = measured.centerX || 0;
     bottomY = measured.bottom;
   }
-  const k = Math.min(1.7 / Math.max(0.01, size.y), 2.0 / Math.max(0.01, size.x));
+  const initScale = mesh.scale.x || 1;
+  const k = Math.min(1.7 / Math.max(0.01, size.y * initScale), 2.0 / Math.max(0.01, size.x * initScale));
   mesh.scale.multiplyScalar(k);
   // 2026/12/24 修正(リリース前チェック): 待機クリップ・呼吸を進める
   // updateCharacterPresentation が enhance 時点の倍率(ほぼ1)へ戻さないよう、
@@ -130,13 +137,13 @@ function buildAltarGateBoss(exIdx: number, revealed: boolean): any | null {
   mesh.userData.baseScale = mesh.scale.x;
   let altarSwayAmp = 0.7;
   while (altarSwayAmp > 0
-    && (size.x * k * Math.cos(altarSwayAmp) + size.z * k * Math.sin(altarSwayAmp)) > 2.0) {
+    && (size.x * initScale * k * Math.cos(altarSwayAmp) + size.z * initScale * k * Math.sin(altarSwayAmp)) > 2.0) {
     altarSwayAmp -= 0.05;
   }
   mesh.userData.altarSwayAmp = Math.max(0, altarSwayAmp);
   if (bottomY !== null) {
-    mesh.position.x = -centerX * k;
-    mesh.position.y = 0.1 - bottomY * k;
+    mesh.position.x = -centerX * mesh.scale.x;
+    mesh.position.y = 0.1 - bottomY * mesh.scale.x;
   } else {
     const box = new THREE.Box3().setFromObject(mesh);
     mesh.position.y = 0.1 - box.min.y;

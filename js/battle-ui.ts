@@ -4499,6 +4499,11 @@ function resumeExplorationBgm(): void {
     if ((window as any).dragonBossActive === true && typeof window.getBossBgmForBattle === 'function') {
       window.playBgm(window.getBossBgmForBattle(currentStageNo ?? 16, 81));
     } else if (typeof window.getBossBgm === 'function') window.playBgm(window.getBossBgm(currentStageNo ?? 1));
+  } else if (currentStageNo === 18 && typeof (window as any).getInfiniteExplorationBgm === 'function'
+    && (window as any).getInfiniteExplorationBgm()) {
+    // 2026/12/24 修正: 無限の島(18)は現在階のテーマ曲へ戻す(stage18未登録で
+    // stage1曲へ落ちていた)。
+    window.playBgm((window as any).getInfiniteExplorationBgm());
   } else {
     if (typeof window.getStageBgm === 'function') window.playBgm(window.getStageBgm(currentStageNo ?? 1));
   }

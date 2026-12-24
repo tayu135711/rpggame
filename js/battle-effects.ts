@@ -2277,8 +2277,10 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   14: { caption: '冷たい光の中、キーンとひめが現れる', element: 'light', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 0, startY: 1.1, startZ: 0.2, turn: -0.2, motion: 'float', flash: '#e6d9a8', flashPeak: 0.24, shake: 0.06 },
   15: { caption: '乾いた風の中、パンプキンナイトが立つ', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: 0.3, motion: 'wake', flash: '#d9c48a', flashPeak: 0.26, shake: 0.08 },
   16: { caption: '龍の谷の熱に、わたあめおばけが現れる', element: 'fire', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.03, startX: 0, startY: -1.2, startZ: 1.0, turn: 0.4, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
+  17: { caption: '船乗りの体に巣くった寄生虫、寄生虫ビブリオが姿を現す', element: 'dark', duration: 2300, cameraDistance: 5.4, cameraHeight: 1.35, startScale: 0.05, startX: 0, startY: -0.6, startZ: 0.8, turn: 0.35, motion: 'deep', flash: '#2a1438', flashPeak: 0.36, shake: 0.1 },
   101: { caption: 'カビた難破船に、カビカビ船長が現れる', element: 'fire', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: -0.9, startY: -0.2, startZ: 0.7, turn: 0.35, motion: 'surge', flash: '#8a5a3a', flashPeak: 0.28, shake: 0.08 },
   102: { caption: '忘れられた倉庫で、たな卸し大佐が現れる', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.9, startZ: 0.4, turn: -0.3, motion: 'deep', flash: '#c8b890', flashPeak: 0.24, shake: 0.06 },
+  103: { caption: '焼きたての香りを守る元帥、ねむたげフランスパン元帥が姿を現す', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.2, startZ: 0.5, turn: -0.25, motion: 'wake', flash: '#c89a5a', flashPeak: 0.24, shake: 0.06 },
   104: { caption: '星くずの宇宙に、冷凍庫の番人が現れる', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 1.0, startY: 0.4, startZ: 0.5, turn: -0.5, motion: 'sweep', flash: '#3a6d99', flashPeak: 0.3, shake: 0.08 },
   105: { caption: 'うらみの海溝から、あおカニ大王が迫る', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 1.0, turn: 0.3, motion: 'surge', flash: '#2c637c', flashPeak: 0.28, shake: 0.09 },
 };
@@ -9507,7 +9509,9 @@ function updateAttackMotions() {
             mesh.position.y = (1 - tp) * 0.32;
             mesh.position.z = a.baseZ + a.dir.z * (1 - tp) * 0.35;
             mesh.position.x = a.baseX + a.dir.x * (1 - tp) * 0.35;
-            mesh.rotation.x = -0.12 + (1 - tp) * 0.22;
+            // 2026/12/24 修正: 収まる側は開始0.10(=-0.12+0.22)から0へ連続に戻す。
+            // 旧式は終わりで-0.12になり、終了時の0へ0.12rad跳んでいた。
+            mesh.rotation.x = (1 - tp) * 0.10;
             const s = baseScale * (0.9 + (1 - tp) * 0.14 + tp * 0.1);
             mesh.scale.set(s * (1.1 - tp * 0.1), s * (1.02 + (1 - tp) * 0.08), s * (1.1 - tp * 0.1));
           }
@@ -10906,7 +10910,17 @@ function animateBossPhase2Scale(mesh: BattleObject3DLike, fromScale: number, toS
   let peakDone = false;
   (function animate() {
     // 戦闘が終わっていたら止める(次の戦闘のモデルに触らない)
-    if (!window.battleState || enemy.alive === false || !enemy.isPhase2) return;
+    if (!window.battleState || enemy.alive === false || !enemy.isPhase2) {
+      // 2026/12/24 修正: 中断時点でモデルがまだ場に残っているなら、拡大途中の
+      // 中途半端な大きさで止めず第2形態の基準へ確定する。破棄済み(parent無し)は触らない。
+      if ((mesh as any).parent) {
+        mesh.userData.baseScale = toScale;
+        if (typeof (window as any).relayoutStatusOverheadForModel === 'function') {
+          (window as any).relayoutStatusOverheadForModel(mesh);
+        }
+      }
+      return;
+    }
     const t = Math.min(1, (battleNow() - start) / duration);
     // ため(0〜0.3: 少し縮む) → 成長(0.3〜1: 跳ねて大きくなる)
     let s: number;

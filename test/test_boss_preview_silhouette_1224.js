@@ -51,6 +51,16 @@ check('キャッシュが姿/シルエットで分かれる', fn.includes("revea
 check('床の目地を出さない', fn.includes('gridLines.visible = false'));
 check('地面の落ちものを散らさない', !fn.includes('dropColors'));
 check('中央の門ランドマークを置かない', !fn.includes('addLandmarkArch(0,'));
+// 2026/12/24 ユーザー感想「背景殺風景すぎない？」: 島らしい背景を戻すが
+// ボスと重なる中央の小物は戻さない
+check('島の上面は丸く、海と縁が見える', fn.includes('new THREE.CircleGeometry(5.4, 40)')
+  && fn.includes('new THREE.RingGeometry(5.05, 5.42, 40)') && fn.includes('sea.position.y = -0.55'));
+check('奥の島影と空の雲・太陽/月がある', fn.includes('奥の島影(丘の稜線)') && fn.includes('cloudMat')
+  && fn.includes('darkSky'));
+check('ステージ別の目印を左右奥に置く', fn.includes('sideSpots') && fn.includes('wallShape')
+  && fn.includes('addTree') && fn.includes('addTower') && fn.includes('addHouse'));
+check('目印は中央(|x|<2.6)を空ける', fn.includes('[-3.55, -2.9, 1.15], [3.55, -2.9, 1.15]'));
+check('地面の模様と飛び石は左右だけ', fn.includes('patchMat') && fn.includes('[-1.62, 1.62]'));
 check('接地の楕円影がある', fn.includes('blob.scale.set(1, 0.62, 1)') && fn.includes('opacity: 0.28'));
 check('シルエットが霧を受けて奥行きになじむ', fn.includes('fog: true,'));
 check('シルエット材質が骨変形を引き継ぐ(構えが描かれる)', fn.includes('skinning: !!(mat && mat.skinning)'));

@@ -89,7 +89,7 @@ check('海賊は海の敵船に移設されている', sailingSrcVis.includes('S
 }
 
 console.log('--- イベントステージの見せ方 ---');
-check('未解放のカードは説明と解放条件だけが見える(敵名なし)', /event\.desc\}<br>🔒/.test(stageSrc) && !stageSrc.includes('出現: ${event.enemies}'));
+check('未解放のカードは？？？と解放条件だけが見える(実名・説明・敵名なし)', stageSrc.includes('<div class="stage-item-text">？？？</div><small>🔒 ${getEventStageUnlockHint(event.no)}</small>') && !stageSrc.includes('出現: ${event.enemies}'));
 check('未解放のカードでも解放条件が見える', stageSrc.includes('getEventStageUnlockHint(event.no)'));
 check('未解放のカードにインラインの style が無い(CSSの直書きなし)', !/style=/.test(stageSrc.match(/card\.innerHTML = unlocked[\s\S]*?`;/g)?.[0] || ''));
 check('解放通知の関数がある', /function checkEventStageUnlockNotice/.test(stageSrc));

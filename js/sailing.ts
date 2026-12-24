@@ -4960,15 +4960,27 @@ function decorateSailIslandExtras(port: SailPortDef, g: any): void {
       break;
     }
     case 3: {
-      // フルーツパーラーのしま: 大きなメロンとジュースの旗
-      const melon = new THREE.Mesh(new THREE.SphereGeometry(1.25, 10, 8), sailMat(0x9ede55));
-      melon.scale.set(1, 0.85, 1);
-      melon.position.set(-4.2, 0.85, -3.0);
-      g.add(melon);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 5), sailMat(0x4e7a2e));
-      stem.position.set(-4.2, 2.05, -3.0);
-      stem.rotation.z = 0.4;
-      g.add(stem);
+      // フルーツパーラーのしま: 大きなヤシの木とジュースの旗
+      // loop8: ボスがココナッツ大将軍へ置き換わったため、島の目印も
+      // 旧メロン造形からヤシの木(幹+葉+茶色い実)へ差し替える。位置は同じ。
+      const palmTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 2.3, 7), sailMat(0x8a6a44));
+      palmTrunk.position.set(-4.2, 1.15, -3.0);
+      palmTrunk.rotation.z = 0.08;
+      g.add(palmTrunk);
+      for (let i = 0; i < 7; i++) {
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.34, 1.9, 5), sailMat(0x3f9e4d));
+        const ang = (i / 7) * Math.PI * 2;
+        leaf.scale.set(1, 1, 0.28);
+        leaf.position.set(-4.2 + Math.cos(ang) * 0.72, 2.55, -3.0 + Math.sin(ang) * 0.72);
+        leaf.rotation.set(Math.sin(ang) * 1.15, -ang, -Math.cos(ang) * 1.15);
+        g.add(leaf);
+      }
+      ([[-0.42, 0.1], [0.4, 0.22], [0.02, -0.42]] as Array<[number, number]>).forEach(([dx, dz]) => {
+        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.42, 9, 8), sailMat(0x8a5a33));
+        nut.scale.set(1, 0.92, 1);
+        nut.position.set(-4.2 + dx, 2.05, -3.0 + dz);
+        g.add(nut);
+      });
       sailFlagPole(g, 5.2, 3.4, 0xff9d2e);
       sailFlagPole(g, -5.4, 2.6, 0xe33e4e);
       sailTree(g, 5.4, -3.2, 0x8a5a2b, 0x6fbf4a, 1.35);

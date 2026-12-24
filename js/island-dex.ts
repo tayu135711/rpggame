@@ -3860,6 +3860,7 @@ let _viewerModelWrapper: any = null;
 let _viewerConfig: Dex3DViewerConfig | null = null; // 素材到着時の作り直し用
 let _viewerAnimId: number | null = null;
 let _viewerAutoRotate = true;
+let _viewerAutoRotateBeforeExpiry: boolean | null = null; // loop8: 期限探しで止めた自動回転を閉じたら戻す
 let _viewerReducedMotion = false; // loop57島: reducedでは自動回転・呼吸・まばたきを止める(押したアクションだけ進める)
 let _viewerAction: 'idle' | 'attack' | 'happy' = 'idle'; // 2026/12/17: 「まばたき」ボタンはユーザー要望で削除(待機中の自動まばたきは維持)
 let _viewerActionStartTime = 0;
@@ -4303,11 +4304,17 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
     _targetCenter.y += lift * 0.72;
     const printMesh = makeExpiryPrintLabelMesh(config.expiryFighter, size);
     if (printMesh) { printMesh.position.y += lift; _viewerModelWrapper.add(printMesh); }
+    if (_viewerAutoRotateBeforeExpiry === null) _viewerAutoRotateBeforeExpiry = _viewerAutoRotate;
     _viewerAutoRotate = false;
     if (dexViewerAutoRotateBtn) dexViewerAutoRotateBtn.textContent = '自動回転：オフ';
     setupFridgeExpiryViewerBar(config.expiryFighter);
   } else {
     teardownFridgeExpiryViewerBar();
+    if (_viewerAutoRotateBeforeExpiry !== null) {
+      _viewerAutoRotate = _viewerAutoRotateBeforeExpiry;
+      _viewerAutoRotateBeforeExpiry = null;
+      if (dexViewerAutoRotateBtn) dexViewerAutoRotateBtn.textContent = `自動回転：${_viewerAutoRotate ? 'オン' : 'オフ'}`;
+    }
   }
 
   // 表示
@@ -4501,6 +4508,12 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
 
 function closeDex3DViewer() {
   teardownFridgeExpiryViewerBar();
+  // loop8: 期限探しで止めた自動回転は、閉じたら元の設定へ戻す
+  if (_viewerAutoRotateBeforeExpiry !== null) {
+    _viewerAutoRotate = _viewerAutoRotateBeforeExpiry;
+    _viewerAutoRotateBeforeExpiry = null;
+    if (dexViewerAutoRotateBtn) dexViewerAutoRotateBtn.textContent = `自動回転：${_viewerAutoRotate ? 'オン' : 'オフ'}`;
+  }
   _viewerConfig = null;
   _viewerPointers.clear();
   _isDragging = false;
@@ -4577,6 +4590,7 @@ if (dexViewerCloseBtn) dexViewerCloseBtn.addEventListener('click', closeDex3DVie
 if (dexViewerAutoRotateBtn) {
   dexViewerAutoRotateBtn.addEventListener('click', () => {
     _viewerAutoRotate = !_viewerAutoRotate;
+    _viewerAutoRotateBeforeExpiry = null; // loop8: 手で切り替えたらそれを新しい設定にする
     dexViewerAutoRotateBtn.textContent = `自動回転：${_viewerAutoRotate ? 'オン' : 'オフ'}`;
   });
 }

@@ -3353,6 +3353,7 @@ function placeBattleModels(): void {
     '目覚めのまるパンファイター', '黄金バーガーファイター', '黄金パンプキンナイト', '虹色わたあめおばけ',
     'カニロード', '真紅のカニロード', // 2026/12/21 Animated Crab 置き換え
     'おこげ龍', 'おにぎりロード', 'ココナッツ大将軍', // loop7: アリーナでもボス級の大きさ・扱いにする
+    '黄金おにぎりロード', '大将軍ココナッツ', // loop8: 進化形も漏らさない(進化形だけ通常敵サイズに落ちていた)
   ]);
   // 敵モデル
   if (battleState && battleState.enemies) {
@@ -3400,7 +3401,9 @@ function placeBattleModels(): void {
         .replace('黄金バーガーファイター', 'バーガーファイター')
         .replace('黄金パンプキンナイト', 'パンプキンナイト')
         .replace('虹色わたあめおばけ', 'わたあめおばけ')
-        .replace('真紅のカニロード', 'カニロード') : '';
+        .replace('真紅のカニロード', 'カニロード')
+        .replace('大将軍ココナッツ', 'ココナッツ大将軍')
+        .replace('黄金おにぎりロード', 'おにぎりロード') : ''; // loop8: 進化形は素名で高さ表を引く
       const librarySpanCap = e.type ? LIBRARY_BOSS_SPAN_CAP[libraryBossBaseName] : undefined;
       const isBurgerBoss = !!e.type && libraryBossBaseName === 'バーガーファイター';
       // 2026/12/16 変更: ボス級でも足元のアクセント光輪を付けない。
@@ -3412,7 +3415,7 @@ function placeBattleModels(): void {
       const rawHeight = measured ? measured.height : bounds.max.y - bounds.min.y;
       // 2026/12/03 追加: ステージ11のおにぎりロードだけ巨大化する(上の定数を参照)。
       // 捕獲して味方になった場合や、フィールドの通常敵としては大きくしない。
-      const isGiantBoss = isBossType && !!(e.isBoss || e.isArenaBattle) && !!e.type && (e.type.name === 'おにぎりロード' || libraryBossBaseName === 'バーガーファイター');
+      const isGiantBoss = isBossType && !!(e.isBoss || e.isArenaBattle) && !!e.type && (libraryBossBaseName === 'おにぎりロード' || libraryBossBaseName === 'バーガーファイター'); // loop8: 黄金おにぎりロードも巨大化する
       // 2026/12/13追加: 裏ボスおこげ龍も巨大化する(長い胴体が通常ボスの
       // 幅上限で潰れて小さく見えるため)。カメラの引きは isGiantBoss 経由。
       const isDragonBoss = isBossType && !!e.type && e.type.name === (window.DRAGON_TYPE_NAME || 'おこげ龍');

@@ -1786,7 +1786,7 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.formColor = TRAINER.form === 'human'
       ? ((typeof data.trainer.formColor === 'number' && Number.isFinite(data.trainer.formColor)) ? Math.max(0, Math.min(15, Math.floor(data.trainer.formColor))) : 0)
       : 0;
-    TRAINER._iconUrl = null; // 読み込んだ見た目でアイコンを作り直す
+    TRAINER._iconUrl = null; TRAINER._portraitUrl = null; TRAINER._statusPreviewUrl = null; // loop8: 読み込んだ見た目でアイコン・編成・ステータス画像を作り直す
     if (typeof window.applyBlockyHeroToPlayers === 'function') window.applyBlockyHeroToPlayers(); // 3Dモデルの見た目(絵)を読み込んで、主人公を作り直す
     // 2026/12/03 修正(小バグS4): トレーナーの数値も型チェックする。壊れたセーブで
     // undefined / NaN が入ると主人公のHP・攻撃力が壊れる。無効な値は現在の値・既定値にフォールバックする。

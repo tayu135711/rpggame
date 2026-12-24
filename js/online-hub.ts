@@ -2560,7 +2560,7 @@ isTrainer: true, form: 'human', skin: v.skin, appearance: v.appearance, gender: 
 equips: { '頭': null, '服': null, '足': null },
 };
 const url = String(w.getPartyPortraitUrl(fighterLike) || '');
-if (url) onlineArenaPodiumCharCache[key] = url;
+if (url && (fighterLike as any)._portraitUrl === url) onlineArenaPodiumCharCache[key] = url; // loop12: 素材未到着の仮姿を固定しない
 return url;
 } catch (err) {
 return '';

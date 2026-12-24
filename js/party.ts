@@ -965,7 +965,7 @@ const _portraitCamera = new THREE.PerspectiveCamera(28, 192 / 320, 0.1, 60); // 
 function isAssetFallbackCapture(model: any): boolean {
   const ud = model && model.userData;
   if (!ud) return false;
-  return !!((ud.isDragonKing && ud.dragonFallback) || ud.isStoneGolemFallback || ud.assetFallbackPending);
+  return !!((ud.isDragonKing && ud.dragonFallback) || ud.isStoneGolemFallback || ud.assetFallbackPending || ud.blockyTexturePending); // loop12: ブロック絵未到着の撮影も固定しない
 }
 
 /**

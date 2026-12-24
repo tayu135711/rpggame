@@ -3537,6 +3537,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   previewHero?.classList.toggle('stage-preview-locked', !unlocked);
   const setText = (id: string, value: string) => { const el = document.getElementById(id); if (el) el.textContent = value; };
   setText('stage-detail-name', unlocked ? `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}` : '？？？');
+  renderStagePreviewBossPlate(stageNo, unlocked && stageNo !== 106);
   setText('stage-detail-stamina-cost', `${typeof stamina === 'number' ? stamina : 0} / ${typeof MAX_STAMINA !== 'undefined' ? MAX_STAMINA : 3}`);
   // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
@@ -3602,6 +3603,9 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   btnDepart.disabled = !unlocked || !openToday;
   updateDepartStomachState(unlocked && openToday);
   markStageDetailSwitched(`event:${stageNo}:${unlocked}:${openToday}`); // loop55島
+  scheduleStagePreviewBossRetry(stageNo, () => {
+    if (selectedEventStage && selectedEventStageNo === stageNo) selectDirectEventStage(stageNo, tileEl);
+  });
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
@@ -3871,6 +3875,44 @@ function updateDepartStomachState(canDepart: boolean): void {
   const empty = canDepart && typeof stamina !== 'undefined' && stamina <= 0;
   if (noteEl) noteEl.style.display = empty ? 'block' : 'none';
   btnDepart.classList.toggle('stomach-empty', empty);
+}
+
+// 2026/12/24 追加(ユーザー意見): 島の探索プレビューでボスをデカデカと見せる。
+// ボスの種族は STAGE_BOSS_TYPE_IDX を正とし、表に無いステージ11(バーガー
+// ファイター直接配置)だけ補う。ステージ10(証の祭壇)は単独ボスがいない
+// ため null。素材そのままの原則は守り、色・顔・記号は足さない。
+function getStagePreviewBossIdx(stageNo: number): number | null {
+  const map = (window as any).STAGE_BOSS_TYPE_IDX as Record<number, number> | undefined;
+  const idx = map ? map[stageNo] : undefined;
+  if (typeof idx === 'number') return idx;
+  if (stageNo === 11) return 95; // バーガーファイター
+  return null;
+}
+function getStagePreviewBossName(stageNo: number): string {
+  const idx = getStagePreviewBossIdx(stageNo);
+  if (idx === null) return '';
+  const types = (window as any).ENEMY_TYPES as any[] | undefined;
+  return types && types[idx] ? String(types[idx].name || '') : '';
+}
+// プレビュー下部の札に「ボス：○○」を出す。未解放・未発見では伏せる。
+function renderStagePreviewBossPlate(stageNo: number, show: boolean): void {
+  const el = document.getElementById('stage-detail-boss-name');
+  if (!el) return;
+  const name = show ? getStagePreviewBossName(stageNo) : '';
+  el.textContent = name ? `ボス：${name}` : '';
+  el.style.display = name ? '' : 'none';
+}
+
+// ボス素材の到着待ちで仮姿を撮った場合、少し待って同じステージを選び直し、
+// 本来の姿のシルエットへ撮り直す(最大5回まで)。
+function scheduleStagePreviewBossRetry(stageNo: number, reselect: () => void): void {
+  if ((window as any).__stagePreviewBossPending !== stageNo) return;
+  const w = window as any;
+  w.__stagePreviewBossRetryCount = (w.__stagePreviewBossRetryStage === stageNo)
+    ? (w.__stagePreviewBossRetryCount || 0) + 1 : 1;
+  w.__stagePreviewBossRetryStage = stageNo;
+  if (w.__stagePreviewBossRetryCount > 5) return;
+  setTimeout(reselect, 2000);
 }
 
 function selectStage(st: any, tileEl: any) {
@@ -4161,12 +4203,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     dioramaRenderer = renderer;
     renderer.setSize(width, height);
-    // 2026/12/08 改善: 影とトーンマッピングで島の立体感を出す
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
-    renderer.outputEncoding = THREE.sRGBEncoding;
+    // 2026/12/24 修正(ユーザー指摘「色も変じゃない？」): ここだけ
+    // ACESFilmic + sRGBEncoding で、戦闘・島(LinearEncoding + NoToneMapping)
+    // と色の出方が違い、白っぽく薄く見えていた。本編と同じ設定にそろえる。
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.outputEncoding = THREE.LinearEncoding;
     // 2026/12/03 追加(cu): 撮影中だけ台帳に載せる(ロスト時の数表示用)。撮り終わったら外す。
     if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('ジオラマ', canvas);
 
@@ -4185,10 +4229,12 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     );
     camera.lookAt(cfg.lookAt[0], cfg.lookAt[1] + 0.1, cfg.lookAt[2]);
 
-    // ステージの世界観に合わせたライティング
-    const hemi = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, stageNo >= 100 ? 1.55 : 1.25);
+    // ステージの世界観に合わせたライティング。強さは戦闘(hemi0.71+sun0.52)・
+    // 島(hemi0.78+sun0.48)と同程度にし、白飛びで色が薄くならないようにする
+    // (以前は hemi1.25+dir1.2+rim0.55 で本編の2倍以上明るかった)。
+    const hemi = new THREE.HemisphereLight(cfg.hemiSky, cfg.hemiGround, stageNo >= 100 ? 0.85 : 0.78);
     scene.add(hemi);
-    const dir = new THREE.DirectionalLight(cfg.lightColor, stageNo >= 100 ? 1.55 : 1.2);
+    const dir = new THREE.DirectionalLight(cfg.lightColor, stageNo >= 100 ? 0.6 : 0.52);
     dir.position.set(4, 6, 3);
     dir.castShadow = true;
     dir.shadow.mapSize.set(1024, 1024);
@@ -4198,7 +4244,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     dir.shadow.bias = -0.002;
     scene.add(dir);
     // 2026/12/08 改善: 奥からのリムライトでモンスターの輪郭を立たせる
-    const rim = new THREE.DirectionalLight(cfg.lightColor, 0.55);
+    const rim = new THREE.DirectionalLight(cfg.lightColor, 0.22);
     rim.position.set(-3, 2.5, -4);
     scene.add(rim);
 
@@ -4379,17 +4425,63 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     }
     scene.add(landmark);
 
-    // モンスター1体目(手前)
-    const m1 = type1.build ? type1.build() : null;
+    // 2026/12/24 変更(ユーザー意見): 探索プレビューはボスだけをデカデカと、
+    // 黒いシルエットで見せる。道中の敵は出さない。単独ボスのいない
+    // ステージ10(証の祭壇)だけ、代表の門番を同じ形で見せる。
+    const bossIdx = getStagePreviewBossIdx(stageNo) ?? pair[0];
+    const bossType = bossIdx !== null ? enemyTypes[bossIdx] : null;
+    let bossModel: any = null;
+    if (bossType && typeof bossType.build === 'function') {
+      try { bossModel = bossType.build(); } catch (e) { bossModel = null; }
+    }
+    if (bossModel) {
+      const measuredBoss = bossModel.userData && bossModel.userData.measuredSize;
+      const bossBox = measuredBoss ? null : new THREE.Box3().setFromObject(bossModel);
+      const bossH = measuredBoss ? measuredBoss.height
+        : Math.max(0.1, bossBox.max.y - bossBox.min.y);
+      const bossW = measuredBoss ? measuredBoss.width
+        : Math.max(0.1, bossBox.max.x - bossBox.min.x);
+      // 高さ2.0を目安に、横に広いボス(クラーケン・カニロード等)は幅3.6で
+      // 頭打ちにして、PC・スマホ横持ちの切り取りでも頭が切れず大きく見える
+      // 大きさにそろえる。
+      const bossScale = Math.min(1.85 / bossH, 3.3 / bossW);
+      bossModel.scale.multiplyScalar(bossScale);
+      bossModel.position.set(0, 0, 0.2);
+      // カメラの方を向く(群れと同じ向きの決め方)
+      bossModel.rotation.y = Math.atan2(camera.position.x - 0, camera.position.z - 0.2);
+      // 黒いシルエット: 全パーツを光・霧の影響を受けない黒一色にする。
+      // 切り抜き(alphaTest)だけ元の材質から引き継ぎ、板が残らないようにする。
+      bossModel.traverse((o: any) => {
+        if (!o || !o.isMesh) return;
+        o.castShadow = true;
+        const toSilhouette = (mat: any) => new THREE.MeshBasicMaterial({
+          color: 0x17121c,
+          fog: false,
+          transparent: !!(mat && mat.transparent),
+          opacity: mat && typeof mat.opacity === 'number' ? mat.opacity : 1,
+          alphaTest: mat && typeof mat.alphaTest === 'number' ? mat.alphaTest : 0,
+          alphaMap: mat && mat.alphaTest > 0 ? (mat.alphaMap || mat.map || null) : null,
+          side: mat && mat.side !== undefined ? mat.side : THREE.FrontSide,
+        });
+        o.material = Array.isArray(o.material) ? o.material.map(toSilhouette) : toSilhouette(o.material);
+      });
+      // 待機姿勢は生成時に反映済み(mixer.update(0))。ここで余分に進めると
+      // ルート骨が沈む素材があるため、追加の更新はしない。
+      scene.add(bossModel);
+      // ボスの頭が枠の切り取りで切れないよう、注視点を少し上げる
+      camera.lookAt(cfg.lookAt[0], cfg.lookAt[1] + 0.45, cfg.lookAt[2]);
+    }
+
+    // ボスだけを見せるため、代表てきは出さない。ボスの組み立てに失敗した
+    // ときだけ、従来の代表てき2体へ戻して空の風景にしない。
+    const m1 = bossModel ? null : (type1.build ? type1.build() : null);
     if (m1) {
       m1.position.set(...cfg.m1Pos);
       m1.rotation.y = cfg.m1RotY;
       m1.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
       scene.add(m1);
     }
-
-    // モンスター2体目(奥)
-    const m2 = type2.build ? type2.build() : null;
+    const m2 = bossModel ? null : (type2.build ? type2.build() : null);
     if (m2) {
       m2.position.set(...cfg.m2Pos);
       m2.rotation.y = cfg.m2RotY;
@@ -4423,15 +4515,18 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       blob.position.set(shadowCx, 0.012, shadowCz);
       crowd.add(blob);
     };
+    if (bossModel) addBlobShadow(bossModel);
     if (m1) addBlobShadow(m1);
     if (m2) addBlobShadow(m2);
 
     const camX = camera.position.x, camZ = camera.position.z;
     const mainSpots: [number, number][] = [[cfg.m1Pos[0], cfg.m1Pos[2]], [cfg.m2Pos[0], cfg.m2Pos[2]]];
     const crowdSpots: [number, number][] = STAGE_PREVIEW_FORMATIONS[stageNo] || [[-1.7, 0.8], [1.6, 0.8], [-0.9, -0.45], [0.9, -0.45]];
-    const crowdList = STAGE_PREVIEW_CROWD[stageNo] || [];
+    const crowdList = bossModel ? [] : (STAGE_PREVIEW_CROWD[stageNo] || []);
     let spotIdx = 0;
     crowdList.forEach((typeIdx) => {
+      // ボスは中央に大きく1体だけ。群れに小さい重複を混ぜない
+      if (bossModel && typeIdx === bossIdx) return;
       const ct = enemyTypes[typeIdx];
       if (!ct || typeof ct.build !== 'function') return;
       // 手前の2体と近すぎる場所は飛ばす
@@ -4476,10 +4571,13 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     // 素材キャラ(ニワトリ番長・くるくるクロワッサン・毒きのこ等)が
     // 読み込み前の手組み姿で写っていたらキャッシュに固定しない。
     // 素材が届けば次回表示で素材姿の風景に撮り直される。
-    const hasAssetFallback = [m1, m2].concat(crowd.children).some((m: any) =>
+    const hasAssetFallback = [bossModel, m1, m2].concat(crowd.children).some((m: any) =>
       m && typeof (window as any).isAssetFallbackCapture === 'function'
       && (window as any).isAssetFallbackCapture(m));
     if (!hasAssetFallback) stageDioramaUrlCache[stageNo] = dataUrl;
+    // ボス素材がまだ届いていない仮姿(卵型)で撮れたら、呼び出し側に知らせて
+    // 素材到着後に撮り直してもらう。シルエットでも仮姿のまま固定しない。
+    (window as any).__stagePreviewBossPending = hasAssetFallback ? stageNo : null;
 
     // リソース破棄
     renderer.dispose();
@@ -4504,6 +4602,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     capMat.dispose();
     gridLines.geometry.dispose();
     (gridLines.material as any).dispose();
+    if (bossModel) bossModel.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
     if (m1) m1.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
     if (m2) m2.traverse((o: any) => { o.geometry?.dispose(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
 
@@ -4534,7 +4633,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
   if (scenePreviewEl) {
     scenePreviewEl.style.background = activeBg
-      ? `linear-gradient(90deg, rgba(18,12,20,.26), rgba(18,12,20,.02)), url('${activeBg}') center 40%/cover no-repeat`
+      ? `url('${activeBg}') center 40%/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     restartStagePreviewReveal(scenePreviewEl, `stage:${st.no}`, !!activeBg);
     const span = scenePreviewEl.querySelector('span');
@@ -4591,6 +4690,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       ? `ステージ${st.no} （未解放）`
       : sailDiscoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`;
   }
+  // 大きく見せたボスが誰か分かるよう、札の右にボス名を出す(未解放・未発見は伏せる)
+  renderStagePreviewBossPlate(st.no, !!st.unlocked && !sailDiscoveryBlocked);
+  scheduleStagePreviewBossRetry(st.no, () => {
+    if (selectedStage && selectedStage.no === st.no
+      && document.getElementById('stage-select-screen')?.style.display === 'block') {
+      selectStage(st, tileEl);
+    }
+  });
 
   // 推奨Lv/登場モンスターLv帯
   const lvBadgeEl    = document.getElementById('stage-detail-lv-badge');

@@ -4042,14 +4042,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   inset: 0;
   background-size: cover;
   background-position: center;
-  filter: saturate(1.1);
+  /* 2026/12/24: 彩度補正と白い覆いは色を薄く見せるため外した。本来の色で出す */
   transition: opacity 0.3s ease;
 }
 #stage-detail-scene-preview::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(15,10,20,.24));
+  background: linear-gradient(180deg, rgba(15,10,20,0), rgba(15,10,20,.12));
   pointer-events: none;
 }
 #stage-detail-scene-preview span {
@@ -4168,6 +4168,10 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   left: 0;
   right: 0;
   z-index: 3;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
   background: linear-gradient(180deg, rgba(46, 26, 12, 0.75) 0%, rgba(32, 16, 8, 0.92) 100%);
   padding: 6px 14px;
   border-top: 1.5px solid rgba(255,255,255,0.25);
@@ -4177,6 +4181,19 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   font-size: 15px;
   font-weight: 900;
   letter-spacing: 0.05em;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 大きく見せたボスの名前。札の中で右寄せ、狭い画面では省略する */
+#stage-preview-title-plate #stage-detail-boss-name {
+  flex-shrink: 1;
+  min-width: 0;
+  color: #ffd98a;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
   text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
   white-space: nowrap;
   overflow: hidden;

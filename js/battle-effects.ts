@@ -3933,6 +3933,17 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
       if (underClaimed(o)) return;
       const nm = String(o.name || '');
       if (/icon|shield|shadow/i.test(nm)) return;
+      // loop14: 輪郭・接地影・足元輪を動かす部品として拾わない
+      // (輪郭だけ体から離れて振れる見え方になっていた)
+      const ou = o.userData || {};
+      if (ou.characterOutline || ou.isGroundShadow || ou.isFootAuraRing) return;
+      let underDecor = false;
+      for (let cur = o.parent; cur; cur = cur.parent) {
+        const cu = cur.userData || {};
+        if (cu.characterOutline || cu.isGroundShadow || cu.isFootAuraRing) { underDecor = true; break; }
+        if (cur === mesh) break;
+      }
+      if (underDecor) return;
       if (ud.defendFrontShield && (o === ud.defendFrontShield || underClaimed(o))) return;
       let b: any;
       try { b = new THREE.Box3().setFromObject(o); } catch (e) { return; }
@@ -5755,6 +5766,10 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
   if (!meta.bossUltimate && (type === 'spin' || type === 'jump')) {
     type = resolveCharacterElementMotion(mesh, meta.element, type);
   }
+  // loop14: 支援・反応・アイテム等のoverlay尾に攻撃が重なると、2つの
+  // 書き込みが競合し、overlay終了時の定位置戻しが踏み込みを潰していた。
+  // 攻撃開始でoverlayを見た目だけ畳む(効果の発生時刻・数値は不変)。
+  if (typeof cancelOverlayMotionsForMesh === 'function') cancelOverlayMotionsForMesh(mesh);
   const enemyModels: BattleObject3DLike[] = window.enemyBattleModels || [];
   const isEnemyAttacker = enemyModels.includes(mesh);
   // 2026/12/21: 見た目の動き(type)と攻撃時間・当たる瞬間(timingMotion)を分ける。
@@ -8451,7 +8466,11 @@ function triggerReviveVisual(mesh: BattleObject3DLike): void {
     const reviveStart = battleNow();
     const battleAtRevive = (window as any).battleState;
     let reviveFadeCancelled = false;
-    const reviveHandle = startOverlayMotion(mesh, () => { reviveFadeCancelled = true; });
+    const reviveHandle = startOverlayMotion(mesh, () => {
+      reviveFadeCancelled = true;
+      // loop14: 攻撃開始等で畳まれたら濃さを完了値へ確定する(半透明で凍らない)
+      reviveMatState.forEach((st: any) => { st.m.opacity = st.opacity; });
+    });
     const stepReviveFade = () => {
       if (reviveFadeCancelled) return;
       if (mesh.userData.fainted || (battleAtRevive && (window as any).battleState !== battleAtRevive)) { reviveHandle.complete(); return; }

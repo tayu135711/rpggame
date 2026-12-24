@@ -2640,7 +2640,12 @@ function triggerStoryBattleCutscene(stageNo: number, phase: string = 'intro', en
   }
   if (typeof window.showToast === 'function' && phase === 'intro') {
     const labels: Record<number, string> = { 4: '荒波の向こうから、カニ軍団が現れた……', 5: 'ぷかぷかいかが試練を始める……', 9: '深海の王が、玉座から立ち上がる……', 11: 'バーガーファイターが挑戦状を掲げた……', 12: '森の奥で、タケオの記憶がざわめく……', 13: '夕焼けの祭壇で、記憶の影が目を覚ます……' };
-    if (labels[stageNo]) window.showToast(labels[stageNo]);
+    // loop14: ボスラッシュの衛兵隊長戦(出身ステージ9)でカニロードの文が
+    // 出ていた。ステージのボス本人(enemyTypeIdx一致)のときだけ出す。
+    const stageBossIdx = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX[stageNo] : undefined;
+    if (labels[stageNo] && (typeof enemyTypeIdx !== 'number' || stageBossIdx === undefined || enemyTypeIdx === stageBossIdx)) {
+      window.showToast(labels[stageNo]);
+    }
   }
 }
 

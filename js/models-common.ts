@@ -1635,6 +1635,25 @@ function createGroundShadow(options?: any) {
 }
 if (typeof window !== 'undefined') (window as any).createGroundShadow = createGroundShadow;
 
+/**
+ * 2026/12/25 修正(リリース前チェック10周目): 生成時にルートへ付けた倍率
+ * (進化形1.2倍・協力ミニ0.55倍等)は、表示側が実寸から求めた倍率を
+ * model.scale.set() で上書きするため捨てられ、進化形は進化前より小さく、
+ * ミニはボスより大きく出ていた。倍率を内側のグループへ移し、外側は
+ * 等倍で返す。表示側の正規化は倍率込み実寸で効き、縦横比も保たれる。
+ * 腕・装備スロット等の userData 参照は外側へ引き継ぐ。
+ */
+function wrapModelRootScale(model: any): any {
+  if (!model || !model.scale) return model;
+  const s = model.scale;
+  if (Math.abs(s.x - 1) < 1e-6 && Math.abs(s.y - 1) < 1e-6 && Math.abs(s.z - 1) < 1e-6) return model;
+  const outer = new THREE.Group();
+  outer.userData = Object.assign({}, model.userData || {}, { rootScaleWrapped: true });
+  outer.add(model);
+  return outer;
+}
+if (typeof window !== 'undefined') (window as any).wrapModelRootScale = wrapModelRootScale;
+
 /** キャラクター共通の仕上げ。低ポリのかわいさを保ったまま輪郭と質感を統一する。 */
 function enhanceCharacterModel(model: any, options?: { outlineColor?: number; outlineScale?: number; accentColor?: number; accentIntensity?: number }) {
   if (!model || !model.traverse || model.userData?.characterPolishApplied) return model;

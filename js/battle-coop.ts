@@ -1102,6 +1102,17 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   let coopKillingBlowDmg = 0;
   let coopKillingBlowCrit = false;
   const coopTargetAlive = (): boolean => !!target && target.hp > 0;
+  // loop10: 途中の撃で第2形態のモデル差し替えが走ると、残りの撃の反応・
+  // 数字・エフェクトが旧モデルへ出ていた。撃ごとに再解決する。
+  const refreshCoopMeshes = (): void => {
+    if (target && typeof window.enemyMeshFor === 'function') {
+      tMesh = window.enemyMeshFor(target) || tMesh;
+    }
+    fighters.forEach((f, i) => {
+      const m = (typeof findModelFor === 'function') ? findModelFor(f) : null;
+      if (m) meshes[i] = m;
+    });
+  };
 
   // --- 時刻どおりに起こす出来事 ---
   const events: { at: number; run: () => void }[] = [];
@@ -1162,6 +1173,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
         log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)} は たおれているので 参加できない</span>`);
         return;
       }
+      refreshCoopMeshes();
       target.hp -= row.dmg;
       appliedSum += row.dmg;
       // 2026/12/02 追加(技ログ): 連携攻撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
@@ -1195,6 +1207,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   } });
   [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
     if (!coopTargetAlive()) { coopEndedByKill = true; return; }
+    refreshCoopMeshes();
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2, sourceMesh: meshes[0] || null });
   } }));
 
@@ -1206,6 +1219,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     // 2026/12/17 修正(夜間点検): 参加者全員が途中で倒れていたら
     // フィニッシュも出さない(倒れた参加者だけの締めになっていた)。
     const finisherAlive = plan.rows.some((row) => !row.blocked && row.fighter.hp > 0);
+    refreshCoopMeshes();
     if (plan.finisher > 0 && finisherAlive) {
       target.hp -= plan.finisher;
       appliedFinisher = plan.finisher;

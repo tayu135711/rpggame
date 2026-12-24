@@ -1947,10 +1947,17 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   for (let hIdx = 0; hIdx < maxHits; hIdx++) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     const isFinalHit = hIdx === maxHits - 1;
-    hitPlans.forEach(({ target, tMesh, hits, crits }, planIdx) => {
+    hitPlans.forEach(({ target, tMesh: capturedMesh, hits, crits }, planIdx) => {
       if (hIdx >= hits.length) return;
       const partDmg = hits[hIdx]!;
       target.hp -= partDmg;
+      // loop10: 途中の段で第2形態のモデル差し替えが走ると、残りの段の
+      // 被弾反応・数字・エフェクトが破棄済みの旧モデルへ出ていた。
+      // 段ごとに現在のモデルへ再解決する(ダメージ・段数・時刻は不変)。
+      const tMesh = (typeof window.enemyMeshFor === 'function')
+        ? (window.enemyMeshFor(target) || capturedMesh) : capturedMesh;
+      const sourceMesh = (typeof findModelFor === 'function')
+        ? (findModelFor(fighter) || model) : model;
       // 2026/12/09 修正(音の重なり): 打撃音は triggerHitReaction 側で1回だけ鳴らす。
       // 会心・ダメージ量を渡し、全体攻撃の2体目以降は無音にする。
       // 2026/12/11 修正(音の仕上げ): 多段ヒット「演出」の分割表示(critsなし)は
@@ -1958,14 +1965,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       // 本物の多段ヒット技(critsあり)はヒットごとに鳴らす。
       const hitCritForSe = crits ? !!crits[hIdx] : skillCrit;
       const muteSplitPart = !crits && hIdx > 0 && !isFinalHit;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0 || muteSplitPart, sourceMesh: model });
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0 || muteSplitPart, sourceMesh });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
-        (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh: model });
+        (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh });
       }
       if (isFinalHit && typeof (window as any).spawnFinishPillarFX === 'function') {
-        (window as any).spawnFinishPillarFX(tMesh, skillElement, { sourceMesh: model });
+        (window as any).spawnFinishPillarFX(tMesh, skillElement, { sourceMesh });
       }
-      if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true, sourceMesh: model });
+      if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true, sourceMesh });
       // 2026/12/06 変更(宝箱見直し Phase 4): 多段ヒット技はヒットごとの会心で表示する
       const hitCrit = crits ? !!crits[hIdx] : skillCrit;
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit, tMesh, !!skill.aoe, '', skill.aoe ? target.type.name : '', target.hp <= 0);

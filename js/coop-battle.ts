@@ -154,16 +154,16 @@ const COOP_BOSSES: CoopBossDef[] = [
 const COOP_MINI_TYPES: Record<string, any> = {
   'ちびプリン': { name: 'ちびプリン', element: 'light', color: 0xf7d774, captureBaseHp: 240,
     skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
-    build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return g; } },
+    build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return wrapModelRootScale(g); } },
   'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 280,
     skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.85, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.2, poisonTurns: 3, poisonPct: 0.06, desc: 'てき1体の こうげきりょくを 下げる。どくにする' },
-    build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return g; } },
+    build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return wrapModelRootScale(g); } },
   'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 300,
     skillProfile: { role: 'buff', name: 'ひえひえバリア', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'water', motion: 'buff', desc: 'みかた全員を 3ターン守る' },
-    build: () => { const g = buildCoopFridgeGod(); g.scale.set(0.5, 0.5, 0.5); return g; } },
+    build: () => { const g = buildCoopFridgeGod(); g.scale.set(0.5, 0.5, 0.5); return wrapModelRootScale(g); } },
   'カビの王子': { name: 'カビの王子', element: 'dark', color: 0x3d5a34, captureBaseHp: 360,
     skillProfile: { role: 'attack', name: 'カビの王剣', dmgMult: 1.6, critChance: 0.18, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: 'てき1体に 会心を狙う一撃' },
-    build: () => { const g = buildCoopMoldEmperor(); g.scale.set(0.5, 0.5, 0.5); return g; } },
+    build: () => { const g = buildCoopMoldEmperor(); g.scale.set(0.5, 0.5, 0.5); return wrapModelRootScale(g); } },
 };
 
 (window as any).getCoopMiniType = (name: string) => COOP_MINI_TYPES[name] || null;
@@ -2713,7 +2713,7 @@ function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxH
     atk: minion.atk,
     element: def.element,
     color: COOP_ELEMENT_COLORS[def.element] ?? 0xcccccc,
-    build: () => { const g = def.build(); g.scale.set(0.55, 0.55, 0.55); return g; },
+    build: () => { const g = def.build(); g.scale.set(0.55, 0.55, 0.55); return wrapModelRootScale(g); }, // loop10: しもべがボスより大きくならないよう倍率を内側へ
     uncatchable: true,
     fleeResistance: 1,
     moveName: 'しもべアタック',
@@ -2842,7 +2842,19 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   s.bossEnemy.maxHp = state.bossMaxHp;
   s.bossEnemy.type.atk = state.bossAtk;
   coopApplyBossStatusToDisplay(s.bossEnemy, state); // 状態異常の持続表示を同期する
-  s.minionEnemies = state.minions.map((m, i) => coopBuildMinionEnemy(state, m, i));
+  // loop10: しもべだけ同期のたびに新規オブジェクトになり、再配置の
+  // 持ち主同一性による引き継ぎ(反応・対象ブレンド・進行中モーション)が
+  // 外れていた。生存しもべの並びは権威側と表示側で一致するため、
+  // 順序対応で旧オブジェクトを再利用し中身だけ上書きする。
+  const prevMinionEnemies = s.minionEnemies || [];
+  s.minionEnemies = state.minions.map((m, i) => {
+    const fresh = coopBuildMinionEnemy(state, m, i);
+    const prev = prevMinionEnemies[i];
+    if (!prev) return fresh;
+    Object.keys(prev).forEach((k) => { if (!(k in fresh)) delete prev[k]; });
+    Object.assign(prev, fresh);
+    return prev;
+  });
   const bs = coopBattleStateNow();
   if (bs) {
     // 2026/12/11 追加(キャラ強さ調整): まねるのパネル表示用にホストの記録を映す

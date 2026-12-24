@@ -839,6 +839,12 @@ function captureUnknownSaveFields(data: any): void {
 }
 
 function buildSaveData(): SaveData {
+  // 2026/12/24修正(周J): ムキムキマン挑戦中は party が空のため、
+  // 保存には退避パーティを合成する(勝利確定後の保存で仲間を消さない。
+  // メモリ上の party は戦闘終了まで空のまま=リザルト表示に混ざらない)。
+  const savedChallengeParty = (typeof getMukimukiChallengeSavedParty === 'function')
+    ? getMukimukiChallengeSavedParty() : null;
+  const partyForSave = savedChallengeParty || party;
   return {
     // 未知項目を先に置き、既知項目は現行値で上書きする
     ...(typeof preservedUnknownSaveFields !== 'undefined' ? preservedUnknownSaveFields : {}),
@@ -847,7 +853,7 @@ function buildSaveData(): SaveData {
     updatedAt: Date.now(),
     coins, diamonds, stageProofs,
     trainer: serializeFighterCommon(TRAINER),
-    party:   party.map(serializeMonster),
+    party:   partyForSave.map(serializeMonster),
     // 知らない種族の仲間は元の記録のままボックスへ書き戻す(消さない)
     box:     [...box.map(serializeMonster),
       ...(typeof preservedUnknownMonsters !== 'undefined'
@@ -1306,7 +1312,13 @@ function saveGame(showMsg: boolean = true): boolean {
   // いったん空にしているため、離脱時オートセーブ(beforeunload)が走ると空のパーティが
   // 保存され、退避していた仲間が消えてしまう。挑戦が終われば endMukimukiChallengeParty()
   // でパーティが戻るので、その後のセーブはふつうに書ける。
-  if (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive()) return blocked('ムキムキマン挑戦中はセーブできないよ。挑戦が終わってからね');
+  // 2026/12/24修正(周J): 勝利確定後は例外として保存を許可する。buildSaveData が
+  // 退避パーティを合成し、加入保留(pendingRecruits)+加入フラグも一緒に書くため、
+  // 勝利会話・リザルト中に閉じても加入と退避した仲間が消えない。
+  if (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive()
+    && !(typeof isMukimukiChallengeVictoryConfirmed === 'function' && isMukimukiChallengeVictoryConfirmed())) {
+    return blocked('ムキムキマン挑戦中はセーブできないよ。挑戦が終わってからね');
+  }
   try {
     const nextData = JSON.stringify(buildSaveData());
     const previous = localStorage.getItem(SAVE_KEY);

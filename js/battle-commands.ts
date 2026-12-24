@@ -3443,6 +3443,11 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
  * パーティ(空きがあれば)かボックスへ入れる。戦闘終了後に島へ戻る。
  */
 function runMukimukiChallengeVictory(captured: boolean): void {
+  // 2026/12/24修正(周J): 勝利確定の時点で保存を許可する。従来は挑戦中
+  // ブロックで加入保留+加入フラグの保存が効かず、勝利会話中に閉じると
+  // 加入が消えていた。保存側は退避パーティを合成して書くため、
+  // 退避した仲間が消えることはない。endBattleの戻し→加入は従来どおり。
+  if (typeof confirmMukimukiChallengeVictory === 'function') confirmMukimukiChallengeVictory();
   const alreadyJoined = (typeof hasMukimukimanCompanion === 'function' && hasMukimukimanCompanion());
   if (!alreadyJoined && typeof TRAINER !== 'undefined') {
     const types = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;

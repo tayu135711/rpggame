@@ -1761,9 +1761,21 @@ function updateHpBar(): void {
     // 敵が2体以上のときは上の大きなHPバーを出さない、という条件は変えない。
     const allOutInProgress = !!(window as any).isAllOutAttackInProgress;
     // 2026/12/10 修正(協力16体): 協力では行動再生中・しもべ召喚後もボスゲージを出し続ける
-    enemyHpFloatEl.style.display = coopActive
-      ? 'block'
-      : (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
+    // 2026/12/25 修正(周W): 決着済み(協力の結果パネル・全滅・リタイア等)では
+    // ボスゲージ・名前・状態バッジを出し直さない。協力は常時表示のため、
+    // updateHpBar のたびに結果画面の裏へ戻ってきていた。
+    const gaugeModel = (typeof (window as any).enemyMeshFor === 'function')
+      ? (window as any).enemyMeshFor(gaugeEnemy) : null;
+    // 撃破でモデルが一覧から外れた協力ボス等でも判定できるよう、
+    // 味方側の決着済みの印も「決着した」として扱う(settle は決着時にだけ呼ぶ)。
+    const gaugeSettled = !!(gaugeModel && gaugeModel.userData && gaugeModel.userData.battleEndSettled)
+      || (Array.isArray(window.allyModels)
+        && window.allyModels.some((m: any) => m && m.userData && m.userData.battleEndSettled));
+    enemyHpFloatEl.style.display = gaugeSettled
+      ? 'none'
+      : coopActive
+        ? 'block'
+        : (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
   }
   updateEnemyTargetRow();
 
@@ -1791,13 +1803,27 @@ function updateEnemyTargetRow(): void {
   // loop54: 3D側の対象拡大はチップを押したときだけ付いていて、キャンバスを
   // 押してロックしたときは付かなかった(同じロックなのに見え方が違う)。
   // ロック状態から毎回同期する(未ロックの初期対象は従来どおり拡大しない)
+  // 2026/12/25 修正(周W): 決着済みモデルへ対象マーカー(拡大)を付け直さない。
+  // ロック状態は決着後も残るため、settle で外しても updateHpBar のたびに
+  // 対象拡大が結果画面の裏へ戻ってきていた。全員決着済みなら行自体も隠す
+  // (名前・HP・ロック中・状態バッジの常駐表示を残さない)。
+  const enemyModelsNow: any[] = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels : [];
+  const allEnemiesSettled = (enemyModelsNow.length > 0
+    && enemyModelsNow.every((m: any) => m && m.userData && m.userData.battleEndSettled))
+    || (Array.isArray(window.allyModels)
+      && window.allyModels.some((m: any) => m && m.userData && m.userData.battleEndSettled));
   if (Array.isArray(window.enemyBattleModels)) {
     window.enemyBattleModels.forEach((m: any, i: number) => {
       if (m && m.userData) {
-        m.userData.isTargeted = state.enemies.length > 1
+        m.userData.isTargeted = !m.userData.battleEndSettled
+          && state.enemies.length > 1
           && !!(state as any).isLockedOn && i === state.targetIdx;
       }
     });
+  }
+  if (allEnemiesSettled) {
+    row.style.display = 'none';
+    return;
   }
   if (state.enemies.length <= 1) {
     row.style.display = 'none';

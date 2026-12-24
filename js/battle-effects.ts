@@ -2199,6 +2199,12 @@ function syncSakuramochiAllyDownExpression(): void {
   const models: any[] = Array.isArray(window.allyModels) ? window.allyModels : [];
   const model = models.find((m: any) => m && m.userData && m.userData.isSakuramochi);
   if (!model || typeof model.userData.setExpressionFor !== 'function') return;
+  // 2026/12/25 修正(周W): 決着後は悲を付け直さない(結果画面・勝利ポーズの裏)。
+  // 保持の解除は settleBattleEndPoses 側。ここでは再適用だけ止める。
+  if (model.userData.battleEndSettled) {
+    model.userData.sakuramochiAllyDownSeen = false;
+    return;
+  }
   const fighters: any[] = (typeof window.getAllFighters === 'function')
     ? window.getAllFighters() : [];
   const self = model.userData.fighter;
@@ -3313,7 +3319,7 @@ function applySakuramochiPartPose(mesh: any, pose: any, armScale: number = 1): v
   // 待機ポーズ(通常)では、場面側が setExpressionFor で保持している
   // 表情(味方が倒れたときの悲など)を上書きしない
   // 味方が倒れている間は、行動で表情が切り替わっても待機で悲へ戻す
-  if (pose.expression === 'normal' && mesh.userData.sakuramochiAllyDownSeen
+  if (pose.expression === 'normal' && !mesh.userData.battleEndSettled && mesh.userData.sakuramochiAllyDownSeen
     && mesh.userData.expression !== 'sad'
     && typeof mesh.userData.setExpressionFor === 'function') {
     mesh.userData.setExpressionFor('sad', 60 * 60 * 1000);
@@ -6673,7 +6679,10 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     // 味方/敵モデル一覧に居なくなったら終了処理へ入る。
     const attackerGone = attackerWasListed && !((window.allyModels || []).includes(mesh as any)
       || (window.enemyBattleModels || []).includes(mesh));
-    if (t >= 1 || attackerGone || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
+    // 2026/12/25 修正(周W): 決着で本体モーションを止めたら召喚武器も畳む
+    // (とどめモーション保持の決着では印が付かないので最後まで見せる)
+    const motionStopped = !!(mesh.userData && mesh.userData.battleEndMotionStopped);
+    if (t >= 1 || attackerGone || motionStopped || (battleAtUltimate && (window as any).battleState !== battleAtUltimate)) {
       try {
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
@@ -8254,6 +8263,23 @@ function settleBattleEndPoses(keepCurrentMotion?: boolean): void {
       ud.sakuramochiBuffAura.userData.fadeOutStart = battleNow();
     }
     ud.sakuramochiBuffFlowerOpen = false;
+    // 2026/12/25 修正(周W): 表情の常駐保持(味方が倒れたときの悲)も決着で解く。
+    // 解かないと updateHpBar 経由の同期が結果画面・勝利ポーズの裏へ悲を
+    // 付け直し続け、勝利のにっこり顔(happy)も保持に負けて出なかった。
+    // ひんし本人の悲は倒れた姿勢の一部なので残す。
+    ud.sakuramochiAllyDownSeen = false;
+    ud.sakuramochiExpressionHoldUntil = 0;
+    if (typeof ud.clearSakuramochiExpressionReturn === 'function') {
+      try { ud.clearSakuramochiExpressionReturn(); } catch (e) { /* noop */ }
+    }
+    if (!ud.fainted && ud.expression && ud.expression !== 'normal'
+        && typeof ud.setExpression === 'function') {
+      try { ud.setExpression('normal'); } catch (e) { /* noop */ }
+    }
+    ud.sakuramochiExpressionActive = false;
+    // ボス技ため予告の記録も決着で消す(咆哮クリップの再適用防止。周Vの
+    // battleEndSettled ガードと二重に止める)
+    delete ud.bossChargeGlowAt;
     // 2026/12/25 修正(周V): 通常勝利・全滅のように決着の瞬間が行動の
     // 途中(とどめの一撃の戻り等)では、常駐表示だけ消して本体モーションは
     // 最後まで見せる(定位置へ瞬間移動させない)。モーションが終われば
@@ -8268,6 +8294,15 @@ function settleBattleEndPoses(keepCurrentMotion?: boolean): void {
       ud.chargeTremble = 0;
       ud.chargeStart = 0;
       return;
+    }
+    // 2026/12/25 修正(周W): 本体モーションを止める決着(切断・リタイア・敗北等)
+    // では、召喚武器の演出rAFにも終了を伝え、結果画面の裏で武器だけ
+    // 振り続けないようにする。隠した常駐武器もここで戻す(演出側の
+    // 復帰処理と二重に走っても数え直しで安全)。
+    ud.battleEndMotionStopped = true;
+    if (ud.weaponMesh) {
+      ud._ultimateFxHeldWeaponCount = 0;
+      ud.weaponMesh.visible = true;
     }
     if (typeof cancelOverlayMotionsForMesh === 'function') cancelOverlayMotionsForMesh(mesh);
     for (const k of ['atkAnim', 'hitAnim', 'defendAnim', 'counterAnim', 'coverAnim',

@@ -683,6 +683,9 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
       // 2026/12/16 修正(loop6): 確定した時点でタイマーとラウンド実行を止める
       // (止めないと制限時間切れ・残り行動で復元済みHP・MPが再び減っていた)
       haltArenaBattleExecution();
+      // 2026/12/24 修正(周R): リタイア確定時点で味方・敵両方の途中
+      // モーションと姿勢を決着時専用戻しで待機へ戻す(ひんしは維持)。
+      if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses();
       // 2026/12/17 追加: ゲームオーバー表示を出してから、敗北として記録し、
       // 戦闘前HP・MPの復元と結果表示まで既存経路に任せる
       showRetireGameOver('リタイアした……', () => {
@@ -713,6 +716,10 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
     } else {
       log('リタイアした… 島へ戻る');
     }
+    // 2026/12/24 修正(周R): リタイア確定時点で味方・敵両方の途中
+    // モーションと踏み込み・跳躍・拡大した姿勢を決着時専用戻しで
+    // 待機へ戻す(ひんしは倒れた姿勢を維持する)。
+    if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses();
     // 2026/12/17 追加: ゲームオーバー表示を出してから島へ戻る
     // (報酬なし・ペナルティなしの既存仕様はそのまま)
     showRetireGameOver(kind === 'trainer' ? 'リタイアした… トレーナーの勝ちだ' : 'リタイアした……', () => {
@@ -4053,8 +4060,10 @@ window.endBattle = endBattle;
  * 一度に全員を大きく動かすと画面が混みやすいため、1人ずつ焦点を渡す。
  */
 function showVictoryTeamPoseSequence(onDone: () => void): void {
+  // 2026/12/24 修正(周R): 協力で離脱済み(coopRetired)の味方は本体が
+  // 消えているため、勝利ポーズに混ぜない。生存かつ未離脱のみ。
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function')
-    ? window.getAllFighters().filter((f: Fighter) => f.hp > 0)
+    ? window.getAllFighters().filter((f: Fighter) => f.hp > 0 && !(f as any).coopRetired)
     : [];
   const findModelFn = window.findModelFor;
   const models: any[] = fighters
@@ -4221,8 +4230,13 @@ function showBattleVictoryResults(onDone: () => void): void {
     tick();
   };
   // 2026/11/11 追加: 勝利したら味方が全員カメラの方へ向き直って、にっこり顔になる
+  // 2026/12/24 修正(周R): ひんし・協力離脱済みは向き直らせない。
+  // 生存かつ未離脱(coopRetiredでない)味方だけを対象にする。
   (window.allyModels || []).forEach((model: any) => {
     if (!model || !model.userData) return;
+    const fighter = model.userData.fighter;
+    if (fighter && (fighter.hp <= 0 || fighter.coopRetired)) return;
+    if (model.userData.fainted) return;
     if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(model, 'happy', 8000);
     model.userData.faceCameraYaw = (model.userData.baseX ?? model.position.x) <= 0 ? 0.42 : -0.42;
   });
@@ -8640,19 +8654,25 @@ function finishRoundBookkeeping(): void {
       (battleState as any).foodPoisonGameOver = true;
       syncFoodPoisonBattleBadge();
       log('<span style="color:var(--red); font-weight:bold;">食中毒が 限界を こえた……！ 3ターン以内に 勝てなかったため ゲームオーバー！</span>');
-      if (typeof window.getPlayerFighters === 'function') {
-        window.getPlayerFighters().forEach((f: Fighter) => {
-          const wasAlive = f.hp > 0;
-          f.hp = 0;
-          // 2026/12/24: HPを直接0にしていたため味方が立ったまま暗転していた。
-          // 通常のひんしと同じ倒れる演出を出す(判定・ペナルティは不変)。
-          if (wasAlive && typeof findModelFor === 'function'
-              && typeof window.triggerFaintEffect === 'function') {
-            const m = findModelFor(f);
-            if (m) window.triggerFaintEffect(m);
-          }
-        });
-      }
+      // 2026/12/24 修正(周R): HPを0にするのは本来のパーティ
+      // (getPlayerFighters)だけのまま、倒れる演出はゲスト(タケオ/桜餅)を
+      // 含む参加味方全員(getAllFighters)に揃える。ゲストだけ立ったまま
+      // 暗転していた。ゲストのHP・全滅判定・ペナルティは変えない
+      // (ゲストは戦闘終了で外れ、次戦で作り直される)。
+      const playerFighters: Fighter[] = (typeof window.getPlayerFighters === 'function')
+        ? window.getPlayerFighters() : [];
+      const allFighters: Fighter[] = (typeof window.getAllFighters === 'function')
+        ? window.getAllFighters() : playerFighters;
+      const wasAliveByFighter = new Map<Fighter, boolean>();
+      allFighters.forEach((f: Fighter) => { wasAliveByFighter.set(f, f.hp > 0); });
+      playerFighters.forEach((f: Fighter) => { f.hp = 0; });
+      allFighters.forEach((f: Fighter) => {
+        if (wasAliveByFighter.get(f) && typeof findModelFor === 'function'
+            && typeof window.triggerFaintEffect === 'function') {
+          const m = findModelFor(f);
+          if (m) window.triggerFaintEffect(m);
+        }
+      });
       updateAllyHpList();
       finishRoundBookkeeping(); // 通常の全滅=ゲームオーバー経路へ
       return;

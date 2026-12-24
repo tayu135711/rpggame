@@ -3206,6 +3206,10 @@ onlineArenaResultDecided = true;
 // HP・MP復元は実行停止後の戦闘終了直前へ(復元後に再び減らないように)
 if (typeof (window as any).haltArenaBattleExecution === 'function') (window as any).haltArenaBattleExecution();
 if (typeof (window as any).setActionButtons === 'function') (window as any).setActionButtons(false);
+// 2026/12/24 修正(周R): 敗北確定時は味方・敵両方の途中モーションと
+// 踏み込み・跳躍・拡大した姿勢を決着時専用戻しで待機へ戻す
+// (ひんしは倒れた姿勢を維持する。結果表示までの待ち時間は不変)。
+if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses();
 void (async () => {
 const report = await onlineReportArenaResult('lose');
 // loop33島: 敗北側(1200ms)も勝利側と同じく保留タイマーへ(待ち時間は不変)

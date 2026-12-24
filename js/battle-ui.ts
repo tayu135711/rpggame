@@ -3536,7 +3536,7 @@ function startRound(): void {
     turnQueue = [];
   }
   if (isFoodPoisonBattleActive()) {
-    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（にげる・どうぐ・総攻撃は 乱れない。つかまえるは できない）</span>`);
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（にげる・どうぐ・総攻撃・ためた技の発動は 乱れない。つかまえるは できない）</span>`);
     syncFoodPoisonBattleBadge();
   }
   battlePresentationGuard('協力のラウンド開始', () => {

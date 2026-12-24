@@ -1059,7 +1059,7 @@ function plainEquipEffectLabel(eff: PlainEquipEffect): string {
     case 'regenStrong': return `ラウンド終了時、最大HPの${Math.round((eff.regenPct || 0) * 100)}%とMP${eff.mpRegen || 0}を回復する`;
     case 'mpRegen': return `ラウンド終了時、MPが${eff.mpRegen || 0}回復する`;
     case 'reviveOnce': return `戦闘中1回だけ、倒れたときに最大HPの${Math.round((eff.revivePct || 0) * 100)}%で復活する`;
-    case 'statusGuardCounter': return `状態異常を受けず、攻撃されたとき${Math.round((eff.counterChance || 0) * 100)}%でこうげきりょく${Math.round((eff.counterMult || 0) * 100)}%ぶん反撃する`;
+    case 'statusGuardCounter': return `状態異常を受けず、攻撃されたとき${Math.round((eff.counterChance || 0) * 100)}%でこうげきりょく${Math.round((eff.counterMult || 0) * 100)}%ぶん反撃する（協力・対戦では効かない）`; // 2026/12/24修正(周H): 協力・対戦のスナップショットは装備を持ち込まないため例外を明記
     case 'partyStartBuff': return `戦闘開始時、みかた全員のこうげきりょくが${eff.buffTurns || 3}ターン${Math.round(((eff.buffMult || 1) - 1) * 100)}%上がる`;
     default: return '特別な効果';
   }

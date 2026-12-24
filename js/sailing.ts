@@ -2401,7 +2401,7 @@ function sailObjectiveTarget(
     areaId: port.areaId,
     stageNo: port.stageNo,
     toAreaId: 0,
-    name: isVisited(port.stageNo) ? port.name : `ステージ${port.stageNo}？`,
+    name: isVisited(port.stageNo) ? port.name : `？？？の島（ステージ${port.stageNo}）`, // 2026/12/24修正(周H): 近い島案内の「？？？の島」と表記をそろえる
   };
 }
 

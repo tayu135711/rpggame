@@ -310,7 +310,7 @@ const doc = window.document;
     const summary = doc.getElementById('todo-summary').textContent;
     check('開始直後は「いまの目標」があり「達成 0件」', /いまの目標 \d+件/.test(summary) && summary.includes('達成 0件'), summary);
     const rows = doc.querySelectorAll('#todo-list .todo-tier-row');
-    check('段階の行が全目標ぶん出る(4+3+3+2+3+1+2=18行)', rows.length === 18, `rows=${rows.length}`);
+    check('段階の行は解放済み目標ぶん出る(lockedの回廊3+試練2は伏せるため18-5=13行)', rows.length === 13, `rows=${rows.length}`); // 2026/12/24周H
     check('未達成の段には報酬バッジが出る', doc.querySelectorAll('#todo-list .todo-reward-badge').length > 0);
   }
   ev(`for (let i = 0; i < 10; i++) openedChestIds.add('stage1-f1-chest-' + i + '-0'); window.openTodoBook();`);

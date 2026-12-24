@@ -87,7 +87,7 @@ const smooth = (q) => { const c = Math.max(0, Math.min(1, q)); return c * c * (3
   check('ため光: 出現を180msで寄せ、集まる粒も120msで寄せる(足元の輪は無い)',
     near(smooth(0), 0) && near(smooth(1), 1)
     && !fxSrc.includes('g.ring.material.opacity = (0.62 + pulse * 0.33) * glowEnv;')
-    && fxSrc.includes('g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv;')
+    && fxSrc.includes('g.shell.material.opacity = (0.12 + pulse * 0.12) * glowEnv * fadeEnv;')
     && fxSrc.includes('(now - (p.userData.bornAt || now)) / 120'));
   check('構え盾: 出現を180msで寄せ、構え終了は180ms薄れて消える(種別切替は引き継ぐ)',
     fxSrc.includes('g.rim.material.opacity = (0.6 + pulse * 0.2) * stanceEnv + flash * 0.3;')

@@ -4348,17 +4348,28 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       new THREE.MeshStandardMaterial({ color: 0x3fa8d8, roughness: 0.35, metalness: 0.1, transparent: true, opacity: 0.92 }),
     );
     sea.rotation.x = -Math.PI / 2;
-    sea.position.y = -1.55;
+    sea.position.y = -0.55; // 島の縁の外に海が見える高さ(以前は低すぎて床に隠れていた)
     scene.add(sea);
 
-    // 地面(床)
-    const floorGeo = new THREE.PlaneGeometry(14, 14);
+    // 地面(島の上面)。2026/12/24 修正(ユーザー感想「背景殺風景すぎない？」):
+    // 14x14の平面が海も島の土台も覆い、空と床の2色だけになっていた。
+    // 丸い島の上面にして、奥と左右に海と島の縁が見えるようにする。
+    const floorGeo = new THREE.CircleGeometry(5.4, 40);
     const floorMat = new THREE.MeshStandardMaterial({ color: floorColor, roughness: 0.85 });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.y = -0.01;
+    floorMesh.position.set(0, -0.01, -0.6);
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
+    // 島の縁(砂浜・崖のふち)。地面と海の境目を読み取れるようにする
+    const islandRim = new THREE.Mesh(
+      new THREE.RingGeometry(5.05, 5.42, 40),
+      new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.9 }),
+    );
+    islandRim.rotation.x = -Math.PI / 2;
+    islandRim.position.set(0, 0.0, -0.6);
+    islandRim.receiveShadow = true;
+    scene.add(islandRim);
     // ゆかのタイル目地。以前は線が強く、未完成のデバッグ用グリッドのように
     // 見えていたため、ステージの床色を主役にして目地は控えめにする。
     // 2026/12/24 整理(ユーザー指示「オブジェクトも整理してください」):
@@ -4395,9 +4406,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       color: theme?.shade || '#c98270',
       roughness: 0.92,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.3,
     });
-    const route = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5.2), routeMat);
+    const route = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 6.4), routeMat);
     route.rotation.x = -Math.PI / 2;
     route.position.set(0, 0.006, 0.15);
     scene.add(route);
@@ -4439,20 +4450,123 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       addLandmarkBox(x + 0.48, 0.65, z, 0.13, 1.3, 0.13, mat);
       addLandmarkBox(x, 1.25, z, 1.1, 0.14, 0.13, mat);
     };
-    // 2026/12/24 整理: 背景の小物は左右奥に1つずつだけ置き、中央の
-    // 門・結晶などボスと重なる配置はやめる。島の雰囲気は空・海・地面の
-    // 色と、この左右の目印で伝える。
-    if (stageNo === 12) {
-      addLandmarkTree(-2.9, -2.6);
-      addLandmarkTree(2.9, -2.6);
-    } else if (stageNo === 14) {
-      addLandmarkCrystal(-2.9, -2.6, '#dff6ff');
-      addLandmarkCrystal(2.9, -2.6, '#dff6ff');
-    } else if (stageNo === 10 || stageNo === 11 || stageNo === 16) {
-      addLandmarkBox(-2.9, 0.55, -2.7, 0.22, 1.1, 0.22, accentMat);
-      addLandmarkBox(2.9, 0.55, -2.7, 0.22, 1.1, 0.22, accentMat);
+    // 2026/12/24 修正(ユーザー感想「背景殺風景すぎない？ただかなり良くなったぞ」):
+    // 整理しすぎて空と床の2色になっていたため、島らしい背景を戻す。
+    // ただしボスと重なる中央の小物の散らかりは戻さない。配置は
+    // 「奥の島影・空の雲と太陽/月」「左右奥のステージ別目印」
+    // 「左右手前の低い地面の模様」の3層だけにし、中央(|x|<2.6)は空ける。
+    const wallShape = theme?.wallShape || 'frosting';
+    const lightMat = new THREE.MeshStandardMaterial({ color: theme?.light || '#ffe1bc', roughness: 0.9 });
+    const mortarMat = new THREE.MeshStandardMaterial({ color: theme?.mortar || '#8b5146', roughness: 0.9 });
+    const addScenery = (geo: any, mat: any, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.scale.set(sx, sy, sz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      landmark.add(mesh);
+      return mesh;
+    };
+    // 奥の島影(丘の稜線)。ボスの後ろでも頭より上には出さず、奥行きだけ作る
+    ([[-5.6, -7.5, 3.4, 1.5], [-1.8, -8.2, 4.2, 1.15], [2.2, -8.0, 4.6, 1.35], [5.8, -7.4, 3.2, 1.7]] as [number, number, number, number][]).forEach(([x, z, r, h]) => {
+      addScenery(new THREE.SphereGeometry(1, 18, 12), shadeMat, x, -0.25, z, r, h, r * 0.55);
+    });
+    // 空: 雲と太陽/月。暗いステージは月と星、明るいステージは太陽
+    const cloudMat = new THREE.MeshBasicMaterial({ color: theme?.light || '#ffe1bc', transparent: true, opacity: 0.75, fog: false });
+    ([[-4.6, 3.6, -9.5, 1.15], [3.9, 4.1, -9.8, 1.35], [0.4, 4.7, -10.2, 0.9]] as [number, number, number, number][]).forEach(([x, y, z, s]) => {
+      ([[0, 0, 1], [0.75, -0.08, 0.72], [-0.72, -0.1, 0.66]] as [number, number, number][]).forEach(([dx, dy, ds]) => {
+        const puff = addScenery(new THREE.SphereGeometry(0.55, 14, 10), cloudMat, x + dx * s, y + dy * s, z, s * ds * 1.5, s * ds * 0.55, 0.4);
+        puff.castShadow = false;
+      });
+    });
+    const darkSky = [9, 10, 11, 16, 17, 101, 104].indexOf(stageNo) >= 0;
+    const orb = addScenery(
+      new THREE.CircleGeometry(darkSky ? 0.42 : 0.55, 24),
+      new THREE.MeshBasicMaterial({ color: darkSky ? '#f4f0ff' : (theme?.accent || '#fff0d4'), fog: false }),
+      darkSky ? -4.4 : 4.5, 3.55, -10.4,
+    );
+    orb.castShadow = false;
+    if (darkSky) {
+      const starMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, fog: false });
+      ([[-5.8, 4.4], [-2.6, 4.9], [-0.8, 4.1], [1.6, 4.8], [3.4, 4.3], [5.6, 4.9], [6.3, 3.6], [-6.4, 3.3]] as [number, number][]).forEach(([x, y]) => {
+        const star = addScenery(new THREE.CircleGeometry(0.055, 8), starMat, x, y, -10.4);
+        star.castShadow = false;
+      });
     }
-    // それ以外のステージは奥の低い縁だけにして、小物を置かない
+    // 左右奥のステージ別目印。形は迷宮テーマの壁形状に合わせる
+    const addTree = (x: number, z: number, s: number, crownMat = accentMat) => {
+      addScenery(new THREE.CylinderGeometry(0.07 * s, 0.1 * s, 0.95 * s, 8), mortarMat, x, 0.47 * s, z);
+      addScenery(new THREE.SphereGeometry(0.5 * s, 12, 10), crownMat, x, 1.22 * s, z, 1, 0.88, 1);
+      addScenery(new THREE.SphereGeometry(0.34 * s, 10, 8), crownMat, x + 0.34 * s, 0.98 * s, z + 0.08, 1, 0.85, 1);
+    };
+    const addSpire = (x: number, z: number, s: number, mat = accentMat) => {
+      const spire = addScenery(new THREE.ConeGeometry(0.34 * s, 1.7 * s, 7), mat, x, 0.85 * s, z);
+      spire.rotation.z = x < 0 ? 0.07 : -0.07;
+      addScenery(new THREE.ConeGeometry(0.22 * s, 1.05 * s, 7), mat, x + (x < 0 ? -0.42 : 0.42) * s, 0.52 * s, z + 0.15);
+    };
+    const addTower = (x: number, z: number, s: number) => {
+      addScenery(new THREE.CylinderGeometry(0.42 * s, 0.5 * s, 1.9 * s, 10), shadeMat, x, 0.95 * s, z);
+      addScenery(new THREE.ConeGeometry(0.62 * s, 0.75 * s, 10), accentMat, x, 2.25 * s, z);
+      addScenery(new THREE.BoxGeometry(0.2 * s, 0.34 * s, 0.06), lightMat, x, 1.35 * s, z + 0.46 * s);
+    };
+    const addHouse = (x: number, z: number, s: number) => {
+      addScenery(new THREE.BoxGeometry(1.15 * s, 0.85 * s, 0.9 * s), lightMat, x, 0.42 * s, z);
+      const roof = addScenery(new THREE.ConeGeometry(0.95 * s, 0.62 * s, 4), accentMat, x, 1.15 * s, z);
+      roof.rotation.y = Math.PI / 4;
+      addScenery(new THREE.BoxGeometry(0.28 * s, 0.5 * s, 0.06), mortarMat, x, 0.25 * s, z + 0.47 * s);
+    };
+    const addCrates = (x: number, z: number, s: number) => {
+      addScenery(new THREE.BoxGeometry(0.85 * s, 0.85 * s, 0.85 * s), shadeMat, x, 0.42 * s, z);
+      const top = addScenery(new THREE.BoxGeometry(0.62 * s, 0.62 * s, 0.62 * s), accentMat, x + 0.18 * s, 1.15 * s, z);
+      top.rotation.y = 0.35;
+      addScenery(new THREE.CylinderGeometry(0.3 * s, 0.34 * s, 0.8 * s, 10), mortarMat, x + (x < 0 ? -0.75 : 0.75) * s, 0.4 * s, z + 0.2);
+    };
+    const addMast = (x: number, z: number, s: number) => {
+      addScenery(new THREE.CylinderGeometry(0.06 * s, 0.08 * s, 2.5 * s, 8), mortarMat, x, 1.25 * s, z);
+      const sail = addScenery(new THREE.ConeGeometry(0.62 * s, 1.55 * s, 3), lightMat, x + 0.42 * s, 1.55 * s, z, 1, 1, 0.16);
+      sail.rotation.z = 0.12;
+      addScenery(new THREE.BoxGeometry(1.5 * s, 0.34 * s, 0.55 * s), shadeMat, x, 0.18 * s, z);
+    };
+    const addPlanet = (x: number, z: number, s: number) => {
+      addScenery(new THREE.SphereGeometry(0.55 * s, 16, 12), accentMat, x, 1.85 * s, z);
+      const ring = addScenery(new THREE.TorusGeometry(0.85 * s, 0.07 * s, 8, 28), lightMat, x, 1.85 * s, z);
+      ring.rotation.x = Math.PI / 2.4;
+      ring.rotation.y = 0.3;
+    };
+    // 左右に大きめ1つ+小さめ1つずつ。中央のボスとは重ならない位置だけ
+    const sideSpots: [number, number, number][] = [[-3.55, -2.9, 1.15], [3.55, -2.9, 1.15], [-4.35, -1.7, 0.8], [4.35, -1.7, 0.8]];
+    sideSpots.forEach(([x, z, s], i) => {
+      if (wallShape === 'bamboo' || wallShape === 'canopy') addTree(x, z, s, i % 2 ? accentMat : shadeMat);
+      else if (wallShape === 'berry-arch') addTree(x, z, s, i % 2 ? shadeMat : accentMat);
+      else if (wallShape === 'crystal' || wallShape === 'ice-spire' || wallShape === 'icicle') addSpire(x, z, s, i % 2 ? lightMat : accentMat);
+      else if (wallShape === 'flame' || wallShape === 'candy-ridge' || wallShape === 'mold-spire') addSpire(x, z, s, i % 2 ? shadeMat : accentMat);
+      else if (wallShape === 'coral' || wallShape === 'shell-ridge' || wallShape === 'bone-ridge') addSpire(x, z, s * 0.85, i % 2 ? accentMat : shadeMat);
+      else if (wallShape === 'battlement' || wallShape === 'shrine-roof') addTower(x, z, s * 0.92);
+      else if (wallShape === 'bread' || wallShape === 'oven-arch' || wallShape === 'frosting') addHouse(x, z, s);
+      else if (wallShape === 'storage-rack') addCrates(x, z, s);
+      else if (wallShape === 'ship-hull') addMast(x, z, s);
+      else if (wallShape === 'orbit') { if (i < 2) addPlanet(x, z, s); else addSpire(x, z, s * 0.8, shadeMat); }
+      else if (wallShape === 'dune' || wallShape === 'dune-ridge') {
+        addScenery(new THREE.SphereGeometry(1, 14, 10), shadeMat, x, -0.12, z, 1.25 * s, 0.5 * s, 0.8 * s);
+        addTree(x + (x < 0 ? 0.5 : -0.5), z + 0.3, s * 0.72, accentMat);
+      } else addTree(x, z, s);
+    });
+    // 左右手前の地面の模様(低い円の重なり)。ボスの足元には置かない
+    const patchMat = new THREE.MeshStandardMaterial({ color: theme?.shade || '#c98270', roughness: 0.95, transparent: true, opacity: 0.35 });
+    const patchAccentMat = new THREE.MeshStandardMaterial({ color: theme?.accent || '#fff0d4', roughness: 0.95, transparent: true, opacity: 0.3 });
+    ([[-3.1, 0.9, 0.85], [3.2, 0.7, 0.95], [-3.9, -0.5, 0.7], [4.0, -0.7, 0.75], [-2.85, -1.6, 0.6], [2.9, -1.8, 0.65]] as [number, number, number][]).forEach(([x, z, r], i) => {
+      const patch = addScenery(new THREE.CircleGeometry(r, 20), i % 2 ? patchAccentMat : patchMat, x, 0.008, z, 1, 1, 0.62);
+      patch.rotation.x = -Math.PI / 2;
+      patch.castShadow = false;
+    });
+    // 道の両脇の飛び石。歩く道として読める程度に控えめに置く
+    [-2.05, -0.9, 0.35, 1.55].forEach((z, i) => {
+      [-1.62, 1.62].forEach(x => {
+        const stone = addScenery(new THREE.CircleGeometry(0.21, 12), i % 2 ? patchAccentMat : patchMat, x, 0.01, z, 1, 1, 0.72);
+        stone.rotation.x = -Math.PI / 2;
+        stone.castShadow = false;
+      });
+    });
     scene.add(landmark);
 
     // 2026/12/24 変更(ユーザー意見): 探索プレビューはボスだけをデカデカと、
@@ -4629,7 +4743,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     routeEdgeMat.dispose();
     route.traverse((o: any) => { if (o !== route) o.geometry?.dispose?.(); });
     crowd.traverse((o: any) => { o.geometry?.dispose?.(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
-    landmark.traverse((o: any) => { o.geometry?.dispose?.(); });
+    landmark.traverse((o: any) => { o.geometry?.dispose?.(); (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m?.dispose?.()); });
+    islandRim.geometry.dispose();
+    (islandRim.material as any).dispose();
     accentMat.dispose();
     shadeMat.dispose();
     capGeo.dispose();

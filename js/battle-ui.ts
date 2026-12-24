@@ -7579,7 +7579,24 @@ function releaseCoconutTakeover(e: BattleEnemy, reason: 'shell' | 'boss' | 'safe
       ? `<span style="color:var(--gold); font-weight:bold;">操りが解けて、${escapeHtml(target.name)} が戻ってきた！</span>`
       : `<span style="color:var(--gold); font-weight:bold;">${escapeHtml(target.name)} が戻ってきた！</span>`);
   }
-  if (battleState && typeof window.placeBattleModels === 'function') window.placeBattleModels();
+  // loop9: 戦闘終了(end)はモデル全消去の後なので再配置しない。
+  // 殻を倒した/操りが解けたときは、戻る味方に入場と受け側反応を付ける
+  // (従来は定位置へ等倍で瞬間出現していた)。殻の480msフェードは
+  // 再配置でも defeatingModels に残る。
+  if (battleState && reason !== 'end' && typeof window.placeBattleModels === 'function') {
+    window.placeBattleModels();
+    if (target && (reason === 'shell' || reason === 'safety') && target.hp > 0) {
+      const returnedModel = (typeof findModelFor === 'function') ? findModelFor(target) : null;
+      if (returnedModel) {
+        if (typeof (window as any).triggerBattleEntranceForModels === 'function') {
+          (window as any).triggerBattleEntranceForModels([returnedModel]);
+        }
+        if (typeof (window as any).triggerSupportTargetReaction === 'function') {
+          (window as any).triggerSupportTargetReaction(returnedModel, 'revive');
+        }
+      }
+    }
+  }
   if (typeof updateHpBar === 'function') updateHpBar();
   if (typeof updateAllyHpList === 'function') updateAllyHpList();
   return true;

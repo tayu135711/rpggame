@@ -2657,7 +2657,17 @@ function disposeModel(m: BattleObject3DLike): void {
   });
 }
 
-function clearBattleModels(): void {
+function clearBattleModels(keepDefeating: boolean = false): void {
+  // loop9: 戦闘中の再配置(placeBattleModels)では、同じ戦闘で撃破演出中の
+  // モデル(defeatingModels)を残す。殻の480msフェードやボスの倒れる演出が
+  // 召喚・復活・ココナッツ解除の再配置で即消えしていた。戦闘開始・終了・
+  // 対戦の開始/終了は引数なしで全消去する(従来どおり)。
+  const keptDefeating = keepDefeating && battleState
+    ? defeatingModels.filter(m => !!(m && m.userData && m.userData.defeatAnim
+        && m.userData.defeatAnim.battleStateRef === battleState))
+    : [];
+  const droppedDefeating = defeatingModels.filter(m => !keptDefeating.includes(m));
+  const modelsToClear = [...allyModels, ...enemyBattleModels, ...droppedDefeating];
   // 2026/12/03 追加: 巨大ボス(おにぎりロード)の高さフラグも戦闘ごとに消す。
   (window as any).battleGiantBossHeight = 0;
   // 2026/12/14 夜間点検: 戦闘中の再生成(第2形態など)で旧モデルのため光・構え盾が
@@ -2665,9 +2675,9 @@ function clearBattleModels(): void {
   // 2026/12/16 モーション点検loop12: 再配置で捨てる旧モデルの overlay rAF を
   // 止める(支援・登場などが古いモデルを動かし続け、終了処理で姿勢を戻すため)。
   if (typeof (window as any).cancelOverlayMotionsForModels === 'function') {
-    (window as any).cancelOverlayMotionsForModels([...allyModels, ...enemyBattleModels, ...defeatingModels]);
+    (window as any).cancelOverlayMotionsForModels(modelsToClear);
   }
-  [...allyModels, ...enemyBattleModels, ...defeatingModels].forEach(m => {
+  modelsToClear.forEach(m => {
     if (!m || !m.userData) return;
     if (m.userData.chargeGlow && typeof window.setChargeGlow === 'function') window.setChargeGlow(m, false);
     if (m.userData.stanceGlow && typeof window.setStanceGlow === 'function') window.setStanceGlow(m, null);
@@ -2676,15 +2686,20 @@ function clearBattleModels(): void {
     if (m.userData.sakuramochiBuffAura) m.userData.sakuramochiBuffAura = null;
     if (typeof m.userData.clearSakuramochiExpressionReturn === 'function') m.userData.clearSakuramochiExpressionReturn();
   });
-  // 消去フェード中の防御盾(持ち主が既に外れている分)も残さない
-  defendFrontShieldNodes.forEach((shield: any) => removeDefendFrontShieldNode(shield));
+  // 消去フェード中の防御盾(持ち主が既に外れている分)も残さない。
+  // loop9: 残す撃破中モデルの盾だけは一緒に残す。
+  defendFrontShieldNodes.forEach((shield: any) => {
+    if (shield && shield.userData && keptDefeating.includes(shield.userData._defendShieldModel)) return;
+    removeDefendFrontShieldNode(shield);
+  });
   allyModels.forEach(m => { battleScene.remove(m); disposeModel(m); });
   allyModels = [];
   enemyBattleModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
   enemyBattleModels = [];
   // 2026/09/03 追加: 前の戦闘の撃破演出が終わりきらないまま次の戦闘に入るケースの保険。
-  defeatingModels.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
-  defeatingModels = [];
+  // loop9: 同じ戦闘の再配置で残す分(keptDefeating)以外はここで消す。
+  droppedDefeating.forEach(m => { if (m) { battleScene.remove(m); disposeModel(m); } });
+  defeatingModels = keptDefeating;
   // 2026/09/01 修正: TS移行(var→let)でwindow.allyModels/window.enemyBattleModelsが
   // 初回読み込み時の空配列のまま固定されてしまい、findModelFor()などwindow経由の参照が
   // 常に古い(空の)配列を見てしまっていたバグを修正。再代入のたびにwindow側も同じ配列を
@@ -3211,26 +3226,135 @@ function stripBattleFootRings(model: any): void {
 (window as any).stripBattleFootRings = stripBattleFootRings;
 
 function placeBattleModels(): void {
-  // 2026/12/24: かばう飛び出し中(保持約1.75秒)に召喚・分身・復活で再配置が
-  // 起きると、かばう役が戻りモーションなしで定位置へ瞬間移動していた。
-  // 旧モデルの coverAnim を持ち主(味方/敵オブジェクト)ごとに控え、新モデルへ引き継ぐ。
-  const coverCarry = new Map<any, any>();
+  // loop9: 再配置(召喚・分身・復活・形態変化・ココナッツ解除等)で全モデルを
+  // 作り直すとき、進行中のモーションが持ち主ごとに消えて定位置・待機姿勢へ
+  // 瞬間移動していた。coverAnim だけでなく攻撃・被弾・着地・防御・反撃・
+  // まねる・ため開始・入場・勝利・連携・ボス技溜めと常駐ブレンド(強調・
+  // 対象・コマンド・ため拡大/震え等)を旧モデルから新モデルへ引き継ぐ。
+  // 時刻・長さ・着弾はそのまま。定位置(baseX/baseZ)は新しい配置へ寄せ、
+  // 入場の大きさは新しい基準倍率へ換算する。形態が変わった本人(プロファイル
+  // 名・ボス名が変わった個体)は引き継がない(新しい姿で入場し直す)。
+  const CARRY_ANIM_KEYS = ['coverAnim', 'coverGatherAnim', 'atkAnim', 'hitAnim',
+    'settleAnim', 'defendAnim', 'counterAnim', 'mimicAnim', 'chargeStartAnim',
+    'enterAnim', 'victoryAnim', 'coopAnim', 'bossSkillChargeAnim'];
+  const CARRY_RESIDENT_KEYS = ['_highlightFactorValue', '_highlightZValue',
+    '_targetBlend', '_commandBlend', '_chargeFactor', '_chargeTrembleBlend',
+    '_residentScaleFactor', '_residentZOffset', '_chargePartBlend',
+    '_sakuramochiSadGripBlend', '_emberAwakenedBlend',
+    'highlighted', 'highlightFactor', 'highlightZOffset', 'isTargeted',
+    'isCommandActive', 'chargeScale', 'chargeTremble'];
+  interface CarryEntry {
+    anims: Record<string, any>; resident: Record<string, any>;
+    profileName: string; bossName: string;
+    oldBaseX: number; oldBaseZ: number; oldBaseScale: number;
+    supportResume: any;
+  }
+  const carryByOwner = new Map<any, CarryEntry>();
   [...allyModels, ...enemyBattleModels].forEach((old: any) => {
-    const a = old && old.userData ? old.userData.coverAnim : null;
     const owner = old && old.userData ? (old.userData.fighter || old.userData.enemy) : null;
-    if (a && owner) coverCarry.set(owner, a);
+    if (!owner || !old.userData) return;
+    const anims: Record<string, any> = {};
+    CARRY_ANIM_KEYS.forEach((k) => { if (old.userData[k]) anims[k] = old.userData[k]; });
+    const resident: Record<string, any> = {};
+    CARRY_RESIDENT_KEYS.forEach((k) => {
+      if (typeof old.userData[k] !== 'undefined') resident[k] = old.userData[k];
+    });
+    if (!Object.keys(anims).length && !Object.keys(resident).length
+      && !old.userData._supportMotionResume) return;
+    carryByOwner.set(owner, {
+      anims, resident,
+      profileName: String((old.userData.characterMotionProfile || {}).name || ''),
+      bossName: String(old.userData.bossName || ''),
+      oldBaseX: typeof old.userData.baseX === 'number' ? old.userData.baseX : old.position.x,
+      oldBaseZ: typeof old.userData.baseZ === 'number' ? old.userData.baseZ : old.position.z,
+      oldBaseScale: typeof old.userData.baseScale === 'number' && old.userData.baseScale > 0
+        ? old.userData.baseScale : 1,
+      supportResume: old.userData._supportMotionResume || null,
+    });
   });
-  const reattachCover = (m: any, owner: any) => {
-    const a = owner ? coverCarry.get(owner) : null;
-    if (!a || !m || !m.userData) return;
-    // 行き先(toX/toZ)と時刻はそのまま、始点は新しい定位置へ寄せる
-    a.fromX = m.userData.baseX; a.fromZ = m.userData.baseZ;
-    a.armLBaseX = m.userData.armL ? m.userData.armL.rotation.x : 0;
-    a.armRBaseX = m.userData.armR ? m.userData.armR.rotation.x : 0;
-    a.leader = m; a.group = [m];
-    m.userData.coverAnim = a;
+  const newModelByOwner = new Map<any, any>();
+  const pendingTargetRebind: any[] = [];
+  const reattachCarried = (m: any, owner: any) => {
+    if (owner && m) newModelByOwner.set(owner, m);
+    const carry = owner ? carryByOwner.get(owner) : null;
+    if (!carry || !m || !m.userData) return;
+    const newProfileName = String((m.userData.characterMotionProfile || {}).name || '');
+    const formChanged = (carry.profileName && newProfileName && carry.profileName !== newProfileName)
+      || (carry.bossName && m.userData.bossName && carry.bossName !== String(m.userData.bossName));
+    if (formChanged) return; // 形態変化した本人は新しい姿の入場に任せる
+    // 常駐ブレンドは現在値をそのまま移す(目標への寄せは新モデルで続く)。
+    // PrevMs は移さない: 初回フレームの経過0で現在値を保つ。
+    Object.entries(carry.resident).forEach(([k, v]) => { m.userData[k] = v; });
+    const ownerDown = typeof owner.hp === 'number' && owner.hp <= 0;
+    if (ownerDown) return; // ひんし・撃破側は最終姿勢を優先し、進行中モーションは移さない
+    const dx = carry.oldBaseX - m.userData.baseX;
+    const dz = carry.oldBaseZ - m.userData.baseZ;
+    Object.entries(carry.anims).forEach(([k, a]) => {
+      if (!a || typeof a !== 'object') return;
+      if (k === 'coverAnim' || k === 'coverGatherAnim') {
+        // 行き先(toX/toZ)と時刻はそのまま、始点は新しい定位置へ寄せる
+        a.fromX = m.userData.baseX; a.fromZ = m.userData.baseZ;
+        a.armLBaseX = m.userData.armL ? m.userData.armL.rotation.x : 0;
+        a.armRBaseX = m.userData.armR ? m.userData.armR.rotation.x : 0;
+        a.leader = m; a.group = [m];
+      } else if (k === 'atkAnim') {
+        a.baseX = m.userData.baseX; a.baseZ = m.userData.baseZ;
+        // 踏み込みの到着点は絶対位置を保つ(定位置のずれぶん移動量を補正)
+        if (typeof a.travelX === 'number') a.travelX += dx;
+        if (typeof a.travelZ === 'number') a.travelZ += dz;
+        if (m.userData.characterMotionProfile) a.characterProfile = m.userData.characterMotionProfile;
+        if (a.meta && a.meta.targetMesh) pendingTargetRebind.push(a);
+        // 上書きブレンドの控えは旧モデルのパーツ参照を含むため移さない
+        delete a.overwriteBlend;
+      } else if (k === 'enterAnim') {
+        // 入場の開始・終了の大きさを新しい基準倍率へ換算する
+        const ratio = (typeof a.to === 'number' && a.to > 0) ? a.from / a.to : 0.15;
+        a.to = m.userData.baseScale;
+        a.from = a.to * ratio;
+        if (m.scale && typeof m.scale.setScalar === 'function') {
+          const t = Math.min(1, Math.max(0, (battleNow() - a.start) / Math.max(1, a.duration)));
+          const ease = 1 - Math.pow(1 - t, 3);
+          m.scale.setScalar((a.from + (a.to - a.from) * ease)
+            * (typeof m.userData._residentScaleFactor === 'number' ? m.userData._residentScaleFactor : 1));
+        }
+      } else if (k === 'coopAnim') {
+        if (a.ctx) {
+          a.ctx.baseX = m.userData.baseX; a.ctx.baseZ = m.userData.baseZ;
+          a.ctx.baseScale = m.userData.baseScale;
+        }
+      } else if (k === 'counterAnim' || k === 'mimicAnim' || k === 'chargeStartAnim') {
+        a.armLBaseX = m.userData.armL ? m.userData.armL.rotation.x : 0;
+        a.armRBaseX = m.userData.armR ? m.userData.armR.rotation.x : 0;
+        if (a.startPartPose && (!Array.isArray(m.userData.motionParts)
+            || !Array.isArray(a.startPartPose.parts)
+            || a.startPartPose.parts.length !== m.userData.motionParts.length)) {
+          delete a.startPartPose;
+        }
+      } else if (k === 'hitAnim' || k === 'defendAnim') {
+        if (a.startPartPose && (!Array.isArray(m.userData.motionParts)
+            || !Array.isArray(a.startPartPose.parts)
+            || a.startPartPose.parts.length !== m.userData.motionParts.length)) {
+          delete a.startPartPose;
+        }
+      }
+      m.userData[k] = a;
+    });
+    // loop9: 支援技の overlay は経過時間を保って新モデルで再開する。
+    // 開始し直すと発動の山が二度来るため、残り時間だけを再生する。
+    const resume = carry.supportResume;
+    if (resume && typeof resume.start === 'number' && typeof resume.duration === 'number') {
+      const elapsed = battleNow() - resume.start;
+      if (elapsed >= 0 && elapsed < resume.duration
+        && typeof (window as any).triggerSupportSkillMotion === 'function') {
+        (window as any).triggerSupportSkillMotion(m, resume.role || 'buff',
+          resume.skillName || undefined, { resumeElapsedMs: elapsed });
+      }
+    }
+    // 待機へ戻る最初のフレームで、待機復帰ブレンドが新モデルの現在姿勢から
+    // 始まるよう非待機として印を付ける(引き継いだモーション終了時の跳び防止)
+    m.userData._idleReturnWasIdle = false;
   };
-  clearBattleModels();
+  clearBattleModels(true); // loop9: 同じ戦闘の撃破演出中モデルは残す
   // 2026/12/03 追加: この戦闘に巨大ボス(おにぎりロード)がいる場合、その実寸(ワールド高さ)を
   // 覚えておき、最後に window.battleGiantBossHeight へ渡す(カメラの引き具合に使う)。
   let giantBossWorldHeight = 0;
@@ -3340,7 +3464,7 @@ function placeBattleModels(): void {
       (window as any).applyFaintFinalPose(m);
     }
     stripBattleFootRings(m);
-    reattachCover(m, f);
+    reattachCarried(m, f);
     battleScene.add(m);
     allyModels.push(m);
   });
@@ -3514,7 +3638,7 @@ function placeBattleModels(): void {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity, true); // EX色違いはライブラリ素材へ付けない
       }
       stripBattleFootRings(m);
-      reattachCover(m, e);
+      reattachCarried(m, e);
       battleScene.add(m);
       enemyBattleModels.push(m);
     });
@@ -3534,6 +3658,21 @@ function placeBattleModels(): void {
   }
   // 2026/12/15 修正(夜間バグ探し第2周): 置き直しで破棄した旧モデルを
   // カメラが参照し続けないよう、新モデルへ再解決する
+  // loop9: 引き継いだ攻撃の対象参照を、破棄した旧モデルから新モデルへ付け替える
+  pendingTargetRebind.forEach((a: any) => {
+    const targetOwner = a.meta.targetMesh && a.meta.targetMesh.userData
+      ? (a.meta.targetMesh.userData.fighter || a.meta.targetMesh.userData.enemy) : null;
+    a.meta.targetMesh = (targetOwner && newModelByOwner.get(targetOwner)) || null;
+  });
+  // loop9: 巨大ボスが撃破演出中だけ残っている間もカメラの引きを保つ
+  if (!giantBossWorldHeight) {
+    const defeatingGiant = defeatingModels.find((m: any) => m && m.userData && m.userData.isGiantBoss);
+    if (defeatingGiant) {
+      giantBossWorldHeight = (defeatingGiant.userData.modelTopY || 1)
+        * (defeatingGiant.userData.baseScale || 1);
+      (window as any).battleGiantBossHeight = giantBossWorldHeight;
+    }
+  }
   if (typeof (window as any).rebindBattleCameraModels === 'function') (window as any).rebindBattleCameraModels();
 }
 

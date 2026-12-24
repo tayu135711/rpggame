@@ -20,7 +20,7 @@ const fnAt = islandStage.indexOf('function getStagePreviewDioramaUrl');
 const fn = islandStage.slice(fnAt, islandStage.indexOf('(window as any).getStagePreviewDioramaUrl', fnAt));
 
 // 大きさ統一: 表示高さ1.95・幅上限4.6・共通カメラ
-check('表示高さが全ボス共通(2.0・補正は目標高さだけ・上限2.3)', fn.includes('Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossW, 2.3 / bossH)'));
+check('表示高さが全ボス共通(2.0・補正は目標高さだけ・上限2.3)', fn.includes('Math.min(2.0 * bossScaleComp / bossH, 4.8 / bossProjectedW, 2.3 / bossH)'));
 check('カメラが全ステージ共通の目線位置', fn.includes('camera.position.set(1.05, 1.3, 4.35)')
   && fn.includes('new THREE.PerspectiveCamera(38,'));
 check('ステージ別カメラ距離(PULL_BACK)が残っていない', !fn.includes('PULL_BACK'));

@@ -33,7 +33,7 @@ check('島帰還で祭壇帰還の実タイマーを止める',
 check('祭壇帰還タイマーの取消しを島側から呼べる',
   stage10.includes('(window as any).cancelAltarReturnTimer = cancelAltarReturnTimer;'));
 check('EXアリーナ入場時に前回の帰還保留を落とす',
-  stage10.includes('cancelAltarReturnTimer();\n  (window as any).exBossReturnPending = false;'));
+  stage10.includes('clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない\n  (window as any).exBossReturnPending = false;'));
 check('EX勝利処理の二重呼び出しでは宝箱を増やさない',
   stage10.includes('if ((window as any).exBossReturnPending === true) return;'));
 check('島帰還で裏ボスゲート待ちも持ち越さない',
@@ -45,7 +45,7 @@ check('島帰還で裏ボスゲート待ちも持ち越さない',
 // 逃走: 増援をねらっていても、フィールドにいる種敵を引き離す。
 check('逃走成功時は戦闘参加中のフィールド敵全員を引き離す',
   battleCommands.includes('const fledFieldEnemies = Array.from(new Set([')
-  && battleCommands.includes('...(battleState.enemies || []).filter((en: any) => en && en.mesh)')
+  && battleCommands.includes('...(battleState.enemies || []).filter((en: any) => en?.mesh)')
   && battleCommands.includes('fledFieldEnemies.forEach((en: any) => window.pushEnemyAway(en));'));
 
 // pushEnemyAway の実関数: 距離だけでなく、背を向けて待機へ戻ること。
@@ -87,7 +87,7 @@ check('逃走成功時は戦闘参加中のフィールド敵全員を引き離�
 }
 check('フィールドAIは逃走直後の猶予中は視認・追跡しない',
   main.includes('const inFleeGrace = typeof e.fleeGraceUntil === \'number\' && performance.now() < e.fleeGraceUntil;')
-  && main.includes('const canSeePlayer = !inFleeGrace && !e.isGuardBoss')
+  && main.includes('const canSeePlayer = !e.isGuardBoss && !inFleeGrace')
   && main.includes('const isChasing = !inFleeGrace && !isFleeing'));
 
 // 宝箱: 同じIDの未開封箱が場面にある間は、勝利処理が重なっても増やさない。

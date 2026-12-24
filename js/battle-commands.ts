@@ -5014,9 +5014,10 @@ if (btnRun) {
       // 2026/12/24修正(周P): 増援(meshなし)をねらって逃げると、フィールドの
       // 種敵だけが主人公のそばに追跡状態で残っていた。戦闘に参加した
       // フィールド敵は全員引き離す(逃走成功率・距離は不変)。
+      const fledEnemy = e;
       const fledFieldEnemies = Array.from(new Set([
-        ...(battleState.enemies || []).filter((en: any) => en && en.mesh),
-        ...(e && e.mesh ? [e] : []),
+        ...(battleState.enemies || []).filter((en: any) => en?.mesh),
+        ...(fledEnemy && fledEnemy.mesh ? [fledEnemy] : []),
       ]));
       // 2026/12/16 修正(loop13): 終了は実時間固定1200msではなく仮想時計基準。
       // 逃走モーション長(FLEE_MOTION_MS)を wait の換算(/1.15)で待つと、

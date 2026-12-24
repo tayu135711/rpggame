@@ -833,8 +833,8 @@ function enterExArena(exIdx: number) {
   if (!ex) return;
   // 前のEX戦の自動帰還が残っていたら止める(新しいアリーナから祭壇へ戻されない)
   cancelAltarReturnTimer();
-  (window as any).exBossReturnPending = false;
   clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない
+  (window as any).exBossReturnPending = false;
   currentStageNo = 10;
   currentMapMode = 'bossArena';
   if (typeof minimapWrapEl !== 'undefined' && minimapWrapEl) minimapWrapEl.style.display = 'none';

@@ -2905,7 +2905,7 @@ function animate() {
       // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5で精霊の光を持つと敵の感知範囲が少し広がる
       const spiritVisionMult = (typeof (window as any).getStage5SpiritVisionMult === 'function') ? (window as any).getStage5SpiritVisionMult() : 1;
       const inFleeGrace = typeof e.fleeGraceUntil === 'number' && performance.now() < e.fleeGraceUntil;
-      const canSeePlayer = !inFleeGrace && !e.isGuardBoss && !(e as any).onStage6Plate && dirLen <= (e.visionRange ?? 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
+      const canSeePlayer = !e.isGuardBoss && !inFleeGrace && !(e as any).onStage6Plate && dirLen <= (e.visionRange ?? 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。

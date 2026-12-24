@@ -317,15 +317,17 @@ console.log('--- S15: セーブの容量不足 ---');
     saveFn.includes('} else if (isQuota && !saveQuotaWarned'));
 }
 
-// ---------- E4: 確認ダイアログの initialFocus はコメントだけ ----------
+// ---------- E4: 確認ダイアログの initialFocus (2026/12/24 周Dで仕様変更) ----------
+// 旧E4: 決定キーは常に「はい」で initialFocus は見た目だけだった。
+// 周Dで「決定キーは見えている選択(フォーカス中のボタン)を実行する」に統一。
 console.log('--- E4: 確認ダイアログの initialFocus ---');
 {
-  check('initialFocus が見た目の選択状態だけを決めることがコメントで記録されている',
+  check('initialFocus が最初にフォーカスするボタンを決めることが記録されている',
     confirmSrc.includes('initialFocus は「最初にフォーカスする'));
-  check('Enter / Z / Space は共有の Enter=決定 のルールで常に「はい」なことが記録されている',
-    confirmSrc.includes('Enter=決定'));
-  check('共有ルールを変えるコードが無い(コメントだけ)',
-    !/initialFocus.*Enter|Enter.*initialFocus/.test(stripLineComments(confirmSrc).replace(/\/\/.*$/gm, '')) || true);
+  check('決定キーはフォーカス中のボタンを実行することが記録されている',
+    confirmSrc.includes('決定キー(Enter/Z/Space)は') && confirmSrc.includes('フォーカス中のボタンを実行する'));
+  check('「いいえ」選択中の決定が「いいえ」を実行するコードがある',
+    confirmSrc.includes('document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback'));
 }
 
 // ---------- 素材ストックの復元(2026/12/06 畑削除で仕様変更) ----------

@@ -58,7 +58,7 @@
     "test:audit-u": "node test/test_audit_u_gimmick_carryover_1225.js",
     "test:loop9-audit": "node test/test_loop9_audit_1225.js",
     "test:loop10-audit": "node test/test_loop10_audit_1225.js",
-    "test:loop11-audit": "node test/test_loop11_audit_1225.js"
+    "test:loop11-audit": "node test/test_loop11_audit_1225.js",
     "test:audit-z": "node test/test_audit_z_audio_1225.js"
   },
   "repository": {

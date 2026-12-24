@@ -831,6 +831,9 @@ function enterExArena(exIdx: number) {
   if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'altar') bossGate.triggered = false;
   const ex = EX_STAGES[exIdx];
   if (!ex) return;
+  // 2026/12/25修正(周Y): 入口(鳥居・島のEX選択)の表示だけに頼らず、
+  // 未解放の試練はここでも受け付けない(証をささげずに挑めないように)。
+  if (!exStageState[exIdx]?.unlocked) return;
   // 前のEX戦の自動帰還が残っていたら止める(新しいアリーナから祭壇へ戻されない)
   cancelAltarReturnTimer();
   clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない

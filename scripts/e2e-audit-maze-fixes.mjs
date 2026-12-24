@@ -272,6 +272,8 @@ try {
   await safeEv(() => { window.player.position.set(11.5, 0, 8.8); window.player.rotation.y = 0; });
   await sleep(800);
   await shot('02-stage10-altar-heal.png');
+  // 2026/12/25追随(周Y): enterExArena は未解放を受け付けなくなったため先に解放する
+  await safeEv(() => { if (typeof exStageState !== 'undefined' && exStageState[0]) exStageState[0].unlocked = true; });
   await enter('enterExArena', 0);
   st = await healState();
   check('EXアリーナに回復の泉が1つある', !!(st && st.mode === 'bossArena' && st.heals.length === 1), JSON.stringify(st));

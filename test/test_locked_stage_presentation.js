@@ -62,10 +62,12 @@ check('未解放ではジオラマを生成しない (暗転でもシルエッ�
   direct.includes('const diorama = unlocked && stageNo !== 106 && typeof (window as any).getStagePreviewDioramaUrl'));
 check('未解放では推奨Lvの数値を出さない',
   direct.includes("!unlocked ? 'イベント / ？？？' : stageNo === 106 ? 'イベント / 戦闘なし' : levelInfo"));
-check('未解放の説明はカードと同じ目的1行だけにする',
-  direct.includes('const purposes: Record<number, string>')
-  && direct.includes('unlocked ? (descriptions[stageNo]')
-  && direct.includes('purposes[stageNo]'));
+// 2026/12/25追随(周Y): 目的1行にはボス名が入っており、カードの？？？と
+// 食い違っていた。未解放の説明はメイン詳細と同じく解放条件だけにする。
+check('未解放の説明は解放条件だけにする(目的文・ボス名を出さない)',
+  !direct.includes('const purposes: Record<number, string>')
+  && direct.includes('unlocked')
+  && direct.includes('`🔒 ${getEventStageUnlockHint(stageNo)}`'));
 
 console.log('--- イベントのレベル帯 ---');
 {

@@ -2408,6 +2408,12 @@ function animate() {
     && !(typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
     && !(typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive)
     && !isFieldMenuOpen();
+  // 2026/12/25修正(周AW): 宝箱のZ押しっぱなし判定は探索分岐でしか更新されず、
+  // 会話・確認・メニュー・戦闘をZ押しっぱなしで閉じると、近くの宝箱が
+  // 新しい押下なしで開いていた。探索以外ではキー状態だけ同期する。
+  if (!fieldVisualActive) {
+    chestInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  }
   const fieldVisualDt = fieldVisualActive ? dt : 0;
   if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt, fieldVisualDt);
   // 2026/12/13 追加(ステージ15刷新): 干し足場の浮沈と砂粒子も場面分岐の外で進める
@@ -3387,7 +3393,10 @@ function animate() {
           player.position.z - chest.mesh.position.z
         );
         if (cd < 1.4) {
-          if (chestJustPressed) {
+          // 2026/12/25修正(周AW): 開封の喜びモーション中は移動が止まるのに
+          // 次の宝箱だけ開けられ、向き・姿勢の基準が途中姿勢で上書きされた。
+          // モーション終了後の向き・待機復帰を守るため、終わるまで開けない。
+          if (chestJustPressed && !(player.userData && player.userData.chestOpenAnim)) {
             openChest(chest);
             break;
           }

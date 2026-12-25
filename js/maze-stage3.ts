@@ -313,6 +313,11 @@ function setupStage3Floor1(): void {
             if (typeof window.showToast === 'function') window.showToast('落ちた先の棚に たからばこが あった！');
           },
         });
+        // 2026/12/25修正(周AW): 棚を開けて宝箱を開けずに離れると二度と出なかった
+        // (ステージ6・8の同系統修正の横展開)。再入場時は未開封を出し直す。
+        if (((window as any).storyFlags || {})['stage3-f1-fall-shelf']) {
+          spawnChest(cellToWorldX(spot.c), cellToWorldZ(spot.r), false, 'stage3-f1-fall-shelf-chest');
+        }
         // 棚の見た目 (落ちた先の目印)
         const scene = window.scene;
         if (scene) {
@@ -532,6 +537,11 @@ function setupStage3Floor1(): void {
             if (typeof window.showToast === 'function') window.showToast('宝箱が落ちてきた！');
           },
         });
+        // 2026/12/25修正(周AW): 木をゆらして宝箱を開けずに離れると二度と出なかった
+        // (ステージ6・8の同系統修正の横展開)。再入場時は未開封を出し直す。
+        if (((window as any).storyFlags || {})['stage3-f1-melon-tree']) {
+          spawnChest(cellToWorldX(c), cellToWorldZ(r), false, 'stage3-f1-secret-melon');
+        }
       }
     }
 

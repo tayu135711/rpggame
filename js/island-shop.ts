@@ -1620,7 +1620,15 @@ const JANKEN_HANDS = [
   { id: 'paper', label: 'パー', beats: 'rock' },
 ] as const;
 
+// 2026/12/25修正(周AZ): ダイヤショップが開いている間だけ購入・ジャンケンを
+// 成立させる。閉店後に残ったボタン(確認・モーダル裏の焦点など)から
+// 景品や購入だけが成立しないようにする(周AIの閉店時確認取消と同系統)。
+function isDiamondShopOpen(): boolean {
+  return diamondShopUiReady && diamondShopScreenEl.style.display === 'block';
+}
+
 function playMukimukiJanken(handId: string) {
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return;
   if (getRemainingJankenAttempts() <= 0) {
     mukimukiJankenResultHtml = 'ムキムキマン「きょうは ここまでだ！ また明日 勝負しよう！」';
     renderDiamondShopList();
@@ -1667,6 +1675,7 @@ function shopQuizContentHtml(content?: string): string {
 
 /** クイズを開始する。問題は既存の豆知識バンクから自動生成(getRandomQuizQuestion)をそのまま使う */
 function openShopQuiz() {
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは出題しない
   if (getRemainingQuizAttempts() <= 0) {
     showToast('きょうは もう挑戦したよ。また 明日ためそう！');
     return;
@@ -1683,8 +1692,11 @@ function openShopQuiz() {
   // 2026/12/25修正(周AP): 出題画面を出せるときだけ挑戦回数を消費する。
   // 以前は要素が無い環境でも回数だけ減って保存されていた。
   if (!modal || !qEl || !optsEl) return;
-  dailyQuizCount++;
-  if (typeof saveGame === 'function') saveGame(false);
+  // 2026/12/25修正(周AZ): 出題中に重ねて開かない(モーダル裏の焦点から
+  // 「いどむ」を再実行すると問題が差し替わっていた)。回数の消費は
+  // 会話内クイズと同じく答えた時点へ移す。出題直後に再読み込み・閉店で
+  // 中断しても、答えていない挑戦回数が消えない(1日3回・報酬は不変)。
+  if (modal.style.display === 'flex') return;
 
   titleEl.textContent  = '豆知識クイズ';
   // 2026/12/03 追加(co): 問題文の前に問いかけ行を出す(回廊と同じ。問題文自体は説明文のまま)。
@@ -1704,6 +1716,7 @@ function openShopQuiz() {
     btn.addEventListener('click', () => {
       if (shopQuizAnswered) return;
       shopQuizAnswered = true;
+      dailyQuizCount++; // 周AZ: 答えた時点で1回消費し、報酬と一緒に保存する
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';
@@ -1737,6 +1750,45 @@ function openShopQuiz() {
     renderDiamondShopList(undefined, false, true); // 残り回数の表示を更新(loop58島: ウォレットの入りも付ける)
   };
 }
+
+// 2026/12/25修正(周AZ): 豆知識クイズ表示中はキーボード焦点をモーダル内に
+// 閉じる(共有クイズモーダルの周S・会話選択肢の周Dと同系統)。以前はTabで
+// モーダル裏の店ボタンへ焦点が抜け、購入・ジャンケン・閉店・再出題を
+// キーボードで実行できた。矢印/Tabで選択肢を回し、決定キーで選ぶ。
+// 出題直後は自動で焦点を当てない(決定キー連打の誤選択防止)。
+window.addEventListener('keydown', (e: KeyboardEvent) => {
+  const modal = document.getElementById('shop-quiz-modal');
+  if (!modal || modal.style.display !== 'flex') return;
+  const btns = Array.from(modal.querySelectorAll<HTMLButtonElement>('button'))
+    .filter((btn) => {
+      if (btn.disabled) return false;
+      let el: HTMLElement | null = btn;
+      while (el && el !== modal) {
+        if (el.style && el.style.display === 'none') return false;
+        el = el.parentElement;
+      }
+      return true;
+    });
+  if (!btns.length) return;
+  const key = e.key.toLowerCase();
+  if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright' || key === 'tab') {
+    e.preventDefault();
+    e.stopPropagation();
+    const idx = btns.indexOf(document.activeElement as HTMLButtonElement);
+    const back = key === 'arrowup' || key === 'arrowleft' || (key === 'tab' && e.shiftKey);
+    const next = idx < 0 ? (back ? btns[btns.length - 1] : btns[0])
+      : btns[(idx + (back ? btns.length - 1 : 1)) % btns.length];
+    next?.focus();
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    return;
+  }
+  if (['z', 'enter', ' '].includes(key)) {
+    e.preventDefault();
+    e.stopPropagation();
+    const focused = document.activeElement as HTMLButtonElement | null;
+    if (focused && btns.includes(focused)) focused.click();
+  }
+});
 
 /* ---------------------------------------------------------
    ムキムキマンの会話内クイズ (2026/12/05 追加: 会話選択肢パイロット⑤)
@@ -1799,7 +1851,12 @@ function getDiamondShopChatQuizLines(): any[] {
       choicePrompt: q.prompt,
       choice: [
         ...answerOptions,
-        { label: 'また今度', lines: [
+        { label: 'また今度',
+          // 2026/12/25修正(周AZ): 断った日を保存する。以前は声かけ日の記録が
+          // 保存されず、再読み込みすると同じ日にまた声をかけていた。
+          // 答えずに中断した場合は記録が残らず、再び声がかかる(従来どおり)。
+          onChoose: () => { if (typeof saveGame === 'function') saveGame(false); },
+          lines: [
           { name: 'ムキムキマン', text: 'おう、また今度だな！ クイズはいつでも ここで待ってるぞ！' },
         ]},
       ],
@@ -2438,7 +2495,7 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
 
 // 2026/12/09 追加(店の品揃えパワーアップ): けいけんブースト・ゴールド(ステージ13〜)
 function buyExpBoostGold() {
-  if (!diamondShopUiReady) return;
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは買えない
   if (typeof isStageReachedNo === 'function' && !isStageReachedNo(13)) return;
   const price = (typeof DIAMOND_EXP_BOOST_GOLD_PRICE === 'number') ? DIAMOND_EXP_BOOST_GOLD_PRICE : 8;
   const battles = (typeof EXP_BOOST_GOLD_BATTLES === 'number') ? EXP_BOOST_GOLD_BATTLES : 5;
@@ -2464,7 +2521,7 @@ function buyExpBoostGold() {
 
 // 2026/12/09 追加(店の品揃えパワーアップ): もういっかい！ゴールド(ステージ13〜)
 function buyCatchInsuranceGold() {
-  if (!diamondShopUiReady) return;
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは買えない
   if (typeof isStageReachedNo === 'function' && !isStageReachedNo(13)) return;
   const price = (typeof DIAMOND_CATCH_INSURANCE_GOLD_PRICE === 'number') ? DIAMOND_CATCH_INSURANCE_GOLD_PRICE : 5;
   if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0, 1)) {
@@ -2488,7 +2545,7 @@ function buyCatchInsuranceGold() {
 }
 
 function buyCatchInsurance() {
-  if (!diamondShopUiReady) return;
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは買えない
   if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? consumables.catchInsurance : 0, 1)) {
     showToast('もう上限まで持っているよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'それ以上は持てないみたいだね。使ったら、また買えるよ！';
@@ -2511,7 +2568,7 @@ function buyCatchInsurance() {
 
 // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。買うと次の3戦ぶん、けいけんち2倍になる。
 function buyExpBoost() {
-  if (!diamondShopUiReady) return;
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは買えない
   const price = (typeof DIAMOND_EXP_BOOST_PRICE === 'number') ? DIAMOND_EXP_BOOST_PRICE : 5;
   const battles = (typeof EXP_BOOST_BATTLES === 'number') ? EXP_BOOST_BATTLES : 3;
   if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.expBoostBattles || 0) : 0, battles)) {
@@ -2536,7 +2593,7 @@ function buyExpBoost() {
 
 // 2026/12/02 追加(ダイヤショップ刷新): あまい香り。買うと次の1回の捕獲だけ成功率が上がる。
 function buySweetScent() {
-  if (!diamondShopUiReady) return;
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは買えない
   const price = (typeof DIAMOND_SWEET_SCENT_PRICE === 'number') ? DIAMOND_SWEET_SCENT_PRICE : 5;
   if (shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.sweetScent || 0) : 0, 1)) {
     showToast('もう上限まで持っているよ！');
@@ -2565,7 +2622,7 @@ function buySweetScent() {
 // 旧プレミアムそうびガチャ(ダイヤ20で星4・栄養の余韻を抽選)の置き換えで、
 // 部位を選んで確定で買える。価格は旧ガチャと同じ20ダイヤで、ダイヤの使い道を保つ。
 function buyNutritionEquip(part: EquipPartKey, name: string) {
-  if (!diamondShopUiReady) return;
+  if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは買えない
   // 2026/12/09 変更(装備レア度の段階分け): 星4装備はステージ10に進んでから
   if (!(typeof isStageCleared === 'function' && isStageCleared(9))) {
     showToast('この装備は ステージ10に進むと 買えるようになるよ！');
@@ -2631,6 +2688,10 @@ function closeDiamondShop() {
   // 2026/12/25修正(周AI): ダイヤ購入確認を開いたまま閉じたら確認も取り消す。
   // 閉店直後はその場に立ったままでも入店確認を出し直さない(どうぐやと統一)。
   if (typeof closeConfirmDialog === 'function') closeConfirmDialog('diamond-shop-buy');
+  // 2026/12/25修正(周AZ): 豆知識クイズを開いたまま閉店したらクイズも閉じる。
+  // 答えていない回数は消費していないので、次に入店して挑戦し直せる。
+  const shopQuizModal = document.getElementById('shop-quiz-modal');
+  if (shopQuizModal) shopQuizModal.style.display = 'none';
   diamondShopPromptAnswered = true;
   diamondShopScreenEl.style.display = 'none';
   // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない

@@ -110,7 +110,16 @@ function getFreshnessDecayMult(fighter: Fighter): number {
  * lastFreshnessTickは、呼ばれるたびに常に現在時刻へ更新しておく(=経過時間を溜め込ませない)。
  */
 function tickFreshness(fighter: Fighter): void {
-  if (!isFreshnessTarget(fighter)) return;
+  // 2026/12/25 修正(周AQ): 冷蔵庫の全回復は鮮度対象外(お絵かき味方等)にも効かせる。
+  // 以前は対象外が早期returnで、ひんしのまま冷蔵庫に残り続けていた(表示と実態は
+  // 合っていたが「ボックス=休憩所」の仕様から外れていた)。鮮度の進行自体は従来どおり対象のみ。
+  if (!isFreshnessTarget(fighter)) {
+    if ((typeof box !== 'undefined') && box.indexOf(fighter) !== -1) {
+      if (fighter.hp < fighter.maxHp) fighter.hp = fighter.maxHp;
+      if (typeof fighter.mp === 'number' && fighter.mp < fighter.maxMp) fighter.mp = fighter.maxMp;
+    }
+    return;
+  }
   if (typeof fighter.freshnessElapsedMs !== 'number') initFreshness(fighter);
   const now = Date.now();
   const last = fighter.lastFreshnessTick || now;

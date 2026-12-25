@@ -19,7 +19,7 @@ check('とじるボタンが closeAllyDrawEvent を呼ぶ', draw.includes("getEl
 check('描きかけがあるときは確認を挟む', draw.includes("id: 'ally-draw-close-confirm'") && draw.includes('描いたものは保存されません'));
 check('完成処理中は閉じられない', draw.includes("dataset.finishing === '1') return;"));
 // 2026/12/10 ユーザー決定: 導入(はじめての仲間)は戻るなしの現行どおり。「あとで描く」は付けない
-check('導入では閉じるボタンを出さない(allowClose=false)', islandScene.includes('}, undefined, undefined, false);')
+check('導入では閉じるボタンを出さない(allowClose=false)', islandScene.includes('}, undefined, false);')
   && draw.includes("closeBtn.style.display = allowClose ? '' : 'none'"));
 check('「あとで描く」が無い', !draw.includes('あとで描く') && !islandScene.includes('あとで描く'));
 check('導入の完了は描いたときだけ進む', (() => {
@@ -69,6 +69,7 @@ function makeCloseEnv() {
     allyDrawOnCancel: () => calls.push('cancel'),
     allyDrawOnComplete: () => calls.push('complete'),
     allyDrawOnRecruit: () => calls.push('recruit'),
+    allyDrawRecruitedThisEvent: false,
   };
   return { env, calls, classes, formEl };
 }

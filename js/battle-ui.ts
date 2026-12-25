@@ -621,10 +621,31 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
   return 'normal';
 }
 
+/**
+ * 2026/12/25修正(周BC): 勝敗が決まった後(敵が全員いなくなった後)と
+ * 会話表示中はリタイアを受け付けない。ボス勝利・イベントフィナーレの
+ * 会話中でも左上の戦闘メニューからリタイアできてしまい、
+ * 103/104では報酬・クリア回数が保存済みのまま加入保留の「精」だけが
+ * discardPendingRecruits で捨てられ、加入記録だけが保存されて
+ * 永久に入手不能になっていた。101/102/105ではリタイア後に会話の
+ * 続きで報酬とクリア処理が走り「報酬なし」の約束と食い違っていた。
+ * 協力は離脱の仕組みが別(残りの戦闘を続ける)ため対象外にする。
+ */
+function battleRetireBlockedByDecidedOutcome(kind: string): boolean {
+  if (kind === 'coop') return false;
+  if ((window as any).dialogueOpen) return true;
+  return !!battleState && Array.isArray(battleState.enemies) && battleState.enemies.length === 0;
+}
+(window as any).battleRetireBlockedByDecidedOutcome = battleRetireBlockedByDecidedOutcome;
+
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
   const kind = battleRetireKind();
   if (!kind) return;
+  if (battleRetireBlockedByDecidedOutcome(kind)) {
+    if (typeof window.showToast === 'function') window.showToast('いまは リタイアできないよ。会話と決着が終わるまで待ってね');
+    return;
+  }
   // 2026/12/17 修正(夜間点検): コマンド欄のリタイアはコマンド選択中だけ
   // 押せるが、戦闘メニュー経由はラウンド実行中でも確認が開き、そのまま
   // 戦闘を畳めてしまった(実行中の非同期・返却処理と競合する)。
@@ -662,6 +683,8 @@ window.resetBattleRetireState = () => { battleRetireInProgress = false; };
 
 function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal'): void {
   if (battleRetireInProgress) return;
+  // 周BC: 確認表示中に勝敗が決まった/会話が始まった場合も実行しない
+  if (battleRetireBlockedByDecidedOutcome(kind)) return;
   // 確認表示中にラウンド実行へ入っていた場合も、協力以外は実行しない
   if (kind !== 'coop' && (window as any).isBattleResolving) return;
   // 2026/12/15 修正(第3周): 確認ダイアログ表示中にアリーナの勝敗が確定したら、
@@ -2722,6 +2745,9 @@ function resetFighterBattleStatus(f: Fighter): void {
   // 2026/12/03 追加(da): こんらん・おこり・にらみも戦闘が終わったら消す。
   f.confuseTurns = 0;
   f.angerTurns = 0; f.angerAtkMult = 1.3;
+  // 2026/12/25 修正(周AU): にらみ・きぜつ・ねばりも戦闘終了で消す
+  // (敵側リセットにはあり味方側にだけ無かった。次の戦闘へ残りを持ち越さない)。
+  (f as any).glareTurns = 0; (f as any).stunTurns = 0; (f as any).boundSticky = false;
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃も戦闘が終わったら消す。
   f.counterStanceTurns = 0; f.counterMult = 0.7; f.counterUsedThisRound = false; f.coverCounterActionId = undefined;
   f.coverTurns = 0; f.coverMult = 0.7;
@@ -4702,6 +4728,8 @@ function returnToIslandAfterBoss(): void {
   };
   // 2026/11/20 追加: ステージ16を最後までクリアした初回だけ、島へ戻る前にエンディング(スタッフロール)を流す。
   // 流している間も、閉じたあとに必ず openIsland が呼ばれる(ending.ts)。
+  (openIsland as any).__endingDedupeKey = 'island-return';
+  (openIsland as any).__endingDedupePriority = 2;
   if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(openIsland)) return;
   // 2026/12/13 変更(ユーザー指示): 金の宝箱を開けたらステージクリア画面を出してから島に戻る
   const pending = (window as any).pendingStageClearCelebration;
@@ -5583,13 +5611,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         // loop26: 実際に解けた対象だけに浄化の光と反応を出す(味方側cleanseと
         // 同じ。従来はログだけで、誰が治ったか頭上・体で分からなかった)。
         const hadStatus = (t.atkDebuffTurns || 0) > 0 || t.bound
-          || (t.defBuffMult ?? 1) > 1 || (t.spdBuffMult ?? 1) < 1
+          || ((t.defBuffTurns || 0) > 0 && (t.defBuffMult ?? 1) > 1) || ((t.spdBuffTurns || 0) > 0 && (t.spdBuffMult ?? 1) < 1) // 周AU: 残りターン0の古い倍率だけで「もとにもどった」と出さない(味方cleanseとそろえる)
           || (t.confuseTurns || 0) > 0 || (t.angerTurns || 0) > 0
           || (t.glareTurns || 0) > 0 || (t.dotTurns || 0) > 0;
         // 2026/12/15 修正(第3周): ねばり(boundSticky)も消す
         t.atkDebuffTurns = 0; t.atkDebuffMult = 1; t.bound = false; (t as any).boundTurns = 0; (t as any).boundSticky = false;
-        if ((t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
-        if ((t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
+        if ((t.defBuffTurns || 0) > 0 && (t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
+        if ((t.spdBuffTurns || 0) > 0 && (t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
         t.confuseTurns = 0; t.angerTurns = 0; t.glareTurns = 0;
         t.dotTurns = 0; t.dotPctPerTurn = 0; t.dotLabel = undefined; t.dotColorVar = undefined; // loop30: 色だけ残っていた
         if (hadStatus) {
@@ -8584,6 +8612,10 @@ function finishRoundBookkeeping(): void {
     window.getAllFighters().forEach((f: Fighter) => {
       // 2026/12/04 追加(eb): 腐敗(仮死状態)の間は継続ダメージも受けない(ターンの経過も止まる)。
       if ((f as any).rotting) return;
+      // 2026/12/25 修正(周AU): ココナッツ化で離脱中も継続ダメージと残りターンを
+      // 止める(攻撃ダウン・バフ側の凍結とそろえる。殻を倒すと傷つかず戻る仕様のため、
+      // 離脱中にどくで削れて戻るのは表示・仕様と食い違っていた)。
+      if ((f as any).coconutTaken) return;
       if ((f.dotTurns || 0) > 0 && f.hp > 0) {
         const dotDmg = Math.max(1, Math.round(f.maxHp * (f.dotPctPerTurn || 0.06)));
         const hpBeforeDot = f.hp;

@@ -294,7 +294,10 @@ function getEventWeekdayNoticeText(dateStr?: string, unlockedNos?: number[]): st
   if (unlocked.length === 0) return null;
   const weekday = getEventWeekdayFromDate(today);
   if (weekday === 0) {
-    return '🎉 きょうは日曜！ イベントが全部開いてるよ（星くずステーションも！）';
+    // 2026/12/25 修正(周BD): 104が未解放の間は名前を出さない(未解放要素の漏れ防止)。
+    return unlocked.includes(104)
+      ? '🎉 きょうは日曜！ イベントが全部開いてるよ（星くずステーションも！）'
+      : '🎉 きょうは日曜！ イベントが全部開いてるよ';
   }
   const openToday = [101, 102, 103].find(no => unlocked.includes(no) && isEventStageOpenOnWeekday(no, today));
   if (openToday === undefined) return null;

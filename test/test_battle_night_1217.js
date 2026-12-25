@@ -23,6 +23,7 @@ async function main() {
     const req = loadActualFunction('js/battle-ui.ts', 'requestBattleRetire', {
       battleRetireInProgress: false,
       battleRetireKind: () => 'normal',
+      battleRetireBlockedByDecidedOutcome: () => false,
       window: { isBattleResolving: true, showToast: (m) => toasts.push(m) },
       openConfirmDialog: () => { dialogs++; },
     });
@@ -34,6 +35,7 @@ async function main() {
     const coopReq = loadActualFunction('js/battle-ui.ts', 'requestBattleRetire', {
       battleRetireInProgress: false,
       battleRetireKind: () => 'coop',
+      battleRetireBlockedByDecidedOutcome: () => false,
       window: { isBattleResolving: true, showToast: () => {} },
       openConfirmDialog: () => { coopDialogs++; },
     });

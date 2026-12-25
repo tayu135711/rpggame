@@ -82,6 +82,39 @@ const ENDING_SE_CREDITS: string[] = [
 
 let endingPending = false;
 let endingOpen = false;
+// 2026/12/25 修正(周AS点検): 食卓→記念撮影→スタッフロール再生中の
+// 二重呼び出し対策。予約フラグはロールを閉じるまで残るため、再生中に
+// 島帰還がもう一度呼ばれると食卓が継ぎ足され、写真の上にロールが開き、
+// 先の帰還後処理(openIsland 等)が消えていた。再生中は後処理だけ預かり、
+// 終わった時に全員分を1回ずつ呼ぶ。
+let endingChainInProgress = false;
+let endingChainAfterCallbacks: Array<() => void> = [];
+let endingCloseCallbacks: Array<() => void> = [];
+
+// QA残観点対応: 後処理の1つが例外を投げても、残りの後処理(島帰還等)を
+// 必ず実行する。例外は握り潰さずコンソールへ残す。
+function runEndingCallbacks(callbacks: Array<() => void>): void {
+  callbacks.forEach(cb => {
+    try { cb(); } catch (e) { console.error('[ending] 後処理で例外', e); }
+  });
+}
+
+// QA推奨条件: 同じ後処理が重複登録されたら1回だけ実行する
+// (島帰還のような後処理が二重に走る再発防止。別の関数として渡された
+// ものは従来どおりそれぞれ実行する)。
+function pushEndingCallback(callbacks: Array<() => void>, cb: () => void): void {
+  // 島帰還のように別々の関数で渡されても同じ後処理とみなす場合は、
+  // 呼び出し側が __endingDedupeKey を付ける。キーか参照が一致したら1回だけ。
+  const key = (cb as any).__endingDedupeKey;
+  const dupIndex = callbacks.findIndex((c) => c === cb
+    || (key && (c as any).__endingDedupeKey === key));
+  if (dupIndex < 0) { callbacks.push(cb); return; }
+  // 同じ後処理でも、帰還ジングルやクリア演出まで含む包み側を優先する
+  // (先に素の島表示だけが登録されていた場合に包み側へ差し替える)。
+  const priority = (cb as any).__endingDedupePriority || 0;
+  const existingPriority = (callbacks[dupIndex] as any).__endingDedupePriority || 0;
+  if (priority > existingPriority) callbacks[dupIndex] = cb;
+}
 
 function buildEndingSections(): { heading: string; lines: string[] }[] {
   const sections: { heading: string; lines: string[] }[] = [
@@ -101,8 +134,14 @@ function endingFlags(): Record<string, boolean> {
 
 /** エンディングを流す。閉じたあとに onClose が1回だけ呼ばれる(閉じなくなる事故を避けるため必ず呼ぶ) */
 function showEnding(onClose?: () => void): void {
-  if (endingOpen) return;
+  // 周AS: 二重に開かれたら画面は1つのまま、閉じた後処理だけ預かる
+  // (従来は後から渡された onClose が消え、島へ戻れなくなる経路があった)。
+  if (endingOpen) {
+    if (onClose) pushEndingCallback(endingCloseCallbacks, onClose);
+    return;
+  }
   endingOpen = true;
+  endingCloseCallbacks = onClose ? [onClose] : [];
 
   const overlay = document.createElement('div');
   overlay.id = 'ending-overlay';
@@ -160,7 +199,9 @@ function showEnding(onClose?: () => void): void {
       delete flags.endingPending;
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if (onClose) onClose();
+    const callbacks = endingCloseCallbacks;
+    endingCloseCallbacks = [];
+    runEndingCallbacks(callbacks);
   };
   skipBtn.addEventListener('click', close);
   closeBtn.addEventListener('click', close);
@@ -194,7 +235,14 @@ function showEnding(onClose?: () => void): void {
 /** ステージ17を最後までクリアした時に呼ぶ。まだ見ていなければ、島へ戻る時に流す */
 function queueEnding(): void {
   const flags = endingFlags();
-  if (flags.endingSeen) return;
+  if (flags.endingSeen) {
+    // 周AS: 見た記録と予約が両方残った矛盾セーブは、予約だけ掃除する。
+    if (flags.endingPending) {
+      delete flags.endingPending;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+    }
+    return;
+  }
   endingPending = true;
   // 2026/12/22 修正(全体バグ点検): 以前はメモリ上の endingPending だけだったため、
   // ボス撃破直後〜エンディング表示前に再読み込みすると予約が消え、
@@ -217,6 +265,7 @@ function playFinalFeastThen(next: () => void): void {
 }
 
 let feastPhotoOpen = false;
+let feastPhotoNextCallbacks: Array<() => void> = [];
 
 /**
  * 2026/12/04 追加(ed): 宴の締めに、仲間全員との記念撮影。
@@ -229,8 +278,12 @@ let feastPhotoOpen = false;
  */
 function showFeastGroupPhoto(next: () => void): void {
   const w = window as any;
-  if (feastPhotoOpen || typeof w.captureGroupPhotoUrl !== 'function' || typeof w.getAllFighters !== 'function') { next(); return; }
+  // 周AS: 撮影中に二重に呼ばれたら、次処理を先に進めず預かる
+  // (従来は即 next() で写真の上にスタッフロールが開いていた)。
+  if (feastPhotoOpen) { pushEndingCallback(feastPhotoNextCallbacks, next); return; }
+  if (typeof w.captureGroupPhotoUrl !== 'function' || typeof w.getAllFighters !== 'function') { next(); return; }
   feastPhotoOpen = true;
+  feastPhotoNextCallbacks = [next];
 
   const overlay = document.createElement('div');
   overlay.id = 'feast-photo-overlay';
@@ -289,7 +342,9 @@ function showFeastGroupPhoto(next: () => void): void {
     closed = true;
     feastPhotoOpen = false;
     overlay.remove();
-    next();
+    const callbacks = feastPhotoNextCallbacks;
+    feastPhotoNextCallbacks = [];
+    runEndingCallbacks(callbacks);
   };
   closeBtn.addEventListener('click', close);
 
@@ -336,7 +391,21 @@ function playEndingIfPending(after: () => void): boolean {
   // 再読み込み後はメモリ上の予約が無いので、セーブに残した予約も見る。
   // 予約の消去はスタッフロールを閉じた時(showEnding)に行う。食卓や
   // 記念撮影の途中で再読み込みしても、もう一度最初から流れる。
-  if (flags.endingSeen) { endingPending = false; return false; }
+  // 周AS: 再生中の二重呼び出しは、後処理だけ預かって true を返す
+  // (呼び出し側に島を開かせず、終わった時に全員分を呼ぶ)。
+  if (endingChainInProgress) {
+    pushEndingCallback(endingChainAfterCallbacks, after);
+    return true;
+  }
+  if (flags.endingSeen) {
+    endingPending = false;
+    // 周AS: 見た記録と予約が両方残った矛盾セーブは、予約だけ掃除する。
+    if (flags.endingPending) {
+      delete flags.endingPending;
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+    }
+    return false;
+  }
   // 旧版で予約を失ったセーブの救済: ステージ17クリア記録があり、まだ
   // エンディングを見ていなければ、島へ戻った時に流す。
   const cleared17 = typeof openedChestIds !== 'undefined'
@@ -344,7 +413,24 @@ function playEndingIfPending(after: () => void): boolean {
     && openedChestIds.has('stage-cleared:17');
   if (!endingPending && !flags.endingPending && !cleared17) return false;
   endingPending = false;
-  playFinalFeastThen(() => showEnding(after));
+  endingChainInProgress = true;
+  endingChainAfterCallbacks = [after];
+  try {
+    playFinalFeastThen(() => showEnding(() => {
+      endingChainInProgress = false;
+      const callbacks = endingChainAfterCallbacks;
+      endingChainAfterCallbacks = [];
+      runEndingCallbacks(callbacks);
+    }));
+  } catch (e) {
+    // QA残観点対応: 食卓開始で同期例外が出ても再生中フラグを滞留させず、
+    // 預かった島帰還等の後処理を実行して戻す。
+    console.error('[ending] エンディング開始で例外', e);
+    endingChainInProgress = false;
+    const callbacks = endingChainAfterCallbacks;
+    endingChainAfterCallbacks = [];
+    runEndingCallbacks(callbacks);
+  }
   return true;
 }
 

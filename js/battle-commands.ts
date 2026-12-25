@@ -1225,7 +1225,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     cleanseTargets.forEach(f => {
       let changed = false;
       if ((f.atkDebuffTurns || 0) > 0) { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; changed = true; }
-      if (f.bound) { f.bound = false; f.boundTurns = 0; changed = true; }
+      if (f.bound) { f.bound = false; f.boundTurns = 0; (f as any).boundSticky = false; changed = true; } // 周AU: ねばりも消す(アリーナ敵cleanseとそろえる)
       if ((f.confuseTurns || 0) > 0) { f.confuseTurns = 0; changed = true; }
       if ((f.angerTurns || 0) > 0) { f.angerTurns = 0; f.angerAtkMult = 1.3; changed = true; }
       if ((f.dotTurns || 0) > 0) { f.dotTurns = 0; f.dotPctPerTurn = 0; f.dotLabel = undefined; f.dotColorVar = undefined; changed = true; }
@@ -4207,6 +4207,12 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     return;
   }
 
+  // 2026/12/25 修正(周AQ): 回数が残っていないときは投げない(UIの「弁当・回数なし」と実判定をそろえる)。
+  // 保険の投げなおしは回数を戻してから呼ぶので影響しない。
+  if (typeof captureUsesLeft === 'number' && captureUsesLeft <= 0) {
+    log('弁当につめる回数が のこっていない…！');
+    return;
+  }
   if (typeof captureUsesLeft === 'number') {
     captureUsesLeft = Math.max(0, captureUsesLeft - 1);
   }

@@ -172,6 +172,12 @@ function restoreBossRushSaveState(raw: any): void {
     rec.gateNoticeSeen = raw.gateNoticeSeen === true;
   }
   bossRushRecord = rec;
+  // 2026/12/25修正(周BB・無限の島と同系統): 記録の復元はセーブ置き換えの
+  // 合図。置き換え前の連戦を残すと、旧連戦の勝利で新セーブへ節目・
+  // 制覇報酬が入っていた。連戦と島シーンの待ちをここで落とす。
+  bossRushRun = { active: false, fightIndex: 0, wins: 0 };
+  bossRushScenePending = false;
+  updateBossRushIndicator();
 }
 
 function getBossRushRecord(): BossRushRecord {
@@ -401,14 +407,15 @@ function onBossRushVictory(e: any): void {
 
   showPostBattlePopups(() => {
     endBattle();
-    if (milestoneCoins > 0 && typeof showToast === 'function') {
+    if (!clearedNow && milestoneCoins > 0 && typeof showToast === 'function') {
       showToast(`🎉 ${wins}連勝！ 節目ボーナス ${milestoneCoins}コイン`);
     }
     if (clearedNow) {
-      if (firstClear && typeof showToast === 'function') {
-        showToast('🚢 「しんかいの門の船首像」と「おうごんのゲートマント」を手に入れた！');
-      }
       finishBossRushRun('clear');
+      // loop21: 制覇・節目・初回報酬を1本に統合(上書きで消えない)
+      if (typeof showToast === 'function') {
+        showToast(`🏆 20連戦 制覇！${milestoneCoins > 0 ? ` 節目ボーナス ${milestoneCoins}コイン` : ''}${firstClear ? ' 船首像とマントを手に入れた！' : ''} 島へ戻ろう`);
+      }
       if (typeof openIslandOverlay === 'function') openIslandOverlay();
       // 2026/12/11 追加(獲得台帳): 制覇時は20連戦中の獲得をステージクリアと同じ一覧で出す
       if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger === 'function' && typeof (window as any).showStageClearResultModal === 'function') {
@@ -417,7 +424,11 @@ function onBossRushVictory(e: any): void {
         // 制覇直後に縦持ち・タブ非表示にすると獲得一覧がゲート裏で開いていた
         // (無限の島の同型はループ26で保留化済みの横展開漏れ)。共通の保留
         // タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
-        const showLoot = () => (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる');
+        const showLoot = () => {
+          // loop21: 感謝会話中は獲得一覧を保留する
+          if ((window as any).dialogueOpen) { const retry = (window as any).scheduleHeldTimeout; if (typeof retry === 'function') retry(showLoot, 500); else showLoot(); return; }
+          (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる');
+        };
         const scheduleLoot = (window as any).scheduleHeldTimeout as
           ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
         if (typeof scheduleLoot === 'function') scheduleLoot(showLoot, 700);
@@ -459,6 +470,8 @@ function onBossRushRunInterrupted(): void {
 let bossRushGateNearToastAt = 0;
 let bossRushGateConfirmCooldownUntil = 0;
 let bossRushGateInside = false;
+// 島での連絡・感謝シーンの表示中(既読化は会話完了後。二重開始防止用)
+let bossRushScenePending = false;
 
 /**
  * 航行更新から毎フレーム呼ばれる。近づくと案内、触れると確認ダイアログ。
@@ -512,8 +525,12 @@ function bossRushGateUpdate(boatX: number, boatZ: number, areaId: number, blocke
  */
 function maybeBossRushIslandScene(reopen: () => void): boolean {
   if (!isBossRushUnlocked()) return false;
+  if (bossRushScenePending) return false;
+  // 2026/12/25修正(周BB・無限の島と同系統): 既読化は会話完了後にする。
+  // 開始時点で既読にすると、会話中の再読み込みでシーンが消えてしまう。
+  // 手紙だけは先に渡して保存し、再読み込みでも失わないようにする。
   if (bossRushRecord.cleared && !bossRushRecord.thanksSeen) {
-    bossRushRecord.thanksSeen = true;
+    bossRushScenePending = true;
     bossRushRecord.letterOwned = true;
     saveBossRushRecord();
     showDialogue([
@@ -523,19 +540,26 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
       { name: '桜餅', text: 'これからも、くうたびをよろしくね！' },
       { name: 'タケオ', voice: 'takeo_176', text: 'ほら、手紙だ。もちものから いつでも読み返せる' },
     ], () => {
+      bossRushScenePending = false;
+      bossRushRecord.thanksSeen = true;
+      saveBossRushRecord();
       if (typeof showToast === 'function') showToast('💌 だいじなもの「ありがとうの手紙」を手に入れた！');
       reopen();
     });
     return true;
   }
   if (!bossRushRecord.gateNoticeSeen) {
-    bossRushRecord.gateNoticeSeen = true;
-    saveBossRushRecord();
+    bossRushScenePending = true;
     showDialogue([
       { name: 'タケオ', voice: 'takeo_171', text: '……おい。しんかいの海で、おかしなものを見た' },
       { name: 'タケオ', voice: 'takeo_172', text: '金色に光る門が、海の上に浮かんでる。あれは……歴代のボスたちの気配だ' },
       { name: 'タケオ', voice: 'takeo_173', text: '20連戦を勝ち抜いた者だけが通れる、試練の門らしい。覚悟ができたら、海図を頼りに行ってみな' },
-    ], reopen);
+    ], () => {
+      bossRushScenePending = false;
+      bossRushRecord.gateNoticeSeen = true;
+      saveBossRushRecord();
+      reopen();
+    });
     return true;
   }
   return false;

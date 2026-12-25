@@ -110,7 +110,7 @@ function updateFusionShopProximity() {
  *  合成素材として消えてしまうのは他の2体以上に取り返しがつかない。)
  */
 function getFusionCandidates() {
-  return [...party, ...box].filter(f => !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isDrawnAlly);
+  return [...party, ...box].filter(f => !f.isTrainer && !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isDrawnAlly);
 }
 
 let fusionCandidates: any[] = [];
@@ -333,16 +333,19 @@ function executeFusion() {
   // 実行前に確認ダイアログを挟む。確認の「ごうせいする」が押されたときだけ runFusion() が走る。
   const runFusion = (): void => {
   // 2026/12/17 修正: 確認表示中に選択を変えると、確認文と違う2体が消費されていた
-  if (fusionSelectedA !== fighterA || fusionSelectedB !== fighterB || coins < FUSION_COST_COINS) {
+  // 2026/12/25修正(周AY): 選択が同じでも、確認中に2体が手持ちから外れていたり
+  // 合成できない相手になっていたら消費しない(消費できないのに結果だけ生まれる穴)
+  const stillOwned = (f: any) => party.includes(f) || box.includes(f);
+  const stillEligible = (f: any) => stillOwned(f) && !f.isTrainer && !f.isTakeoAlly
+    && !f.isSweetPotatoAlly && !f.isDrawnAlly;
+  if (fusionSelectedA !== fighterA || fusionSelectedB !== fighterB || fighterA === fighterB
+      || coins < FUSION_COST_COINS || !stillEligible(fighterA) || !stillEligible(fighterB)) {
     if (resultEl) resultEl.textContent = '選択が変わったので、もう一度えらんでね！';
     renderFusionShopList();
     return;
   }
-  coins -= FUSION_COST_COINS;
-  consumeFighterForFusion(fighterA);
-  consumeFighterForFusion(fighterB);
-  fusionSelectedA = null;
-  fusionSelectedB = null;
+  // 2026/12/25修正(周AY): 結果の構築(種族抽選・ステータス計算)が終わる前に
+  // コインと素材を消費しない。途中で失敗しても素材だけ消える状態を作らない。
 
   const rarityA = fighterA.rarity || 1;
   const rarityB = fighterB.rarity || 1;
@@ -379,6 +382,12 @@ function executeFusion() {
     maxMp:   mpMaxForLevel(fusedLevel),
   };
   if (typeof initFreshness === 'function') initFreshness(fused);
+
+  coins -= FUSION_COST_COINS;
+  consumeFighterForFusion(fighterA);
+  consumeFighterForFusion(fighterB);
+  fusionSelectedA = null;
+  fusionSelectedB = null;
 
   // 2026/08/14 修正: 合成で生まれた仲間も、捕獲時(executeCapture)と同じく図鑑に登録する。
   // 今まではここが抜けていたため、合成だけで初めて出会った種族が図鑑に永遠に「？？？」のままになるバグがあった。
@@ -549,8 +558,17 @@ function showFusionRevealAnimation(
       const rb = document.getElementById('fusion-reveal-result-box')!;
       if (m) m.classList.remove('show');
       if (rb) rb.classList.remove('show');
-      // クリックした瞬間に結び付いていた結果を確定させる(クロージャで保持)
-      closeBtn._onFusionRevealClose?.();
+      // 2026/12/25修正(周AY): 残りの演出タイマーを止め、確定処理は1回だけにする
+      // (連打・早閉じでトースト/図鑑演出/セーブが二重に走らないように)
+      const timers = showFusionRevealAnimation as typeof showFusionRevealAnimation & {
+        _burstTimer?: { cancel: () => void };
+        _revealTimer?: { cancel: () => void };
+      };
+      timers._burstTimer?.cancel();
+      timers._revealTimer?.cancel();
+      const onClose = closeBtn._onFusionRevealClose;
+      closeBtn._onFusionRevealClose = undefined;
+      onClose?.();
     });
   }
   // 今回分の確定処理を、押された時点のclosure値で呼べるようにセットしておく

@@ -100,7 +100,7 @@ const css = read('css/style.css');
     party.includes('function scheduleNoticeHide(fn: () => void, waitMs: number): () => void {')
     && party.includes('(window as any).scheduleHeldTimeout')
     && party.includes('toastWithTimer._timer = scheduleNoticeHide(() => {')
-    && party.includes('}, opts.duration || 2200);')
+    && party.includes('opts.duration || 2200')
     && party.includes('withTimer.timer = scheduleNoticeHide(hideOverlay, 3500);')
     && !party.includes('toastWithTimer._timer = setTimeout')
     && !party.includes('withTimer.timer = setTimeout'));

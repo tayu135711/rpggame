@@ -3143,6 +3143,18 @@ function animate() {
               }
             }
           }
+        } else {
+          // 2026/12/25 修正(周AX): 猶予中も向きだけ主人公へ追い続ける。
+          // 以前は出現直後の溜め・戦闘から逃げた直後の猶予の間、移動と
+          // 一緒に向きも止まり、ピエロが背中を向けたまま静止していた
+          // (逃走直後は pushEnemyAway で背を向けた姿勢のままだった)。
+          // 位置・速度・エンカウント猶予は不変。
+          const graceTargetAngle = Math.atan2(
+            player.position.x - e.mesh.position.x,
+            player.position.z - e.mesh.position.z);
+          let graceDiff = graceTargetAngle - e.mesh.rotation.y;
+          graceDiff = Math.atan2(Math.sin(graceDiff), Math.cos(graceDiff));
+          e.mesh.rotation.y += graceDiff * (1 - Math.exp(-10 * Math.max(0, dt)));
         }
       } else if (isChasing) {
         // === 追跡モード: プレイヤーに向かって突進 ===

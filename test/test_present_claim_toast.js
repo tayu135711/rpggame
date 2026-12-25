@@ -39,6 +39,7 @@ const code = strip([
   "const ONLINE_PRESENT_PENDING_KEY = 'kuutabi_present_pending_v1';",
   "const SAVE_KEY = 'capture_rpg_save_v1';",
   'let claimedPresentIds = new Set();',
+  'const onlinePresentClaimingIds = new Set();', // 周BX: onlineClaimPresent の並行防止の依存
   hub.slice(namesStart, namesEnd),
   "const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent'];",
   sliceFn(hub, 'onlinePresentGrantedSet'),

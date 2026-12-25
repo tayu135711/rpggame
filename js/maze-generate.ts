@@ -12128,18 +12128,18 @@ function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: num
   if (!opt) return;
   const reaction = opt.reaction || [];
   const reward = opt.reward || null;
-  // 2026/12/25修正(周AM): 以前は反応会話の前に見たフラグを保存していたため、
-  // 反応の途中で再読み込みすると、ごほうびだけが消えて二度と受け取れなかった。
-  // フラグは反応終了後、ごほうびを渡す直前に立てる(勝負の場合は戦闘開始前で従来どおり)。
-  // 途中で離脱したら選び直せるだけで、ごほうびの二重受け取りにはならない。
+  // 2026/12/25修正(周AK/周AM): 見たフラグを先に保存すると、反応セリフ中の
+  // 再読み込みで報酬だけ消えて二度と受け取れなかった。報酬を渡す
+  // 直前にフラグを立てる(途中で閉じたら未見のままやり直せる)。
+  // 完了処理が二重に呼ばれても報酬は1回だけにする。
   let settled = false;
   const afterReaction = () => {
     if (settled) return;
     settled = true;
     const flags = getPairStoryFlags();
     flags[getPairFlagKey(stageNo, pairIdx)] = true;
-    if (typeof saveGame === 'function') saveGame(false);
     applyPairReward(reward);
+    if (typeof saveGame === 'function') saveGame(false);
   };
   if (typeof window.showDialogue === 'function' && reaction.length) {
     window.showDialogue(reaction, afterReaction);

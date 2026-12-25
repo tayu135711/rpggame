@@ -2413,7 +2413,9 @@ function startBattle(enemy: BattleEnemy): void {
         const isBossTalk = !isExBoss && ((stageNo >= 1 && stageNo <= 17) || stageNo === 101 || stageNo === 102 || stageNo === 103 || stageNo === 104 || stageNo === 105); // 2026/12/24: 103・105も会話の見せ方と咆哮をそろえる
         const introFlag = isGolemBoss ? 'seenGolemIntro' : isDragonBoss ? 'seenDragonIntro'
           : isExBoss ? `seenExBossIntro_${(enemy as any).exIdx}` : `seenBossIntro_stage${currentStageNo}`;
-        const alreadySeen = typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag];
+        // loop17: ボスラッシュでは未既読でも本編の初回会話・咆哮を出さない
+        const alreadySeen = !!(enemy as any).isBossRush
+          || (typeof window.storyFlags !== 'undefined' && !!window.storyFlags[introFlag]);
         // EXボスは元のボスの登場プロフィールを使う(強化版でも見た目は元のボス)。
         const entranceStageNo = (isExBoss && typeof EX_STAGES !== 'undefined' && EX_STAGES[(enemy as any).exIdx])
           ? EX_STAGES[(enemy as any).exIdx].baseStage : stageNo;

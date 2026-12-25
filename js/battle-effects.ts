@@ -4801,6 +4801,17 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
     // 真ん中へ戻ってから元の位置へ戻る(coverAnim の保持を延ばす)。
     // カメラ基本構図は変えない(keepCameraVariant)。ダメージ・威力・
     // 発生条件は呼び出し側の従来どおりで、ここは見た目だけ。
+    // loop17: 総攻撃の撃間隔(約728ms)より着弾が遅い反撃は、着弾前の
+    // 再開始で構えへ跳んでいた。判定・ダメージは撃ごとのまま、モーション
+    // と数字表示だけ元の着弾へ合体させる。
+    const prevStrikeAt = mesh.userData.coverCounterStrikeAt;
+    if (typeof prevStrikeAt === 'number' && battleNow() < prevStrikeAt
+      && mesh.userData.atkAnim && mesh.userData.atkAnim === mesh.userData.coverCounterAtkAnim) {
+      lastCounterStrikeMs = Math.max(0, prevStrikeAt - battleNow());
+      mesh.userData.counterStrikeMs = lastCounterStrikeMs;
+      if (mesh.userData.hitAnim) delete mesh.userData.hitAnim;
+      return Math.max(0, (mesh.userData.coverCounterEndAt || prevStrikeAt) - battleNow());
+    }
     const motionType = (typeof resolveCharacterNormalMotion === 'function')
       ? resolveCharacterNormalMotion(entity || mesh) : 'normal';
     const duration = getAttackMotionDuration(motionType, isEnemy);
@@ -4824,6 +4835,9 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
       approachBaseX: coverAnim && typeof coverAnim.toX === 'number' ? coverAnim.toX : undefined,
       approachBaseZ: coverAnim && typeof coverAnim.toZ === 'number' ? coverAnim.toZ : undefined,
     });
+    mesh.userData.coverCounterStrikeAt = battleNow() + lastCounterStrikeMs;
+    mesh.userData.coverCounterEndAt = battleNow() + duration;
+    mesh.userData.coverCounterAtkAnim = mesh.userData.atkAnim;
     return duration;
   }
   const duration = COVER_COUNTER_MOTION.durationMs;

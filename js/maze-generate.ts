@@ -7566,8 +7566,11 @@ function resolveBossNameForRewardChest(chest: MazeChest): string | null {
   if (exMatch) {
     const ex = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[parseInt(exMatch[1]!, 10)] : null;
     if (ex) stageNo = ex.baseStage;
-  } else if (typeof currentStageNo === 'number') {
-    stageNo = currentStageNo;
+  } else {
+    // loop17: 開封遅延中に場面が変わっても、宝箱IDのステージで解決する
+    const idMatch = /^stage(\d+)-/.exec(chest.id || '');
+    if (idMatch) stageNo = parseInt(idMatch[1]!, 10);
+    else if (typeof currentStageNo === 'number') stageNo = currentStageNo;
   }
   if (stageNo == null) return null;
   const bossIdx = stageNo === 11 ? 95

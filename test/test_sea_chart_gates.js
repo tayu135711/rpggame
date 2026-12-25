@@ -327,7 +327,9 @@ check('配線: あそびかたに海図とゲートの説明がある',
 check('配線: 海図を開いている間は上陸確認を出さない',
   /function sailMaybeShowPrompt\(\): void \{[\s\S]{0,200}if \(sailChartOpen\) \{ sailUpdatePromptButton\(null\); return; \}/.test(sailing));
 check('配線: 海図を開くときに開いている上陸確認を閉じる',
-  sailing.includes("closeConfirmDialog('sail-land')") && sailing.includes('sailPromptTarget = null;\n  openModal('));
+  // 周BH: 閉じるID一覧は sailCloseDialogs に一元化した (sail-land を含む)
+  sailing.includes('sailCloseDialogs();') && sailing.includes("'sail-land'")
+  && sailing.includes('sailPromptTarget = null;\n  openModal('));
 
 console.log(`\n海域の目印と海図: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

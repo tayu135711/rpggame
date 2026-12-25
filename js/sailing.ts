@@ -6495,6 +6495,23 @@ function sailPlayAreaBgm(): void {
   playBgm(getSailBgm(sailCurrentAreaId));
 }
 
+/**
+ * 航行用の確認ダイアログを全部閉じる (2026/12/25 周BH)。
+ * ダイアログは中央パネルだけで全画面を覆わないため、表示中でも
+ * 航行HUDの「港にもどる」「海図」ボタンが押せる。遷移側が
+ * sail-treasure / sail-turtle / sail-land-locked を閉じ漏らして
+ * おり、島に戻った後・海図の上にダイアログが残って、お宝引き上げを
+ * 島から実行できてしまっていた。開くIDを増やしたらここにも足す。
+ */
+const SAIL_DIALOG_IDS = [
+  'sail-land', 'sail-land-locked', 'sail-home',
+  'sail-treasure', 'sail-turtle', 'sail-fasttravel',
+];
+function sailCloseDialogs(): void {
+  if (typeof (window as any).closeConfirmDialog !== 'function') return;
+  SAIL_DIALOG_IDS.forEach(id => (window as any).closeConfirmDialog(id));
+}
+
 function startSailing(startStageNo?: number): void {
   if (sailingActive || sailTransitioning) return;
   if (!isSailingUnlocked()) {
@@ -6686,12 +6703,7 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   sailResetBigShipPresence(); // 気配の暗転とセリフを島に残さない
   sailCancelSeaFishing();
   // 航行用の確認ダイアログが開いたままなら閉じる (島に戻った後に残さない)
-  if (typeof (window as any).closeConfirmDialog === 'function') {
-    (window as any).closeConfirmDialog('sail-land');
-    (window as any).closeConfirmDialog('sail-home');
-    (window as any).closeConfirmDialog('sail-fish');
-    (window as any).closeConfirmDialog('sail-fasttravel');
-  }
+  sailCloseDialogs();
   sailCurrentAreaId = 1;
   sailApplyAreaVisibility();
 
@@ -7734,7 +7746,8 @@ function sailTriggerSeaFishingBite(attempt: number): void {
   // 再チェック待ちの間に非表示へ移ると裏でリングと音が出ていた)
   if ((window as any).portraitOrientationBlocked
     || (typeof document !== 'undefined' && document.hidden)
-    || sailInputBlocked() || sailTransitioning) {
+    // 2026/12/25修正(周BH): 海図表示中も保留する (海図の上にリングが重なっていた)
+    || sailChartOpen || sailInputBlocked() || sailTransitioning) {
     seaFishBiteTimer = window.setTimeout(() => {
       seaFishBiteTimer = null;
       sailTriggerSeaFishingBite(attempt);
@@ -9136,12 +9149,7 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   seaBattleShip = ship;
   seaBattleOutcome = null;
   sailCancelSeaFishing();
-  if (typeof (window as any).closeConfirmDialog === 'function') {
-    (window as any).closeConfirmDialog('sail-land');
-    (window as any).closeConfirmDialog('sail-home');
-    (window as any).closeConfirmDialog('sail-fish');
-    (window as any).closeConfirmDialog('sail-fasttravel');
-  }
+  sailCloseDialogs();
   sailPromptTarget = null;
   sailSpeed = 0;
   sailTurnVel = 0;
@@ -11015,12 +11023,7 @@ function openSeaChart(): void {
   // 2026/12/08 追加(音): 海図を開く紙の音 (効果音ラボ「紙を広げる」)
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.page === 'function') (window as any).SFX.page();
   // 開いている上陸確認が海図に重ならないよう閉じる (閉じた後は海図を閉じた時点で再度尋ねる)
-  if (typeof (window as any).closeConfirmDialog === 'function') {
-    (window as any).closeConfirmDialog('sail-land');
-    (window as any).closeConfirmDialog('sail-land-locked');
-    (window as any).closeConfirmDialog('sail-home');
-    (window as any).closeConfirmDialog('sail-fish');
-  }
+  sailCloseDialogs();
   // 2026/12/10 追加(お宝地図): 海図を開く前に、条件を満たし済みの地図を付与する
   sailCheckTreasureMapGrants();
   sailPromptTarget = null;

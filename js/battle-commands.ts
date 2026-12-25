@@ -5194,6 +5194,15 @@ if (btnRun) {
 
     if (Math.random() < runChance) {
       log('うまく にげきれた！');
+      // 2026/12/26 修正(周CG): 逃走も決着の一種。勝利/捕獲/全滅/リタイアと
+      // 同じく決着戻しで常駐表示(ため光・構え盾・状態文法・頭上アイコン・
+      // 防御盾・桜餅オーラ・対象拡大)を消し、再適用を止める。従来は逃走だけ
+      // 呼ばず、走り去る味方にため光・構え盾が付き、敵の状態表示・対象拡大・
+      // HPゲージ/対象行も逃走モーション中ずっと残っていた。本体モーションは
+      // 保持し(settle(true))、逃走モーションはこの後に付ける。成功率・
+      // モーション長・数値は不変。
+      if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses(true);
+      updateHpBar(); // 決着済みの印で敵HPゲージ・対象行をその場で隠す(周Wのガード)
       // 2026/09/24 修正: 逃げるときに味方だけ映して逃げるモーションを追加
       if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
       battleActionVariant = 'wide';

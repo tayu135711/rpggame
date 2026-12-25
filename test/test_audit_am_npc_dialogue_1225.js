@@ -1,7 +1,7 @@
 /*
   周AM: 村・島NPC会話・選択肢・実習の中断と終了後状態
   - 仲良し2人組: 反応会話の途中で再読み込みしても報酬を失わない
-    (見たフラグは反応が終わって報酬を渡す直前に立てる)
+    (周AKの未受け取り印方式: 選んだ返事を保存し、反応終了か再訪で報酬を渡す)
   - 仲良し2人組: 選択肢が空なら共有モーダルを開いてロックしない
   - 島NPC(タケオ/ムキムキマン): 話しかけたら主人公と向かい合い、
     会話が終わったら元の向きの待機へなめらかに戻る
@@ -52,28 +52,40 @@ console.log('\n[仲良し2人組: 反応途中の中断で報酬を失わない]
     },
     getPairStoryFlags: () => flags,
     getPairFlagKey: (s, i) => `seenPairReply_${s}_${i}`,
+    getPairPendingKey: (s, i, o) => `pendingPairReply_${s}_${i}_${o}`,
+    clearPairPending: (s, i, def) => {
+      ((def && def.options) || []).forEach((_, o) => { delete flags[`pendingPairReply_${s}_${i}_${o}`]; });
+    },
+    claimPairPendingReward: (s, i, def) => {
+      const o = ((def && def.options) || []).findIndex((_, idx) => flags[`pendingPairReply_${s}_${i}_${idx}`]);
+      if (o < 0) return false;
+      delete flags[`pendingPairReply_${s}_${i}_${o}`];
+      rewards.push(def.options[o].reward);
+      return true;
+    },
     saveGame: () => { saved++; },
-    applyPairReward: (r) => { rewards.push(r); },
     console,
   };
   loadTs(`${fn}\nwindow.__choose = choosePairReply;`, sandbox);
   const def = { options: [{ label: '返事', reaction: [{ name: '相手', text: '反応' }], reward: { kind: 'coins', min: 50, max: 100 } }] };
   sandbox.window.__choose(1, 0, def, 0);
-  check('反応会話の間は見たフラグが立たない(再読み込みで選び直せる)',
-    !flags.seenPairReply_1_0 && rewards.length === 0,
-    `flags=${JSON.stringify(flags)} rewards=${rewards.length}`);
+  check('反応会話の間は未受け取り印が保存され、報酬はまだ渡らない(中断しても再訪で受け取れる)',
+    flags.seenPairReply_1_0 === true && flags.pendingPairReply_1_0_0 === true && saved >= 1 && rewards.length === 0,
+    `flags=${JSON.stringify(flags)} saved=${saved} rewards=${rewards.length}`);
   check('反応会話が始まっている', typeof dialogueCb === 'function');
   if (dialogueCb) dialogueCb();
-  check('反応が終わったらフラグを立てて保存し、報酬を1回渡す',
-    flags.seenPairReply_1_0 === true && saved >= 1 && rewards.length === 1,
-    `flags=${JSON.stringify(flags)} saved=${saved} rewards=${rewards.length}`);
+  check('反応が終わったら印を消して報酬を1回渡す',
+    !flags.pendingPairReply_1_0_0 && rewards.length === 1,
+    `flags=${JSON.stringify(flags)} rewards=${rewards.length}`);
   if (dialogueCb) dialogueCb();
   check('完了処理が重なっても報酬は二重にならない', rewards.length === 1);
+  sandbox.window.__choose(1, 0, def, 0);
+  check('返事済みは選び直せない(報酬の二重受け取り防止)', rewards.length === 1);
   // 反応が空ならその場で確定する
   const def2 = { options: [{ label: '返事', reaction: [], reward: { kind: 'hp', pct: 0.12 } }] };
   sandbox.window.__choose(2, 0, def2, 0);
-  check('反応が無い場合もフラグと報酬が1回だけ確定する',
-    flags.seenPairReply_2_0 === true && rewards.length === 2);
+  check('反応が無い場合も印が残らず報酬が1回だけ確定する',
+    flags.seenPairReply_2_0 === true && !flags.pendingPairReply_2_0_0 && rewards.length === 2);
 }
 {
   const fn = extract(maze, 'function openPairReplyChoice', 'window.openPairReplyChoice');

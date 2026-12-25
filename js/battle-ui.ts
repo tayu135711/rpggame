@@ -3159,7 +3159,11 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   }
   // ステージ13では桜餅本人を操作可能なゲストとして必ず戦闘に参加させる。
   // ボス撃破後に正式加入させるため、パーティ満員でもこの章では一時枠を使う。
-  const sweetPotatoAlreadyPermanent = typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly);
+  // 2026/12/25修正(周AO): 正式加入後にボックスへ預けた桜餅を見落とし、
+  // ステージ13再戦でゲストの桜餅が重なって参戦していた。ボックスも見る
+  // (recruitSweetPotatoPermanently の二重加入防止と同じ数え方)。
+  const sweetPotatoAlreadyPermanent = (typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly))
+    || (typeof window.box !== 'undefined' && Array.isArray(window.box) && window.box.some((f: Fighter) => f.isSweetPotatoAlly));
   if (!isMukimukiChallenge && currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
     sweetPotatoGuestActive = true;
     sweetPotatoFighter = window.buildSweetPotatoGuestFighter();

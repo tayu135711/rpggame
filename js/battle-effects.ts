@@ -230,6 +230,7 @@ function clearCompetingAnimsForDown(mesh: any): void {
   delete mesh.userData._supportMotionResume;
   delete mesh.userData._supportReactionResume; // loop10: 反応の再開情報も決着で残さない
 }
+(window as any).clearCompetingAnimsForDown = clearCompetingAnimsForDown; // loop22: 連携開始でも使う
 
 /* 総攻撃は同じ形の粒子を短時間に大量生成するため、形状だけは属性ごとに共有する。
  * Materialは演出ごとに透明度を変えるので共有せず、演出終了時に破棄する。

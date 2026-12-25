@@ -4662,6 +4662,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const toSilhouetteModel = (model: any) => {
       model.traverse((o: any) => {
         if (!o || !o.isMesh) return;
+        // loop22: 内蔵接地影は黒円板化せず隠す
+        if (o.userData?.isGroundShadow || o.name === 'ground-shadow' || o.name === 'character-contact-shadow') { o.visible = false; return; }
         o.castShadow = true;
         const toSilhouette = (mat: any) => new THREE.MeshBasicMaterial({
           color: 0x1a1420,
@@ -4760,7 +4762,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
         shadowCz = obj.position.z;
       }
       const r = Math.max(0.2, Math.max(sx, sz) * 0.5 * 0.95);
-      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
+      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.14 /* loop22: 実影と重なる丸影を薄める */, depthWrite: false }));
       blob.scale.set(1, 0.62, 1); // 接地感が出るよう奥行き方向へ潰した楕円影にする
       blob.rotation.x = -Math.PI / 2;
       blob.position.set(shadowCx, 0.012, shadowCz);

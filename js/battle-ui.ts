@@ -2722,6 +2722,9 @@ function resetFighterBattleStatus(f: Fighter): void {
   // 2026/12/03 追加(da): こんらん・おこり・にらみも戦闘が終わったら消す。
   f.confuseTurns = 0;
   f.angerTurns = 0; f.angerAtkMult = 1.3;
+  // 2026/12/25 修正(周AU): にらみ・きぜつ・ねばりも戦闘終了で消す
+  // (敵側リセットにはあり味方側にだけ無かった。次の戦闘へ残りを持ち越さない)。
+  (f as any).glareTurns = 0; (f as any).stunTurns = 0; (f as any).boundSticky = false;
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃も戦闘が終わったら消す。
   f.counterStanceTurns = 0; f.counterMult = 0.7; f.counterUsedThisRound = false; f.coverCounterActionId = undefined;
   f.coverTurns = 0; f.coverMult = 0.7;
@@ -5585,13 +5588,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         // loop26: 実際に解けた対象だけに浄化の光と反応を出す(味方側cleanseと
         // 同じ。従来はログだけで、誰が治ったか頭上・体で分からなかった)。
         const hadStatus = (t.atkDebuffTurns || 0) > 0 || t.bound
-          || (t.defBuffMult ?? 1) > 1 || (t.spdBuffMult ?? 1) < 1
+          || ((t.defBuffTurns || 0) > 0 && (t.defBuffMult ?? 1) > 1) || ((t.spdBuffTurns || 0) > 0 && (t.spdBuffMult ?? 1) < 1) // 周AU: 残りターン0の古い倍率だけで「もとにもどった」と出さない(味方cleanseとそろえる)
           || (t.confuseTurns || 0) > 0 || (t.angerTurns || 0) > 0
           || (t.glareTurns || 0) > 0 || (t.dotTurns || 0) > 0;
         // 2026/12/15 修正(第3周): ねばり(boundSticky)も消す
         t.atkDebuffTurns = 0; t.atkDebuffMult = 1; t.bound = false; (t as any).boundTurns = 0; (t as any).boundSticky = false;
-        if ((t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
-        if ((t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
+        if ((t.defBuffTurns || 0) > 0 && (t.defBuffMult ?? 1) > 1) { t.defBuffMult = 1; t.defBuffTurns = 0; }
+        if ((t.spdBuffTurns || 0) > 0 && (t.spdBuffMult ?? 1) < 1) { t.spdBuffMult = 1; t.spdBuffTurns = 0; }
         t.confuseTurns = 0; t.angerTurns = 0; t.glareTurns = 0;
         t.dotTurns = 0; t.dotPctPerTurn = 0; t.dotLabel = undefined; t.dotColorVar = undefined; // loop30: 色だけ残っていた
         if (hadStatus) {
@@ -8586,6 +8589,10 @@ function finishRoundBookkeeping(): void {
     window.getAllFighters().forEach((f: Fighter) => {
       // 2026/12/04 追加(eb): 腐敗(仮死状態)の間は継続ダメージも受けない(ターンの経過も止まる)。
       if ((f as any).rotting) return;
+      // 2026/12/25 修正(周AU): ココナッツ化で離脱中も継続ダメージと残りターンを
+      // 止める(攻撃ダウン・バフ側の凍結とそろえる。殻を倒すと傷つかず戻る仕様のため、
+      // 離脱中にどくで削れて戻るのは表示・仕様と食い違っていた)。
+      if ((f as any).coconutTaken) return;
       if ((f.dotTurns || 0) > 0 && f.hp > 0) {
         const dotDmg = Math.max(1, Math.round(f.maxHp * (f.dotPctPerTurn || 0.06)));
         const hpBeforeDot = f.hp;

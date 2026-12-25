@@ -980,15 +980,26 @@ function peekLoreUnlocks(): { name: string; tier: number }[] {
 /**
  * セーブ読み込み用: 種族名→数値の記録を安全な形に作り直す。
  * caughtCounts の作り直しと同じ方針(0以上の整数だけ、改名は新名へ寄せて合算)。
+ * 2026/12/26 修正(周CA):
+ * - 「怒りの旧名」は明示表に無い組み合わせでも素の旧名の対応から寄せる
+ * - mergeMax=true(最高到達レベル用)では旧名+新名を合算せず大きい方を残す。
+ *   合算すると Lv15+Lv15=Lv30 扱いになり、未到達の設定が開いてしまう
  */
-function sanitizeLoreCountRecord(raw: unknown, renames?: Record<string, string>): Record<string, number> {
+function sanitizeLoreCountRecord(raw: unknown, renames?: Record<string, string>, mergeMax?: boolean): Record<string, number> {
   const out: Record<string, number> = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     const n = typeof v === 'number' ? v : Number(v);
     if (!Number.isFinite(n) || n <= 0) continue;
-    const key = (renames && renames[k]) ? renames[k] : k;
-    out[key] = (out[key] ?? 0) + Math.floor(n);
+    let key = k;
+    if (renames && renames[k]) {
+      key = renames[k];
+    } else if (renames && k.startsWith('怒りの') && renames[k.slice('怒りの'.length)]) {
+      key = '怒りの' + renames[k.slice('怒りの'.length)];
+    }
+    out[key] = mergeMax
+      ? Math.max(out[key] ?? 0, Math.floor(n))
+      : (out[key] ?? 0) + Math.floor(n);
   }
   return out;
 }

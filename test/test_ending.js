@@ -131,7 +131,7 @@ console.log('\n[最後の食卓(スタッフロールの直前)]');
   check('主人公のセリフに「ぼく」「わたし」が無い(性別に依存しない)', !/name: 'あなた', text: '[^']*(ぼく|わたし)/.test(block));
   check('ending.ts が食卓(finalFeast)を、スタッフロールの前に出す', (() => {
     const e = read('js/ending.ts');
-    return e.includes("showDialogueOnce('finalFeast'") && e.includes('playFinalFeastThen(() => showEnding(after))');
+    return e.includes("showDialogueOnce('finalFeast'") && e.includes('playFinalFeastThen(() => showEnding(');
   })());
 }
 

@@ -1083,7 +1083,10 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   // 2026/12/20 追加(案C): 学びの回廊と同じく、問題の前に豆知識本文（答え伏せ字）を出す
   const triviaEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-trivia') : null;
   if (triviaEl) {
-    const masked = String(q.correctContent || '').split(String(q.correctAnswer || '')).join('○○');
+    // 周BQ: 複合形の答え(塩・砂糖など)は各部分も伏せる(回廊と共通の関数)
+    const masked = (typeof (window as any).maskQuizAnswerInContent === 'function')
+      ? (window as any).maskQuizAnswerInContent(q.correctContent || '', q.correctAnswer || '')
+      : String(q.correctContent || '').split(String(q.correctAnswer || '')).join('○○');
     const maskedHtml = (typeof quizContentHtml === 'function') ? quizContentHtml(masked) : escape(masked);
     triviaEl.innerHTML = `<span style="color:var(--green); font-size:12px;">まめちしき</span>${maskedHtml}`;
     triviaEl.style.display = 'block';

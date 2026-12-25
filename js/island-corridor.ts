@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------
    学びの回廊 (2026/08/04 追加。16シート参照 / 2026/08/10 3Dアリーナ版に差し替え)
    神社アリーナ(setupShrineArena)を3体分歩いてくぐり、鳥居ごとに4択クイズに挑戦する。
-   3問とも正解すると本殿が輝いてコイン120枚がもらえる。1〜2問正解でもクリア扱いで
-   正解数×30コインがもらえるが、0問正解ではクリアにならず報酬も無い
+   3問とも正解すると本殿が輝いてコイン200枚がもらえる。1〜2問正解でもクリア扱いで
+   正解数×50コインがもらえるが、0問正解ではクリアにならず報酬も無い
    (2026/12/04 是正: 以前は0問でもクリア扱い+最低30コインで周回できてしまった)。
 --------------------------------------------------------- */
 function updateCorridorHint(visible: boolean) {
@@ -359,6 +359,21 @@ function quizContentHtml(content?: string): string {
 }
 window.quizContentHtml = quizContentHtml;
 
+/** 答える前に見せる豆知識本文の伏せ字(回廊・かくし部屋で共通)。
+ * 2026/12/25修正(周BQ): 答えが「塩・砂糖」「バナナ・トマト・じゃがいも」の
+ * ような複合形だと、答え全体の文字列だけを伏せても本文中の各部分が
+ * そのまま残って答えが漏れていた。・で分けた各部分も伏せる
+ * (長い部分から先に伏せて、部分同士の重なりで残らないようにする)。
+ * 出題・判定・報酬・解放条件は変えない。 */
+function maskQuizAnswerInContent(content: string, answer: string): string {
+  let masked = String(content || '');
+  const parts = String(answer || '').split('・').filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  for (const part of parts) masked = masked.split(part).join('○○');
+  return masked;
+}
+window.maskQuizAnswerInContent = maskQuizAnswerInContent;
+
 /** クイズの問題文のHTML(回廊・ショップ・かくし部屋で共通)。
  * 2026/12/09 変更: 問題文そのものが「？」で終わる問いかけになったため、
  * 説明文の前に付けていた問いかけ行は出さない。 */
@@ -457,7 +472,7 @@ function openShrineQuiz(questionIdx: number) {
   // 報酬・判定・出題条件・解放条件・セーブ形式は変えない。
   const triviaEl = document.getElementById('shrine-quiz-trivia');
   if (triviaEl) {
-    const masked = String(quiz.correctContent || '').split(String(quiz.correctAnswer || '')).join('○○');
+    const masked = maskQuizAnswerInContent(quiz.correctContent || '', quiz.correctAnswer || '');
     triviaEl.innerHTML = `<span style="color:var(--green); font-size:12px;">まめちしき</span>${quizContentHtml(masked)}`;
     triviaEl.style.display = 'block';
   }

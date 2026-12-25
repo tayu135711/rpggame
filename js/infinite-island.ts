@@ -100,8 +100,11 @@ function restoreInfiniteSaveState(raw: any): void {
     }
     rec.cleared = raw.cleared === true;
     if (Array.isArray(raw.claimedMilestones)) {
-      rec.claimedMilestones = raw.claimedMilestones
-        .filter((f: any) => typeof f === 'number' && INFINITE_CHECKPOINT_FLOORS.includes(f));
+      // 2026/12/25修正(周BB): 重複した節目記録を除き、昇順にそろえる
+      // (ボスラッシュ周AFの横展開漏れ)
+      rec.claimedMilestones = Array.from(new Set(raw.claimedMilestones
+        .filter((f: any) => typeof f === 'number' && INFINITE_CHECKPOINT_FLOORS.includes(f))))
+        .sort((a: number, b: number) => a - b);
     }
     if (typeof raw.runSeedCounter === 'number' && Number.isFinite(raw.runSeedCounter)) {
       rec.runSeedCounter = Math.max(0, Math.floor(raw.runSeedCounter));
@@ -110,6 +113,16 @@ function restoreInfiniteSaveState(raw: any): void {
     rec.thanksSeen = raw.thanksSeen === true;
   }
   infiniteRecord = rec;
+  // 2026/12/25修正(周BB): 記録の復元はセーブ置き換え(ファイル読込・
+  // はじめから・つづきから)の合図。置き換え前の挑戦を残すと、旧挑戦の
+  // ボス勝利で新セーブへ節目・制覇報酬が入り、開始ガードも塞がれていた。
+  // 挑戦・帰還の門・階段位置・島シーンの待ちをここで落とす(記録は不変)。
+  infiniteRun = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
+  infiniteReturnGates = [];
+  infiniteBossStairsPos = null;
+  infiniteGateGuideNear = false;
+  infiniteScenePending = false;
+  updateInfiniteIndicator();
 }
 
 function saveInfiniteRecord(): void {
@@ -303,6 +316,8 @@ let infiniteInteractKeyWasDown = false;
 let infiniteInteractLastCallMs = 0;
 let infiniteGateGuideNear = false;
 let infiniteGateConfirmCooldownUntil = 0;
+// 島での連絡・感謝シーンの表示中(既読化は会話完了後。二重開始防止用)
+let infiniteScenePending = false;
 
 function infiniteFloorSeed(floor: number): number {
   return 1800000 + infiniteRun.runSeed * 1000 + floor * 37;
@@ -566,6 +581,10 @@ function setupInfiniteFloor(floor: number): void {
     const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
       m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1));
+      // 2026/12/25修正(周BB): 前場面の傾き・背向きを階層入場へ持ち込まない。
+      // 主人公と同じ南向きの待機姿勢へそろえる(回廊入場と同じ作法)。
+      m.rotation.x = 0;
+      m.rotation.y = 0;
     });
 
     // 帰還の門 (入口のそば)
@@ -739,6 +758,9 @@ function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): v
   // 制覇以外では獲得一覧を出さない
   if (reason !== 'clear' && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
   infiniteReturnGates = [];
+  // 2026/12/25修正(周BB): 次の挑戦へ階段位置と帰還門案内の近接状態を残さない
+  infiniteBossStairsPos = null;
+  infiniteGateGuideNear = false;
   updateInfiniteIndicator();
   saveInfiniteRecord();
   if (typeof showToast !== 'function') return;
@@ -817,6 +839,10 @@ function onInfiniteBossVictory(e: any): void {
       }
       return;
     }
+    // 2026/12/25修正(周BB): 結果表示中に挑戦が終わっていたら(島帰還・
+    // セーブ置き換え)、島側の場面へ下りの階段を出さない。節目報酬は
+    // 勝利時点で付与済みのため、ここで止めても消失しない。
+    if (!infiniteRun.active || infiniteRun.floor !== floor) return;
     // 下りの階段を出す (ゴールセルの中心。倒れた場所が壁際でも登れる)
     const goalX = infiniteBossStairsPos ? infiniteBossStairsPos.x
       : (e && e.mesh ? e.mesh.position.x : 0);
@@ -975,24 +1001,36 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
  */
 function maybeInfiniteIslandScene(reopen: () => void): boolean {
   if (!isInfiniteIslandUnlocked()) return false;
+  if (infiniteScenePending) return false;
+  // 2026/12/25修正(周BB): 既読化は会話完了後にする。開始時点で既読に
+  // すると、会話中の再読み込みで連絡・感謝シーンが消えてしまう
+  // (出迎え・showDialogueOnce と同じ作法)。表示中は pending で二重開始を防ぐ。
   if (infiniteRecord.cleared && !infiniteRecord.thanksSeen) {
-    infiniteRecord.thanksSeen = true;
-    saveInfiniteRecord();
+    infiniteScenePending = true;
     showDialogue([
       { name: 'タケオ', text: '……無限の島、制覇したのか。30階層、よく潜ったな' },
       { name: '桜餅', text: '深海の記念碑、島に飾りましょう！ しんかいのくつも、すごい速さですよ！' },
       { name: 'タケオ', text: '海の底まで行って帰ってくるなんて、たいしたもんだ' },
-    ], reopen);
+    ], () => {
+      infiniteScenePending = false;
+      infiniteRecord.thanksSeen = true;
+      saveInfiniteRecord();
+      reopen();
+    });
     return true;
   }
   if (!infiniteRecord.noticeSeen) {
-    infiniteRecord.noticeSeen = true;
-    saveInfiniteRecord();
+    infiniteScenePending = true;
     showDialogue([
       { name: 'タケオ', text: '……おい。しんかいの海の南で、霧の島を見た' },
       { name: 'タケオ', text: '島の真ん中に、底の見えない縦穴が開いてる。30階層あるらしい' },
       { name: 'タケオ', text: '10かいごとに強い奴と回復の泉があるそうだ。覚悟ができたら、海図を頼りに行ってみな' },
-    ], reopen);
+    ], () => {
+      infiniteScenePending = false;
+      infiniteRecord.noticeSeen = true;
+      saveInfiniteRecord();
+      reopen();
+    });
     return true;
   }
   return false;

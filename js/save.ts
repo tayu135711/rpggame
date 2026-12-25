@@ -638,13 +638,18 @@ function deserializeMonster(
     'マスクメロン将軍': 'ココナッツ大将軍',
     '大将軍マスクメロン': '大将軍ココナッツ',
   };
+  // 2026/12/26 修正(周CA): 進化形の名前(旧名・現行名とも)で保存された仲間も引けるようにする。
+  // 別名表には進化形の旧名(大将軍マスクメロン等)があるのに、寄せ先が進化形名だと
+  // 種族名検索に当たらず、仲間が「知らない種族」として姿を消していた。
+  const isKnownTypeOrEvolvedName = (n: string): boolean =>
+    ENEMY_TYPES.some(t => t.name === n || t.evolvedName === n);
   const resolveSavedTypeName = (name: string): string => {
     const direct = TYPE_NAME_ALIASES[name] ?? name;
-    if (ENEMY_TYPES.some(t => t.name === direct)) return direct;
+    if (isKnownTypeOrEvolvedName(direct)) return direct;
     if (direct.startsWith('怒りの')) {
       const base = direct.slice('怒りの'.length);
       const resolvedBase = TYPE_NAME_ALIASES[base] ?? base;
-      if (ENEMY_TYPES.some(t => t.name === resolvedBase)) return resolvedBase;
+      if (isKnownTypeOrEvolvedName(resolvedBase)) return resolvedBase;
     }
     return direct;
   };
@@ -699,8 +704,12 @@ function deserializeMonster(
             : buildTrainerModel } satisfies FighterTypeRef
     : ((typeof window !== 'undefined' && typeof (window as any).getCoopMiniType === 'function' && (window as any).getCoopMiniType(data.typeName))
       ? (window as any).getCoopMiniType(data.typeName)
-      : ENEMY_TYPES.find(t => t.name === resolvedTypeName));
+      // 2026/12/26 修正(周CA): 進化形名で保存されていたら素の種族を引き、進化済みとして戻す
+      : ENEMY_TYPES.find(t => t.name === resolvedTypeName)
+        ?? ENEMY_TYPES.find(t => t.evolvedName === resolvedTypeName));
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
+  const restoredEvolved = !!data.evolved
+    || (type.name !== resolvedTypeName && type.evolvedName === resolvedTypeName);
 
   // 2026/12/03 修正(小バグS4): 数値項目が型チェックなしで復元されていた。
   // 壊れたセーブ・改ざんされたセーブで undefined / NaN が入ると、HP表示や戦闘計算が壊れる。
@@ -712,7 +721,7 @@ function deserializeMonster(
   const restoredMaxHp = Math.max(1, Math.floor(numOr(data.maxHp, numOr(data.hp, (type as any).baseHp || 10))));
   const restoredHp = Math.max(0, Math.min(restoredMaxHp, numOr(data.hp, restoredMaxHp)));
   const f: Fighter = {
-    name:    (data.evolved ? (type.evolvedName ?? type.name) : type.name) ?? '（不明）',
+    name:    (restoredEvolved ? (type.evolvedName ?? type.name) : type.name) ?? '（不明）',
     color:   type.color,
     typeRef: type,
     element: type.element,
@@ -724,7 +733,7 @@ function deserializeMonster(
     // 2026/09/03 仕様変更: 「島の仲間たち」(タケオ/桜餅)はレア度★4固定。
     // それ以前に加入していた旧セーブでは★1/★2のまま保存されているため、ロード時に強制する。
     rarity:  (isTakeo || isSweetPotato) ? 4 : Math.max(1, Math.min(5, Math.floor(numOr(data.rarity, 1)))),
-    evolved: !!data.evolved,
+    evolved: restoredEvolved,
     isTakeoAlly: isTakeo, // 識別用フラグ
     isSweetPotatoAlly: isSweetPotato,
     isDrawnAlly, // 2026/09/25 追加: 識別用フラグ
@@ -800,7 +809,8 @@ function deserializeMonster(
   // 種族が合うときだけ付ける (合わない・見つからない場合は外れたまま。normalize でも再確認する)。
   if (findSignatureEquip && typeof data.signatureEquipId === 'number') {
     const sig = findSignatureEquip(data.signatureEquipId);
-    if (sig && sig.speciesName === resolvedTypeName && !sig.equippedTo) {
+    // 周CA: 進化形名で保存されていた仲間でも、専用装備の種族(素の名前)と合えば付ける
+    if (sig && (sig.speciesName === resolvedTypeName || sig.speciesName === type.name) && !sig.equippedTo) {
       f.signatureEquip = sig;
       sig.equippedTo = f;
     }
@@ -1994,8 +2004,10 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/03 修正(第1周B): 壊れた要素(null・番号無し)が1つあるだけで
     // sd.no の参照が投げてロード全体が失敗していた。壊れた要素は読み飛ばす。
     if (!sd || typeof sd !== 'object' || typeof sd.no !== 'number') return;
+    // 2026/12/26 修正(周CA): 型違いの unlocked(文字列 "false"・数値1)で
+    // 未解放ステージが開かないよう、真偽値 true のときだけ解放する
     const st = STAGES.find(s => s.no === sd.no);
-    if (st) st.unlocked = !!sd.unlocked;
+    if (st) st.unlocked = sd.unlocked === true;
   });
   // 2026/12/15 修正(セーブ夜間点検): 全ステージ未解放のセーブでは出発先が無くなるため、
   // ステージ1は常に解放済みへ寄せる。
@@ -2381,7 +2393,19 @@ function loadGame(showMsg: boolean = true): boolean {
     '大将軍マスクメロン': '大将軍ココナッツ',
     '怒りの大将軍マスクメロン': '怒りの大将軍ココナッツ',
   };
-  const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), (n) => RENAMED_MONSTER_NAMES[n] ?? n));
+  // 2026/12/26 修正(周CA): 「怒りの旧名」は明示表に無い組み合わせ
+  // (怒りの黒蜜の記憶喰らい・怒りのチョコおばけ等)でも、素の旧名の対応から寄せる。
+  // 明示表への書き漏れで図鑑・捕獲記録に旧名が残り続ける経路を塞ぐ。
+  const resolveRenamedMonsterName = (n: string): string => {
+    const direct = RENAMED_MONSTER_NAMES[n];
+    if (direct) return direct;
+    if (n.startsWith('怒りの')) {
+      const resolvedBase = RENAMED_MONSTER_NAMES[n.slice('怒りの'.length)];
+      if (resolvedBase) return '怒りの' + resolvedBase;
+    }
+    return n;
+  };
+  const monsterNameSet = (v: unknown): Set<string> => new Set(Array.from(stringSet(v), resolveRenamedMonsterName));
   if (typeof discoveredMonsters !== 'undefined') discoveredMonsters = monsterNameSet(data.discoveredMonsters);
   if (typeof caughtMonsters !== 'undefined') caughtMonsters = monsterNameSet(data.caughtMonsters);
   if (typeof seenEvolvedMonsters !== 'undefined') seenEvolvedMonsters = monsterNameSet(data.seenEvolvedMonsters);
@@ -2397,7 +2421,7 @@ function loadGame(showMsg: boolean = true): boolean {
       for (const [k, v] of Object.entries(data.caughtCounts as Record<string, unknown>)) {
         const n = numOr(v, 0);
         // 改名されたモンスターは新名のキーに寄せる(旧名と新名が両方ある場合は合算)。
-        const key = RENAMED_MONSTER_NAMES[k] ?? k;
+        const key = resolveRenamedMonsterName(k);
         if (n > 0) sanitizedCounts[key] = (sanitizedCounts[key] ?? 0) + Math.floor(n);
       }
     }
@@ -2406,8 +2430,9 @@ function loadGame(showMsg: boolean = true): boolean {
   // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)。
   // 旧セーブには項目が無いので、その場合は空(=現在の所持個体からの導出にフォールバック)。
   if (typeof loreMaxLevels !== 'undefined') {
+    // 周CA: 最高到達レベルは合算せず大きい方を残す(mergeMax)
     loreMaxLevels = (typeof sanitizeLoreCountRecord === 'function')
-      ? sanitizeLoreCountRecord(data.loreMaxLevels, RENAMED_MONSTER_NAMES) : {};
+      ? sanitizeLoreCountRecord(data.loreMaxLevels, RENAMED_MONSTER_NAMES, true) : {};
   }
   if (typeof loreBossDefeatCounts !== 'undefined') {
     const sanitizeCounts = (typeof sanitizeLoreCountRecord === 'function')
@@ -2466,7 +2491,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof EX_STAGES !== 'undefined') {
     exStageState = EX_STAGES.map((_, i) => {
       const saved = Array.isArray(data.exStageState) ? data.exStageState[i] : null;
-      return { unlocked: !!(saved && saved.unlocked), cleared: !!(saved && saved.cleared) };
+      // 周CA: stages と同じく真偽値 true のときだけ解放/クリア扱いにする
+      return { unlocked: !!(saved && saved.unlocked === true), cleared: !!(saved && saved.cleared === true) };
     });
   }
 

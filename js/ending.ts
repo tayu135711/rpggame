@@ -98,6 +98,13 @@ function runEndingCallbacks(callbacks: Array<() => void>): void {
   });
 }
 
+// QA推奨条件: 同じ後処理が重複登録されたら1回だけ実行する
+// (島帰還のような後処理が二重に走る再発防止。別の関数として渡された
+// ものは従来どおりそれぞれ実行する)。
+function pushEndingCallback(callbacks: Array<() => void>, cb: () => void): void {
+  if (!callbacks.includes(cb)) callbacks.push(cb);
+}
+
 function buildEndingSections(): { heading: string; lines: string[] }[] {
   const sections: { heading: string; lines: string[] }[] = [
     { heading: 'たびのおわりに', lines: ENDING_MESSAGE_LINES },
@@ -119,7 +126,7 @@ function showEnding(onClose?: () => void): void {
   // 周AS: 二重に開かれたら画面は1つのまま、閉じた後処理だけ預かる
   // (従来は後から渡された onClose が消え、島へ戻れなくなる経路があった)。
   if (endingOpen) {
-    if (onClose) endingCloseCallbacks.push(onClose);
+    if (onClose) pushEndingCallback(endingCloseCallbacks, onClose);
     return;
   }
   endingOpen = true;
@@ -262,7 +269,7 @@ function showFeastGroupPhoto(next: () => void): void {
   const w = window as any;
   // 周AS: 撮影中に二重に呼ばれたら、次処理を先に進めず預かる
   // (従来は即 next() で写真の上にスタッフロールが開いていた)。
-  if (feastPhotoOpen) { feastPhotoNextCallbacks.push(next); return; }
+  if (feastPhotoOpen) { pushEndingCallback(feastPhotoNextCallbacks, next); return; }
   if (typeof w.captureGroupPhotoUrl !== 'function' || typeof w.getAllFighters !== 'function') { next(); return; }
   feastPhotoOpen = true;
   feastPhotoNextCallbacks = [next];
@@ -376,7 +383,7 @@ function playEndingIfPending(after: () => void): boolean {
   // 周AS: 再生中の二重呼び出しは、後処理だけ預かって true を返す
   // (呼び出し側に島を開かせず、終わった時に全員分を呼ぶ)。
   if (endingChainInProgress) {
-    endingChainAfterCallbacks.push(after);
+    pushEndingCallback(endingChainAfterCallbacks, after);
     return true;
   }
   if (flags.endingSeen) {

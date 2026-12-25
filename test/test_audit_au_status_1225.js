@@ -54,8 +54,8 @@ const fighterReset = segment(ui, 'function resetFighterBattleStatus', 'window.re
 ok(fighterReset.includes('(f as any).glareTurns = 0') && fighterReset.includes('(f as any).stunTurns = 0')
   && fighterReset.includes('(f as any).boundSticky = false'), '味方リセットでにらみ・きぜつ・ねばりを消す');
 
-// 6. 食中毒・カビの仕様は勝手に変えていない(ため・総攻撃の例外、感染の現行判定)
-ok(ui.includes('にげる・どうぐ・総攻撃・ためた技の発動は 乱れない'), '食中毒ログの例外表記はそのまま');
+// 6. 食中毒は逃げ道なし(2026/12/25 kani判断)、カビの感染判定は現行のまま
+ok(ui.includes('どうぐも 乱れる。にげる・リタイア・総攻撃・つかまえるは できない。ためた技も 乱れる'), '食中毒ログは逃げ道なし表記(2026/12/25 kani判断)');
 const fridge = read('js/fridge.ts');
 ok(fridge.includes('function spreadFridgeMold'), 'カビ感染の判定は現行のまま(判断待ちは変えない)');
 

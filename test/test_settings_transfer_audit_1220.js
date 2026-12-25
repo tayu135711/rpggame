@@ -76,8 +76,8 @@ check('引き継ぎ入力のやめるは初期設定案内から開いた場合�
   assert.match(cloud, /cloudOpenRedeemDialog\(dismissSetupOnCancel\)/);
   // 設定の「自動保存を始める」経由と設定の引き継ぎボタンは既定値（抑制なし）。
   assert.match(cloud, /cloudShowSetupDialog\(!cloudLocalSaveData\(\)\)/);
-  assert.match(cloud, /redeemBtn\.addEventListener\('click', \(\) => cloudOpenRedeemDialog\(\)\)/);
-  assert.match(cloud, /function cloudOpenRedeemDialog\(dismissSetupOnCancel = false\)/);
+  assert.match(cloud, /redeemBtn\.addEventListener\('click', \(\) => \{\s*if \(cloudGuardSaveOperation\(\)\) return;\s*cloudOpenRedeemDialog\(\);/); // 周BL: 処理中は開かない
+  assert.match(cloud, /function cloudOpenRedeemDialog\(dismissSetupOnCancel = false, allowBusy = false\)/);
   assert.match(cloud, /if \(dismissSetupOnCancel\) \{\s*cloudState\.setupDismissedAt = Date\.now\(\);/);
   // Escapeも「やめる」と同じ経路を通る。
   assert.match(cloud, /modal\.setEscapeHandler\(\(\) => cancelBtn\.click\(\)\);/);

@@ -3100,6 +3100,22 @@ function summarizeSaveDataForConfirm(data: any): string {
      通常の控え(_backup)にも restoreSaveContent が戻す前の続きを残す。
    - 失敗したら控えはそのまま残す(入れ替えは成功したときだけ)。
 --------------------------------------------------------- */
+// 2026/12/25 修正(周BL点検): 引き継ぎ・前の続き復元・コード発行・保存データ
+// 削除の通信中にファイル読み込み/もうひとつの続き復元を実行すると、
+// 取り込み待ちガードを解いて復元・引き継ぎの結果を上書きし得た。
+// cloud-save.ts の排他判定を見て、処理中は理由を出して止める。
+function isSaveOperationBusyInCloud(): boolean {
+  try {
+    const cs = (window as any).CloudSave;
+    return !!(cs && typeof cs.isSaveOperationBusy === 'function' && cs.isSaveOperationBusy());
+  } catch (err) { return false; }
+}
+function guardSaveOperationBusyInCloud(): boolean {
+  if (!isSaveOperationBusyInCloud()) return false;
+  showToast('セーブの処理中です。終わってから、もう一度試してください');
+  return true;
+}
+
 let conflictSwapPrevious: string | null = null;
 
 function captureConflictSwapPrevious(): void {
@@ -3168,6 +3184,7 @@ function refreshConflictBackupEntry(): void {
 (window as any).refreshConflictBackupEntry = refreshConflictBackupEntry;
 
 function restoreConflictBackupWithConfirm(): void {
+  if (guardSaveOperationBusyInCloud()) return;
   const state = readConflictBackupState();
   if (state.kind !== 'ready' || !state.raw) {
     refreshConflictBackupEntry();
@@ -3185,6 +3202,7 @@ function restoreConflictBackupWithConfirm(): void {
     }
   } catch (err) { /* 要約が出せなくても確認自体は出す */ }
   const run = () => {
+    if (guardSaveOperationBusyInCloud()) return;
     // 押した時点の控えをもう一度確かめる(確認中に別のタブ等で変わっていたら止める)
     const latest = readConflictBackupState();
     if (latest.kind !== 'ready' || latest.raw !== state.raw) {
@@ -3293,6 +3311,7 @@ function exportSaveToFile(): void {
 }
 
 function importSaveFromFile(file: File): void {
+  if (guardSaveOperationBusyInCloud()) return;
   // 2026/12/14 追加(ファイル保存・読み込みの最終点検): セーブファイルは
   // 大きくても数MB程度。桁違いに大きいファイルは読み込む前に弾き、
   // 画面が固まったりメモリを使い切ったりしないようにする。
@@ -3334,6 +3353,7 @@ function importSaveFromFile(file: File): void {
         return;
       }
       if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+      if (guardSaveOperationBusyInCloud()) return;
 
       // 2026/12/14 追加(リリース前点検): 読み込む内容の進行度を確認文に出し、
       // 古いファイルや別人のファイルを誤って読み込む事故を減らす。
@@ -3359,6 +3379,7 @@ function importSaveFromFile(file: File): void {
         initialFocus: 'no',
         keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => {
+          if (guardSaveOperationBusyInCloud()) return;
           const run = () => restoreSaveContent(content, 'ファイルから読み込みました！');
           // 2026/12/20 修正(セーブ点検): 後読みスクリプト完了前だと仲間復元で
           // 例外になるため、「つづきから」と同じ関所を通す

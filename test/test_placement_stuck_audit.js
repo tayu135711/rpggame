@@ -154,7 +154,8 @@ console.log('\n飾りの配置ガード:');
   const small = { id: 'lantern-1', radius: 0.5 };
   check('噴水を出現地点へ動かせない', api.canMoveDecorationTo(fountain, 0, 3.6) === false);
   check('外周の岩も出現地点へ動かせない', api.canMoveDecorationTo({ id: 'boundary-rock-1', radius: 0.8 }, 0, 3.6) === false);
-  check('出現地点から十分離れれば置ける', api.canMoveDecorationTo(fountain, 0, 6.75) === true);
+  // 周CB: (0,6.75)はベンチ脇の犬(1.6,5.1)の禁止範囲と重なるため、犬からも離れた点で確認する
+  check('出現地点から十分離れれば置ける', api.canMoveDecorationTo(fountain, 0, 7.5) === true);
   // 港レーン上の点: PORT_POS方向・半径11付近
   check('港の一本道へ動かせない', api.canMoveDecorationTo(small, -4.3, -10.13) === false);
   // 釣り桟橋レーン上の点: FISHING_DOCK_START方向・半径11付近

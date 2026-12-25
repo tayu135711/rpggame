@@ -622,6 +622,12 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
     z: (typeof MUKIMUKI_POS !== 'undefined' ? MUKIMUKI_POS : { x: -1.7, z: -8.0 }).z, radius: 0.9 },
   { x: (typeof PORT_POS !== 'undefined' ? PORT_POS : { x: -4.8, z: -11.3 }).x,
     z: (typeof PORT_POS !== 'undefined' ? PORT_POS : { x: -4.8, z: -11.3 }).z, radius: 1.8 },
+  // 2026/12/26修正(周CB): 島の猫・犬(models-villagers.ts placeKenneyIslandPets)の
+  // 位置にも家具・可動飾りを重ね置きできないようにする。タケオ・ムキムキマンと
+  // 同じ扱いで、座標はペット配置と一致させる(猫は桟橋レーンでも守られるが、
+  // 犬は小さい家具・街灯がちょうど重なって置けていた)。
+  { x: -8.6, z: 9.55, radius: 0.35 }, // 猫(釣り桟橋の付け根脇)
+  { x: 1.6, z: 5.1, radius: 0.35 },   // 犬(ベンチ脇)
 ];
 
 /** 港・釣り桟橋の一本道(幅±0.9の歩けるレーン)をふさぐか。じゆう配置と同じ計算 */
@@ -1270,6 +1276,10 @@ function maybeShowDecorationGuide(): void {
 
 function dismissDecorationGuide(): void {
   const guide = document.getElementById('decoration-guide');
+  // 2026/12/26修正(周CB): 消えた案内の「わかった」へ焦点が残ると、島の
+  // 決定キーで隠れたボタンが再押しされた。案内内の焦点だけ外す。
+  const active = document.activeElement as HTMLElement | null;
+  if (active && guide && guide.contains(active) && typeof active.blur === 'function') active.blur();
   // loop46島: 入りは.2秒フェードなのに「わかった」で二値消失していた。
   // 入りと同じ.2秒で消してから畳む(既読・保存は従来どおり即時。
   // reduced は即時、縦持ちは保留タイマーとpausedで横復帰に続きから)
@@ -1358,7 +1368,7 @@ function setDecorationMode(active: boolean): void {
     // 再押しされてしまう。終了時にその焦点だけ外す。
     const activeEl = document.activeElement as HTMLElement | null;
     if (activeEl && typeof activeEl.blur === 'function'
-      && ['decoration-editor-toolbar', 'decoration-picker-panel', 'decoration-rotate-panel']
+      && ['decoration-editor-toolbar', 'decoration-picker-panel', 'decoration-rotate-panel', 'decoration-guide']
         .some(id => document.getElementById(id)?.contains(activeEl))) {
       activeEl.blur();
     }
@@ -1508,7 +1518,15 @@ if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click
   if (decorationSelectedSlotId) openDecorationRemoveConfirm(decorationSelectedSlotId);
 });
 const btnDecorationEditorDeselect = document.getElementById('btn-decoration-editor-deselect');
-if (btnDecorationEditorDeselect) btnDecorationEditorDeselect.addEventListener('click', clearDecorationSelection);
+if (btnDecorationEditorDeselect) btnDecorationEditorDeselect.addEventListener('click', () => {
+  // 周CB: 隠れた「やめる」の再押しで選択が消え直さないよう状態で守り、
+  // 押したあとは隠れるボタンから焦点を外す(周BPの動かす/まわすと同系統)。
+  if (!decorationModeActive || decorationPlacementActive || decorationPickerOpen) return;
+  clearDecorationSelection();
+  if (typeof (btnDecorationEditorDeselect as HTMLElement).blur === 'function') {
+    (btnDecorationEditorDeselect as HTMLElement).blur();
+  }
+});
 const btnDecorationGuideOk = document.getElementById('btn-decoration-guide-ok');
 if (btnDecorationGuideOk) btnDecorationGuideOk.addEventListener('click', dismissDecorationGuide);
 
@@ -1625,6 +1643,8 @@ function renderDecorationPickerList(justExpandedUnowned = false): void {
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', String(decorationPickerTab === tab.key));
       btn.addEventListener('click', () => {
+        // 周CB: ピッカーを閉じたあとの隠れたタブで表示が裏で切り替わらない
+        if (!decorationModeActive || !decorationPickerOpen || decorationPlacementActive) return;
         decorationPickerTab = tab.key;
         renderDecorationPickerList();
       });
@@ -1698,10 +1718,16 @@ function closeDecorationPicker(): void {
   decorationPickerOpen = false;
   decorationPickerTarget = null;
   if (decorationPickerPanel) decorationPickerPanel.style.display = 'none';
+  // 2026/12/26修正(周CB): 閉じたピッカー内のボタン(カード・切替・店・×)へ
+  // 焦点が残ると、配置確定や島の決定キーで隠れたボタンが再押しされた。
+  // ピッカー内の焦点だけ外す(配置パネル等へ移した焦点は触らない)。
+  const active = document.activeElement as HTMLElement | null;
+  if (active && decorationPickerPanel?.contains(active) && typeof active.blur === 'function') active.blur();
   if (decorationModeActive) updateDecorationEditorUI();
 }
 if (btnDecorationCancel) {
   btnDecorationCancel.addEventListener('click', () => {
+    if (!decorationPickerOpen) return; // 周CB: 隠れた×の再押しで音だけ鳴らさない
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     closeDecorationPicker();
   });
@@ -1709,6 +1735,8 @@ if (btnDecorationCancel) {
 const btnDecorationToggleUnowned = document.getElementById('btn-decoration-toggle-unowned');
 if (btnDecorationToggleUnowned) {
   btnDecorationToggleUnowned.addEventListener('click', () => {
+    // 周CB: ピッカーを閉じたあとの隠れた切替で表示状態が裏で反転しない
+    if (!decorationModeActive || !decorationPickerOpen || decorationPlacementActive) return;
     decorationPickerShowUnowned = !decorationPickerShowUnowned;
     renderDecorationPickerList(decorationPickerShowUnowned);
   });
@@ -1716,6 +1744,8 @@ if (btnDecorationToggleUnowned) {
 const btnDecorationShop = document.getElementById('btn-decoration-shop');
 if (btnDecorationShop) {
   btnDecorationShop.addEventListener('click', () => {
+    // 周CB: ピッカーを閉じたあとの隠れた店ボタンでデコ終了・入店しない
+    if (!decorationModeActive || !decorationPickerOpen || decorationPlacementActive) return;
     closeDecorationPicker();
     setDecorationMode(false);
     if (typeof openItemShop === 'function') openItemShop();
@@ -1753,10 +1783,11 @@ function getFreeDecorationPlacementIssue(radius: number, x: number, z: number, i
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius)) return `置ける場所を${decorationTapVerb()}してね`;
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   if (Math.hypot(x, z) + radius > islandRadius - 0.25) return '島の外には置けないよ';
+  // 周CB: 出現地点は犬の禁止範囲とも重なるため、理由は出現地点を先に出す
+  if (Math.hypot(x, z - 3.6) < radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < radius + b.radius + 0.2)) {
     return '施設や人の近くには置けないよ';
   }
-  if (Math.hypot(x, z - 3.6) < radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
   if (getDecorationMovableTargets().some(t => Math.hypot(x - t.x, z - t.z) < radius + t.radius + 0.2)) {
     return 'ほかの飾りと重なってしまうよ';
   }
@@ -1789,8 +1820,9 @@ function getMovablePlacementIssue(target: { id: string; radius: number }, x: num
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(target.radius)) return `置ける場所を${decorationTapVerb()}してね`;
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   if (!target.id.startsWith('boundary-rock-') && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return '島の外には置けないよ';
-  if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
+  // 周CB: 出現地点は犬の禁止範囲とも重なるため、理由は出現地点を先に出す
   if (Math.hypot(x, z - 3.6) < target.radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
+  if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
   const lane = decorationBlocksLane(target.radius, x, z, islandRadius);
   if (lane === 'port') return '港への道をふさいでしまうよ';
   if (lane === 'fishing') return '釣り場への道をふさいでしまうよ';

@@ -64,8 +64,7 @@ const block = at > 0 ? css.slice(at) : '';
   check('3 実際に替わった直後だけ印を付け.25秒で入れる',
     dex.includes('window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false, preserveListScroll = false)') // loop57島: 一覧スクロール保持引数の追加に追随(現在行の印はjustChangedのまま)
     && dex.includes("denpa-equip-current-line${justChanged ? ' just-changed' : ''}")
-    && dex.includes('openEquipManager(fighterIdx, true);')
-    && dex.includes('openEquipManager(fighterIdx, !!item);')
+    && dex.includes('openEquipManager(fighterIdx, changed);') // 周BO追随: 実際に替わったときだけ印を付ける形(外す/付ける共通)
     && dex.includes('openEquipManager(fighterIdx, autoChanged, false, true);') // loop57島追随: 一覧位置保持の引数追加(印はautoChangedのまま)
     && dex.includes('autoChanged = count > 0;')
     && block.includes('.denpa-equip-current-line.just-changed {\n  animation: field-badge-in .25s ease-out;'));

@@ -247,13 +247,21 @@ window.applyNightLightBoost = applyNightLightBoost;
 let fieldAtmosphereBase: AtmosphereBase | null = null;
 let fieldAtmosphereBaseGeneration: number | null = null;
 let lastFieldAtmosphereKey = '';
+// 2026/12/25 修正(周BD・昼夜境界): 直前に適用した目標値を控える。場面切替で
+// 「元」を取り直すとき、ステージ設定が触らなかった項目(光の色・太陽光の強さ等)は
+// 前の場面の夜色・減光がそのまま残っているため、それを新しい「元」にすると
+// 昼になっても夜色・減光が戻らなかった(実測: 夜の次フロアで昼でも太陽光
+// 0.352・空色0x6a7285のまま)。現在値が直前の適用値と一致する項目は、
+// ステージ設定が置き直していないとみなして前の「元」を引き継ぐ。
+let lastFieldAppliedTarget: AtmosphereTarget | null = null;
+let fieldWasIndoor = false;
 
 /** 今のフィールドシーンの雰囲気を「元」として記録する。 */
 function captureFieldAtmosphereBase(): AtmosphereBase {
   const scene = (typeof window.scene !== 'undefined') ? window.scene : null;
   const hemi = (typeof window.hemi !== 'undefined' && window.hemi) ? window.hemi : null;
   const sun = (typeof window.sun !== 'undefined' && window.sun) ? window.sun : null;
-  return {
+  const captured: AtmosphereBase = {
     hemi: hemi ? hemi.intensity : 0.67,
     sun: sun ? sun.intensity : 0.55,
     hemiSky: (hemi && hemi.color) ? hemi.color.getHex() : 0xffffff,
@@ -264,11 +272,20 @@ function captureFieldAtmosphereBase(): AtmosphereBase {
     fogFar: (scene && scene.fog) ? scene.fog.far : 70,
     bg: (scene && scene.background && typeof scene.background.getHex === 'function') ? scene.background.getHex() : 0x8fd0e8,
   };
+  const prevBase = fieldAtmosphereBase;
+  const applied = lastFieldAppliedTarget;
+  if (prevBase && applied) {
+    (Object.keys(captured) as Array<keyof AtmosphereBase>).forEach((k) => {
+      if (Math.abs(captured[k] - applied[k]) < 1e-6) captured[k] = prevBase[k];
+    });
+  }
+  return captured;
 }
 
-/** 記録した「元」を捨てる(resetFieldAtmosphere() が雰囲気を初期値に戻したときに呼ぶ)。 */
+/** 記録した「元」を取り直させる(resetFieldAtmosphere() が雰囲気を初期値に戻したときに呼ぶ)。
+ *  前の「元」自体は、取り直し時の夜色引き継ぎ防止(captureFieldAtmosphereBase)の
+ *  参照として残す。世代を空にすることで次の適用で必ず取り直す。 */
 function invalidateFieldAtmosphereBase(): void {
-  fieldAtmosphereBase = null;
   fieldAtmosphereBaseGeneration = null;
   lastFieldAtmosphereKey = '';
 }
@@ -284,7 +301,11 @@ function applyFieldAtmosphere(): void {
   // 設定する室内の暗い背景・光を、時間帯・天気の雰囲気で上書きしてしまうため。
   // ここで return すると「元」の取り直しもしないので、屋外の雰囲気を元にしたまま保てる。
   // 外へ出ると vtSetIndoor(false) でフラグが落ち、次回の適用からまた反映される。
-  if (typeof window !== 'undefined' && (window as any).vtIndoor) return;
+  // 2026/12/25 修正(周BD): 外へ出た直後は vtLook(昼の空)が置かれているのに、
+  // 分単位のキーで適用を省くと夜でも最大1分昼の空のままだった。屋内から
+  // 出た最初の適用ではキーを捨ててすぐ時間帯へ合わせ直す。
+  if (typeof window !== 'undefined' && (window as any).vtIndoor) { fieldWasIndoor = true; return; }
+  if (fieldWasIndoor) { fieldWasIndoor = false; lastFieldAtmosphereKey = ''; }
   const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
   if (fieldAtmosphereBase === null || generation !== fieldAtmosphereBaseGeneration) {
     fieldAtmosphereBase = captureFieldAtmosphereBase();
@@ -302,6 +323,7 @@ function applyFieldAtmosphere(): void {
   if (sun) { sun.intensity = target.sun; if (sun.color) sun.color.setHex(target.sunColor); }
   if (scene.fog) { scene.fog.color.setHex(target.fog); scene.fog.near = target.fogNear; scene.fog.far = target.fogFar; }
   if (scene.background && typeof scene.background.setHex === 'function') scene.background.setHex(target.bg);
+  lastFieldAppliedTarget = target;
   applyNightLightBoost(scene, target.nightFactor);
 }
 window.applyFieldAtmosphere = applyFieldAtmosphere;

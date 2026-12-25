@@ -294,7 +294,7 @@ function spawnBossRushFight(fightIndex: number): void {
   bossRushRun.fightIndex = fightIndex;
   currentStageNo = entry.originStage;
   currentMapMode = 'bossArena';
-  if (typeof playBgm === 'function') playBgm(getStageBgm(entry.originStage));
+  // loop18: 探索曲の頭が混ざらないよう、導入でボス曲へ切り替えるまで流さない
   const boost = bossRushBoostFor(fightIndex);
   spawnBoss(0, -6, entry.typeIdx, boost);
   const enemy = enemies[enemies.length - 1];

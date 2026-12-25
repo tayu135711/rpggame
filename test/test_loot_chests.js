@@ -333,7 +333,7 @@ check('試練の案内も再挑戦で宝箱をねらえる表示',
 check('装備レア度は段階化 (ブロンズ★2・銀は序盤★2/ステージ5以降★3・金/ボス=進行ティア)',
   maze.includes('const silverCap')
   && maze.includes("rollRarityCapped(chestRarity === 'silver' ? silverCap : 2)")
-  && maze.includes('rollGoldenChestRarity(currentStageNo)'));
+  && maze.includes('rollGoldenChestRarity(chestStageNo)'));
 check('コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 金80〜140)',
   maze.includes("chestRarity === 'silver' ? 40 + Math.floor(Math.random() * 41)")
   && maze.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));

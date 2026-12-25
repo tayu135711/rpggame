@@ -619,6 +619,7 @@ console.log('-- Zで壊す流れ --');
   ctx.window.keys = { z: true };
   update(0.016);
   ctx.window.keys = {};
+  update(0.016); // 周BY: Zは押下エッジ判定。離したフレームを挟んで押し直す
   check('壊す: 番人が生きている間はZでも壊れない', room.broken === false);
   // 番人を倒したら壊せる
   if (room.guardian) room.guardian.alive = false;

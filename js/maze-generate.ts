@@ -4818,6 +4818,21 @@ let switchButtons: MazeSwitchButton[] = []; // { mesh, x, z, groupId, pressed }
 let switchGates: MazeSwitchGate[]    = []; // { handle, groupId, requiredCount, opened }
 let switchHintUntil: number        = 0;
 let switchInteractionUntil: number = 0;
+// 2026/12/26修正(周BY): スイッチ・栄養の扉・ひび割れ・ステージ秘密は
+// Z押しっぱなし判定だったため、会話・メニューをZ保持で閉じると近くの
+// 仕掛けが新しい押下なしで発火していた。宝箱(周AW)と同じ押下エッジにし、
+// 探索以外では main.ts がキー状態を同期する(syncMazeInteractKeyState)。
+let switchKeyWasDown = false;
+let nutritionDoorKeyWasDown = false;
+let crackedSecretKeyWasDown = false;
+let stageSecretKeyWasDown = false;
+function syncMazeInteractKeyState(down: boolean): void {
+  switchKeyWasDown = down;
+  nutritionDoorKeyWasDown = down;
+  crackedSecretKeyWasDown = down;
+  stageSecretKeyWasDown = down;
+}
+if (typeof window !== 'undefined') (window as any).syncMazeInteractKeyState = syncMazeInteractKeyState;
 
 /** ボタンの見た目 (押されるとへこんで色が変わる、餅の的をイメージ) */
 function buildSwitchButton(): any {
@@ -5101,12 +5116,14 @@ function updateSwitchButtons(dt: number = 0): void {
   const player = window.player;
   const keys = window.keys || {};
   if (!player) return;
+  const switchJustPressed = !!(keys['z'] || keys['enter']) && !switchKeyWasDown;
+  switchKeyWasDown = !!(keys['z'] || keys['enter']);
 
   for (const btn of switchButtons) {
     if (btn.pressed) continue;
     const dist = Math.hypot(player.position.x - btn.x, player.position.z - btn.z);
     if (dist > 1.6) continue;
-    if ((keys['z'] || keys['enter']) && performance.now() > switchInteractionUntil) {
+    if (switchJustPressed && performance.now() > switchInteractionUntil) {
       switchInteractionUntil = performance.now() + 900;
       pressSwitchButton(btn);
       return;
@@ -5227,6 +5244,8 @@ function updateNutritionDoors(): void {
   const player = window.player;
   const keys = window.keys || {};
   if (!player) return;
+  const nutritionDoorJustPressed = !!(keys['z'] || keys['enter']) && !nutritionDoorKeyWasDown;
+  nutritionDoorKeyWasDown = !!(keys['z'] || keys['enter']);
   for (const door of nutritionDoors) {
     if (door.opened) continue;
     const dist = Math.hypot(player.position.x - door.x, player.position.z - door.z);
@@ -5234,7 +5253,7 @@ function updateNutritionDoors(): void {
     const nutrientName = (typeof window.getNutritionDisplayName === 'function')
       ? window.getNutritionDisplayName(door.nutrient) : door.nutrient;
     const canOpen = nutritionDoorCanOpen(door.nutrient, currentPartyNutrients());
-    if ((keys['z'] || keys['enter']) && performance.now() > nutritionDoorInteractionUntil) {
+    if (nutritionDoorJustPressed && performance.now() > nutritionDoorInteractionUntil) {
       nutritionDoorInteractionUntil = performance.now() + 900;
       if (canOpen) {
         door.opened = true;
@@ -5516,6 +5535,8 @@ function updateCrackedSecrets(dt: number = 0.016): void {
   const player = window.player;
   const keys = window.keys || {};
   if (!player) return;
+  const crackedSecretJustPressed = !!(keys['z'] || keys['enter']) && !crackedSecretKeyWasDown;
+  crackedSecretKeyWasDown = !!(keys['z'] || keys['enter']);
   for (const secret of crackedSecrets) {
     const visible = !secret.visibleWhen || secret.visibleWhen();
     // 2026/12/16 修正(モーション点検ループ14): 条件付き本体(貝殻模様など)が
@@ -5578,7 +5599,7 @@ function updateCrackedSecrets(dt: number = 0.016): void {
     }
     if (dist >= 2.2) continue;
     // 段階3: Zで開く
-    if ((keys['z'] || keys['enter']) && performance.now() > crackedSecretInteractionUntil) {
+    if (crackedSecretJustPressed && performance.now() > crackedSecretInteractionUntil) {
       crackedSecretInteractionUntil = performance.now() + 900;
       if (secret.kind === 'tree') secret.shakeT = 0.6;
       openCrackedSecret(secret);
@@ -7120,9 +7141,19 @@ let goldenChestFxTimer: { cancel: () => void } | null = null;
  * ショーケース・発表バナー・報酬会話が裏で終わり切り、閉じたときには
  * 宝箱ごと消えていた。判定・報酬・演出長は不変。
  */
-function chestPresentationHeldByMenu(): boolean {
+function chestPresentationHeldByMenuOnly(): boolean {
   if (typeof isFieldMenuOpen === 'function' && isFieldMenuOpen()) return true;
   if (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) return true;
+  return false;
+}
+function chestPresentationHeldByMenu(): boolean {
+  if (chestPresentationHeldByMenuOnly()) return true;
+  // 2026/12/26修正(周BY): 開封直後に敵と接触して戦闘が始まると、報酬付与・
+  // ミミック出現・金箱発表が戦闘の裏で進んでいた。ミミックは出現と同時に
+  // 開封記録が保存されるため、その戦闘で全滅・リタイアすると「記録だけ残り
+  // ミミック未戦闘」で永久に消えた。戦闘中は待ち時間を消費せず、戦闘終了後に
+  // 付与・出現する(場面が変わっていれば従来どおり付与は確定・ミミックは未記録)。
+  if (typeof window !== 'undefined' && (window as any).battleState) return true;
   return false;
 }
 if (typeof window !== 'undefined') (window as any).chestPresentationHeldByMenu = chestPresentationHeldByMenu;
@@ -7204,11 +7235,12 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   };
   goldenChestFxDismiss = dismiss;
   window.addEventListener('pointerdown', dismiss);
+  // 周BY: バナーの消去だけは戦闘中も進める(保留すると発表バナーが戦闘画面に残る)
   goldenChestFxTimer = schedulePortraitHeldTimeout(() => {
     endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
-  }, 1750, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
+  }, 1750, typeof chestPresentationHeldByMenuOnly === 'function' ? chestPresentationHeldByMenuOnly : undefined);
 }
 if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
 
@@ -7796,6 +7828,10 @@ function openChest(chest: MazeChest): void {
   // 当たり判定もここで外す。見えない壁を残さない。
   removeChestObstacle(chest);
   const chestGeneration = mazeSceneGeneration;
+  // 2026/12/26修正(周BY): 付与は演出待ちの後なので、その間に場面が変わると
+  // 抽選・証が遷移先のステージ基準になっていた(証は別ステージのもの/取得済みで
+  // 装備に振り替わり永久に取れなくなる)。開けた時点のステージで固定する。
+  const chestStageNo = (typeof currentStageNo === 'number') ? currentStageNo : null;
   if (chest.isMimic) {
     // 2026/12/25修正(周AW): 開封記録を出現(420ms後)より先に保存していたため、
     // その間に離脱・再読み込みすると「開封済み・ミミック未出現」で永久に消えた。
@@ -7882,7 +7918,7 @@ function openChest(chest: MazeChest): void {
       && typeof (window as any).treasureMapForChest === 'function')
       ? (window as any).treasureMapForChest({
           rarity: chestRarity,
-          stageNo: (typeof currentStageNo === 'number' ? currentStageNo : null),
+          stageNo: chestStageNo,
           isBossReward: !!chest.isBossReward,
           isFirstClearReward: chest.isFirstClearReward === true,
           starCapped: starCappedChest,
@@ -7938,7 +7974,7 @@ function openChest(chest: MazeChest): void {
     // 証を既に持っている等の理由で渡せなかったときだけ、装備1品に振り替える。
     let bossProofGranted = false;
     if (bossProofOnly && typeof collectStoryItem === 'function') {
-      gotItem = collectStoryItem(currentStageNo ?? 1);
+      gotItem = collectStoryItem(chestStageNo ?? 1);
       if (gotItem) {
         bossProofGranted = true;
         lootItems.push({ icon: '証', iconHtml: '<span class="icon-proof"></span>', label: gotItem.name });
@@ -8000,8 +8036,8 @@ function openChest(chest: MazeChest): void {
     } else if (lootCategory === 'item') {
       // 2026/12/09 追加: 隠しの固定消耗品の宝箱は指定の消耗品を出す
       const rolledItem = fixedConsumableKey
-        ? (CHEST_CONSUMABLE_POOL.find(it => it.key === fixedConsumableKey) || rollChestConsumable(currentStageNo, chestRarity))
-        : rollChestConsumable(currentStageNo, chestRarity);
+        ? (CHEST_CONSUMABLE_POOL.find(it => it.key === fixedConsumableKey) || rollChestConsumable(chestStageNo, chestRarity))
+        : rollChestConsumable(chestStageNo, chestRarity);
       if (rolledItem && grantChestConsumable(rolledItem.key)) {
         gotConsumableDef = rolledItem;
         lootItems.push({ icon: rolledItem.icon, label: rolledItem.name });
@@ -8062,9 +8098,9 @@ function openChest(chest: MazeChest): void {
         // 金・ボスの金はステージ進行ティア (★5は後半ステージで出る)。
         // 2026/12/09 変更(装備レア度の段階分け): 銀も序盤 (ステージ1〜4) は★2までにし、
         // ステージ5以降で★3まで開く (イベントステージは後半扱い)。
-        const silverCap = (typeof currentStageNo === 'number' && (currentStageNo >= 100 || currentStageNo >= 5)) ? 3 : 2;
+        const silverCap = (typeof chestStageNo === 'number' && (chestStageNo >= 100 || chestStageNo >= 5)) ? 3 : 2;
         const rolledRarityRaw = (chestRarity === 'gold' || chestRarity === 'bossGold')
-          ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
+          ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(chestStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
           : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(chestRarity === 'silver' ? silverCap : 2) : 2);
         // 隠し宝箱など星上限つきの宝箱は★4まで (capChestEquipRarity)
         const rolledRarity = capChestEquipRarity(chest.id, rolledRarityRaw);
@@ -8118,7 +8154,7 @@ function openChest(chest: MazeChest): void {
       // 2026/12/06 追加(宝箱見直し Phase 4): 金の宝箱の目玉 = 特技変更装備。
       // 出せる項目 (未所持・加入後ステージ) から1つ引いて渡す。
       // 2026/12/06 追加(船移動 Phase 4): 目玉には船パーツも混ざる (kind: 'shipPart')。
-      const available = getAvailableChestSpecialEntries(currentStageNo);
+      const available = getAvailableChestSpecialEntries(chestStageNo);
       const entry = pickChestSpecialEntry(available);
       let specialShipPartGranted = false;
       if (entry && entry.kind === 'shipPart') {
@@ -8520,6 +8556,8 @@ function spawnSillyMimic(x: number, z: number): void {
  * 2026/12/03 追加(db): あほなミミックの逃走タイマー。出現から 9 秒たっても
  * つかまえられなければ、コインをばらまいて逃げていく。戦闘中は逃げない
  * (戦っている最中に消えたらおかしいので、戦闘が終わるまで 2 秒ごとに確認し直す)。
+ * 2026/12/26修正(周BY): メニュー・会話の裏でも待ち時間を消費しない
+ * (フィールドが止まっている間に逃げて、トーストも裏で終わっていた)。
  * ステージを離れた・倒された場合は何もしない。
  */
 function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40): void {
@@ -8543,7 +8581,11 @@ function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, a
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
     if (typeof window.showToast === 'function') window.showToast(`あほなミミックは コインを ばらまいて 逃げていった！ コイン +${coins}`);
-  }, delay);
+    // 2026/12/26修正(周BY): 逃走コインだけ保存されておらず、直後に再読み込み
+    // すると開封記録だけ残ってコインが消えていた。
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }, delay, () => (typeof chestPresentationHeldByMenu === 'function' && chestPresentationHeldByMenu())
+    || (typeof window !== 'undefined' && !!(window as any).dialogueOpen));
 }
 
 /* ---------------------------------------------------------
@@ -15285,12 +15327,14 @@ function updateStageInteractables(dt: number = 0.016): void {
   const player = window.player;
   const keys = window.keys || {};
   if (!player) return;
+  const stageSecretJustPressed = !!(keys['z'] || keys['enter']) && !stageSecretKeyWasDown;
+  stageSecretKeyWasDown = !!(keys['z'] || keys['enter']);
 
   for (const secret of stageSecrets) {
     if (secret.resolved) continue;
     const dist = Math.hypot(player.position.x - secret.x, player.position.z - secret.z);
     if (dist > 1.7) continue;
-    if ((keys['z'] || keys['enter']) && performance.now() > stageSecretInteractionUntil) {
+    if (stageSecretJustPressed && performance.now() > stageSecretInteractionUntil) {
       stageSecretInteractionUntil = performance.now() + 900;
       revealStageSecret(secret);
       return;

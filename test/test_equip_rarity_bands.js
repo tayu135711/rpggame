@@ -213,10 +213,10 @@ console.log('\n[equip-bands] 金の宝箱 (ボス再戦のランダム枠も同�
   check('銀上限 (星3): 星3約20%で星4以上は出ない',
     Math.abs(c3[2] - 18 / 88) < 0.02 && c3[3] === 0 && c3[4] === 0);
   check('銀の上限はステージ帯で決まる (1〜4=星2 / 5以降・イベント=星3)',
-    maze.includes("const silverCap = (typeof currentStageNo === 'number' && (currentStageNo >= 100 || currentStageNo >= 5)) ? 3 : 2;")
+    maze.includes("const silverCap = (typeof chestStageNo === 'number' && (chestStageNo >= 100 || chestStageNo >= 5)) ? 3 : 2;")
     && maze.includes("rollRarityCapped(chestRarity === 'silver' ? silverCap : 2)"));
   check('ボス再戦のランダム枠も金のティアを使う (ソース)',
-    maze.includes('rollGoldenChestRarity(currentStageNo)'));
+    maze.includes('rollGoldenChestRarity(chestStageNo)'));
 }
 
 /* ================= ボス固定品・試練・目玉・協力・店 ================= */

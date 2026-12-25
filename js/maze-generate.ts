@@ -12021,12 +12021,23 @@ function spawnMonsterConvoNPCs(
   // 毎回回復すると無限回復になる。回復した記録は storyFlags に残す(セーブされる)。
   const linesFn = () => {
     const flags = getPairStoryFlags();
+    // 2026/12/25修正(周AK): 返事を選んだあと反応の途中で再読み込みしたら、
+    // 未受け取り印が残っている。再訪時は選んだ返事の反応を再開し、
+    // 会話の終わりに報酬を1回だけ渡す(onComplete側)。
+    const pendingIdx = getPairPendingOptionIndex(stageNo, pairIdx, def);
+    if (pendingIdx !== null) {
+      const pendingOpt = ((def && def.options) || [])[pendingIdx];
+      return [{ name: '', text: '（さっきの へんじの つづきだよ）' }, ...((pendingOpt && pendingOpt.reaction) || [])];
+    }
     if (flags[flagKey]) {
       const healKey = `${flagKey}_healed`;
       if (!flags[healKey]) {
+        // 2026/12/25修正(周AK): 以前は回復した記録だけ先に保存していたため、
+        // 会話表示前の再読み込みで回復だけ消えた。回復→記録→保存の順にし、
+        // 回復と記録を同じ保存にまとめる(回復率4%・1回だけは不変)。
+        healPartyByPct(0.04);
         flags[healKey] = true;
         if (typeof saveGame === 'function') saveGame(false);
-        healPartyByPct(0.04);
         return [...(def.repeat || []), { name: '', text: '（パーティ全員のHPが少し回復した！）' }];
       }
       return [...(def.repeat || [])];
@@ -12034,6 +12045,10 @@ function spawnMonsterConvoNPCs(
     return def.intro || [];
   };
   const onComplete = () => {
+    if (getPairPendingOptionIndex(stageNo, pairIdx, def) !== null) {
+      claimPairPendingReward(stageNo, pairIdx, def);
+      return;
+    }
     const flags = getPairStoryFlags();
     if (flags[flagKey]) return; // 2回目以降は選択肢を出さない
     openPairReplyChoice(stageNo, pairIdx, def);
@@ -12078,7 +12093,12 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   const resultEl = document.getElementById('shrine-quiz-result');
   const nextBtn = document.getElementById('btn-shrine-quiz-next');
   const gateNoEl = document.getElementById('shrine-quiz-gate-no');
-  if (!modal || !titleEl || !qEl || !optsEl) return;
+  // 2026/12/25修正(周AM): 選べる返事が無いまま開くと、ボタンも閉じる手段も
+  // 無いモーダルで dialogueOpen ロックだけが残る。開かずに戻り、話しかけ直せる形にする
+  const options = ((def && def.options) || [])
+    .map((opt: any, i: number) => ({ opt, i }))
+    .filter((entry: any) => entry.opt && typeof entry.opt.label === 'string' && entry.opt.label.length > 0);
+  if (!modal || !titleEl || !qEl || !optsEl || !options.length) return;
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
@@ -12101,8 +12121,8 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   const escape = (typeof escapeHtml === 'function')
     ? escapeHtml
     : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  optsEl.innerHTML = ((def && def.options) || []).map((opt: any, i: number) =>
-    `<button class="btn quiz-option-btn" data-idx="${i}">${escape(opt.label)}</button>`
+  optsEl.innerHTML = options.map((entry: any) =>
+    `<button class="btn quiz-option-btn" data-idx="${entry.i}">${escape(entry.opt.label)}</button>`
   ).join('');
   modal.style.display = 'flex';
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
@@ -12117,21 +12137,25 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
 }
 window.openPairReplyChoice = openPairReplyChoice;
 
-/** 返事の選択を確定する。フラグを立ててから反応のセリフを出し、終わったらごほうびを渡す */
+/** 返事の選択を確定する。反応のセリフが終わってからフラグとごほうびを確定する */
 function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: number): void {
   const opt = ((def && def.options) || [])[optIdx];
   if (!opt) return;
+  const flags = getPairStoryFlags();
+  // 既に返事済み(受け取り済み/未受け取りとも)は選び直せない。
+  // 未受け取り分は話しかけ直したときの反応再開で渡す。
+  if (flags[getPairFlagKey(stageNo, pairIdx)]) return;
   const reaction = opt.reaction || [];
-  const reward = opt.reward || null;
-  // 2026/12/25修正(周AK): 見たフラグを先に保存すると、反応セリフ中の
-  // 再読み込みで報酬だけ消えて二度と受け取れなかった。報酬を渡す
-  // 直前にフラグを立てる(途中で閉じたら未見のままやり直せる)。
-  const afterReaction = () => {
-    const flags = getPairStoryFlags();
-    flags[getPairFlagKey(stageNo, pairIdx)] = true;
-    applyPairReward(reward);
-    if (typeof saveGame === 'function') saveGame(false);
-  };
+  // 2026/12/25修正(周AK): 以前は見た記録だけ先に保存し、反応セリフ中の
+  // 再読み込みで報酬が消えた。選んだ返事の未受け取り印を一緒に保存し、
+  // 反応が終わったら印を消して報酬を渡す。途中で閉じても再訪時に
+  // 反応から再開できる(学びの回廊の未受け取り復元と同系統)。
+  // storyFlags のキー追加のみでセーブ形式は変えない。
+  flags[getPairFlagKey(stageNo, pairIdx)] = true;
+  clearPairPending(stageNo, pairIdx, def);
+  flags[getPairPendingKey(stageNo, pairIdx, optIdx)] = true;
+  if (typeof saveGame === 'function') saveGame(false);
+  const afterReaction = () => { claimPairPendingReward(stageNo, pairIdx, def); };
   if (typeof window.showDialogue === 'function' && reaction.length) {
     window.showDialogue(reaction, afterReaction);
   } else {
@@ -12140,9 +12164,73 @@ function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: num
 }
 window.choosePairReply = choosePairReply;
 
+/** 未受け取りの返事の印のキー(選んだ選択肢ごとに分ける) */
+function getPairPendingKey(stageNo: number, pairIdx: number, optIdx: number): string {
+  return `${getPairFlagKey(stageNo, pairIdx)}_pending${optIdx}`;
+}
+
+/** 未受け取りの返事があれば選択肢番号を、無ければ null を返す */
+function getPairPendingOptionIndex(stageNo: number, pairIdx: number, def: any): number | null {
+  const flags = getPairStoryFlags();
+  const count = Math.max(3, ((def && def.options) || []).length);
+  for (let i = 0; i < count; i++) {
+    if (flags[getPairPendingKey(stageNo, pairIdx, i)]) return i;
+  }
+  return null;
+}
+window.getPairPendingOptionIndex = getPairPendingOptionIndex;
+
+/** 未受け取り印を全部消す(保存は呼び出し側で報酬付与とまとめて行う) */
+function clearPairPending(stageNo: number, pairIdx: number, def: any): void {
+  const flags = getPairStoryFlags();
+  const count = Math.max(3, ((def && def.options) || []).length);
+  for (let i = 0; i < count; i++) {
+    delete flags[getPairPendingKey(stageNo, pairIdx, i)];
+  }
+}
+
+// 勝負報酬の開始待ち中だけ立つ(開始前に話しかけ直して二重に始めない)
+const pairRewardClaimInFlight = new Set<string>();
+
+/**
+ * 未受け取りの報酬を1回だけ渡す(2026/12/25 周AK)。
+ * 通常報酬は印を消してから渡し、applyPairReward の保存で印の消去と
+ * 報酬を同じ保存にまとめる。勝負報酬は戦闘が実際に始まった時点で
+ * 印を消す(開始前の再読み込みでは未受け取りのまま再開できる)。
+ */
+function claimPairPendingReward(stageNo: number, pairIdx: number, def: any): boolean {
+  const flagKey = getPairFlagKey(stageNo, pairIdx);
+  if (pairRewardClaimInFlight.has(flagKey)) return false;
+  const pendingIdx = getPairPendingOptionIndex(stageNo, pairIdx, def);
+  if (pendingIdx === null) return false;
+  const opt = ((def && def.options) || [])[pendingIdx];
+  if (!opt) {
+    clearPairPending(stageNo, pairIdx, def);
+    if (typeof saveGame === 'function') saveGame(false);
+    return false;
+  }
+  const reward = opt.reward || null;
+  if (reward && reward.kind === 'battle') {
+    pairRewardClaimInFlight.add(flagKey);
+    const queued = applyPairReward(reward, (started: boolean) => {
+      pairRewardClaimInFlight.delete(flagKey);
+      if (!started) return; // 始まらなかったら未受け取りのまま残す
+      clearPairPending(stageNo, pairIdx, def);
+      if (typeof saveGame === 'function') saveGame(false);
+    });
+    if (!queued) pairRewardClaimInFlight.delete(flagKey);
+    return queued;
+  }
+  clearPairPending(stageNo, pairIdx, def);
+  if (reward) applyPairReward(reward);
+  else if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+window.claimPairPendingReward = claimPairPendingReward;
+
 /** 返事でもらえるごほうびを渡す。勝負の場合は1対1の戦闘を始める */
-function applyPairReward(reward: any): void {
-  if (!reward) return;
+function applyPairReward(reward: any, onBattleStarted: any = null): boolean {
+  if (!reward) return false;
   const toast = (msg: string) => { if (typeof window.showToast === 'function') window.showToast(msg); };
   if (reward.kind === 'hp') {
     const pct = typeof reward.pct === 'number' ? reward.pct : 0.08;
@@ -12168,19 +12256,22 @@ function applyPairReward(reward: any): void {
     if (typeof window.grantFieldHarvest === 'function') window.grantFieldHarvest('nuts', n);
     toast(`木の実を ${n}こ もらった！`);
   } else if (reward.kind === 'battle') {
-    startPairBattle(reward.enemyName);
+    const queued = startPairBattle(reward.enemyName, onBattleStarted);
+    if (typeof saveGame === 'function') saveGame(false);
+    return queued;
   }
   if (typeof saveGame === 'function') saveGame(false);
+  return true;
 }
 window.applyPairReward = applyPairReward;
 
 /** 返事の勝負イベント: 指定した敵と1対1の戦闘を始める(ムキムキマン挑戦と同じ作り) */
-function startPairBattle(enemyName: string): void {
+function startPairBattle(enemyName: string, onStarted: any = null): boolean {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : (window.ENEMY_TYPES || []);
   const type = types.find((t: any) => t && t.name === enemyName);
   if (!type) {
     if (typeof window.showToast === 'function') window.showToast('勝負の相手が 見つからなかったよ');
-    return;
+    return false;
   }
   const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp, (typeof currentStageNo === 'number' ? currentStageNo : null)) : type.baseHp;
   const enemy: any = {
@@ -12192,10 +12283,16 @@ function startPairBattle(enemyName: string): void {
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
   };
   const begin = () => {
-    if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy);
+    if (typeof actuallyStartBattle === 'function') {
+      actuallyStartBattle(enemy);
+      if (typeof onStarted === 'function') onStarted(true);
+    } else if (typeof onStarted === 'function') {
+      onStarted(false);
+    }
   };
   if (typeof window.beginBattleWithLoading === 'function') window.beginBattleWithLoading(begin);
   else begin();
+  return true;
 }
 window.startPairBattle = startPairBattle;
 
@@ -14678,6 +14775,10 @@ function clearStageObjects(): void {
   // ボスの演出モデルと会話カメラを必ず片付ける(ボスの間へ入った直後など)。
   if (typeof window !== 'undefined' && typeof (window as any).endBossDialogueStaging === 'function') {
     (window as any).endBossDialogueStaging(true);
+  }
+  // 2026/12/25修正(周AM): 登場演出(桜餅など)のモデル・ロックも場面ごと片付ける
+  if (typeof window !== 'undefined' && typeof (window as any).cancelDialogueEntrance === 'function') {
+    (window as any).cancelDialogueEntrance();
   }
   // 2026/12/09 追加(Phase 0): 前フロアの配置台帳を持ち越さない
   currentPlacementLedger = null;

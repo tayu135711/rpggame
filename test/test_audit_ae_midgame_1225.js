@@ -51,7 +51,7 @@ ok(types.includes("moveName: 'わたあめまとい'") && cfg.includes("ultimate
 ok(read('js/battle-effects.ts').includes("weaponKey === 'salsafist' || weaponKey === 'panfist' || weaponKey === 'burgerfist'"), 'C ファイター必殺は拳メッシュのまま');
 
 // D: あそびかた表示と実判定の一致
-ok(idx.includes('その港へ直接移動できます（停泊できる港はクリアした島の港です。見つけただけ・未クリアの島へは船で行きます）'), // 2026/12/25 周AL: main側のあそびかた文面更新(意味は同じ)に追随
+ok(idx.includes('クリアした島は海図からその港へ直接移動できます（見つけただけ・未クリアの島へは船で行きます）'),
   'D 直接移動はクリア済みのみ(sailFastTravelEligible=isStageCleared)');
 ok(sail.includes('n => typeof isStageCleared === \'function\' && isStageCleared(n)'), 'D 実判定はクリア済みのみのまま');
 ok(idx.includes('銀は回復薬・多めのコイン・装備、金は家具・装備・コインなどの景品'),

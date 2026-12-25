@@ -311,8 +311,9 @@ if (healFnSrc && rewardFnSrc && battleFnSrc) {
 {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
   const fn = src.slice(src.indexOf('function choosePairReply'), src.indexOf('window.choosePairReply'));
-  check('見たフラグは報酬を渡す直前に立てる(反応中の再読み込みで報酬が消えない)',
-    fn.indexOf('afterReaction') < fn.indexOf('flags[getPairFlagKey'));
+  check('選んだ返事の未受け取り印を保存する(反応中の再読み込みでも報酬が消えない)',
+    fn.includes('flags[getPairPendingKey(stageNo, pairIdx, optIdx)] = true;')
+    && fn.includes('claimPairPendingReward(stageNo, pairIdx, def)'));
 }
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILURES`);
 process.exit(failed === 0 ? 0 : 1);

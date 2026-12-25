@@ -7797,10 +7797,15 @@ function openChest(chest: MazeChest): void {
   removeChestObstacle(chest);
   const chestGeneration = mazeSceneGeneration;
   if (chest.isMimic) {
-    if (chest.id) {
-      openedChestIds.add(chest.id);
-      if (typeof window.saveGame === 'function') window.saveGame(false);
-    }
+    // 2026/12/25修正(周AW): 開封記録を出現(420ms後)より先に保存していたため、
+    // その間に離脱・再読み込みすると「開封済み・ミミック未出現」で永久に消えた。
+    // 通常宝箱と同じく、記録は出現と同一のコールバック内で付ける。
+    const recordMimicOpened = () => {
+      if (chest.id) {
+        openedChestIds.add(chest.id);
+        if (typeof window.saveGame === 'function') window.saveGame(false);
+      }
+    };
     if (chest.isSillyMimic) {
       // 2026/12/03 追加(db): あほなミミックは戦わない。開けた瞬間に逃げ出す。
       // (会話モーダルだと読んでいる間に逃げられてしまうので、セリフはトーストで出す)
@@ -7810,6 +7815,7 @@ function openChest(chest: MazeChest): void {
       if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
       schedulePortraitHeldTimeout(() => {
         if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
+        recordMimicOpened();
         if (window.scene) window.scene.remove(chest.mesh);
         if (typeof window.spawnSillyMimic === 'function') window.spawnSillyMimic(chest.mesh.position.x, chest.mesh.position.z);
       }, 420, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
@@ -7821,6 +7827,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
     schedulePortraitHeldTimeout(() => {
       if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
+      recordMimicOpened();
       if (window.scene) window.scene.remove(chest.mesh);
       if (typeof window.spawnMimic === 'function') window.spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
     }, 420, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
@@ -7898,6 +7905,9 @@ function openChest(chest: MazeChest): void {
     let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
     let gotFurnitureDef: { key: string; label: string; icon: string } | null = null;
     let gotShipPartDef: { name: string; effectLabel?: string } | null = null;
+    // 2026/12/25修正(周AW): 目玉装備(特技変更・効果つき)は獲得行の対象から
+    // 漏れ、会話が「宝箱をあけた！」だけになっていた。付与した装備を控える。
+    let gotSpecialEquip: any = null;
     let treasureMapGranted = false;
 
     const applyCoinReward = () => {
@@ -8141,6 +8151,7 @@ function openChest(chest: MazeChest): void {
       if (specialShipPartGranted) {
         // 船パーツを渡したので、特技変更装備の処理はしない
       } else if (effectEquip) {
+        gotSpecialEquip = effectEquip;
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(effectEquip);
         const EFFECT_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const effectPartIcon = EFFECT_PART_ICON[effectEquip.part] || '⚔️';
@@ -8167,6 +8178,7 @@ function openChest(chest: MazeChest): void {
         showcaseName = effectEquip.name;
         showcaseIconHtml = `<span>${effectPartIcon}</span>`;
       } else if (specialEquip) {
+        gotSpecialEquip = specialEquip;
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(specialEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const partIcon = EQUIP_PART_ICON[specialEquip.part] || '⚔️';
@@ -8301,6 +8313,18 @@ function openChest(chest: MazeChest): void {
         chestDialogueLines.push({
           name: '宝箱',
           text: `だいじなもの「${gotItem.name}」を手に入れた！`
+        });
+      }
+      if (gotSpecialEquip) {
+        const stars = '★'.repeat(gotSpecialEquip.rarity || 1);
+        const partName = gotSpecialEquip.part ? `[${gotSpecialEquip.part === '頭' ? 'あたま' : gotSpecialEquip.part === '服' ? 'からだ' : 'あし'}] ` : '';
+        const statLabel = [
+          gotSpecialEquip.atkBonus ? `こうげきりょく+${gotSpecialEquip.atkBonus}` : '',
+          gotSpecialEquip.hpBonus ? `HP+${gotSpecialEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `そうび品 ${partName}「${gotSpecialEquip.name}」（${stars}） を手に入れた！${statLabel ? '\n' + statLabel : ''}`
         });
       }
       if (treasureMapGranted) {

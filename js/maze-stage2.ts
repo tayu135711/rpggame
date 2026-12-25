@@ -542,6 +542,12 @@ function setupStage2Floor1(): void {
         if (typeof window.showToast === 'function') window.showToast('石の下から 宝箱が出てきた！');
       },
     });
+    // 2026/12/25修正(周AW): 石を開けて宝箱を開けずに離れると、開封記録だけが
+    // 残り宝箱が二度と出なかった(ステージ6・8の同系統修正の横展開)。
+    // 再入場時は未開封の宝箱を出し直す(開封済みは spawnChest 側で抑制)。
+    if (((window as any).storyFlags || {})['stage2-f1-pond-stone']) {
+      spawnChest(cellToWorldX(pondStoneCell.c), cellToWorldZ(pondStoneCell.r), false, 'stage2-f1-secret-pond');
+    }
 
 
     {

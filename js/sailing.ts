@@ -2175,6 +2175,7 @@ interface SailChartTarget {
   stageNo: number;  // kind=port のステージ番号 (0 = 拠点の島)
   toAreaId: number; // kind=gate の行き先海域
   name: string;     // HUDに出す名前 (未発見の島は「？？？の島」)
+  visited?: boolean; // つぎの目的用: 発見済みなら「さがそう」ではなく「めざそう」(周AV)
 }
 let sailChartTarget: SailChartTarget | null = null;
 let sailChartOpen = false;
@@ -2403,6 +2404,7 @@ function sailObjectiveTarget(
     stageNo: port.stageNo,
     toAreaId: 0,
     name: isVisited(port.stageNo) ? port.name : `？？？の島（ステージ${port.stageNo}）`, // 2026/12/24修正(周H): 近い島案内の「？？？の島」と表記をそろえる
+    visited: isVisited(port.stageNo),
   };
 }
 
@@ -2575,7 +2577,9 @@ function sailChartTargetPoint(
     if (!gate) return null;
     return {
       x: gate.x, z: gate.z,
-      name: `${sailAreaById(gate.toAreaId).name}へのゲート`,
+      // 周AV: 同じ海域のゲートでも、入っていない海域の名前は伏せる
+      // (海図ラベル・行き先表示の「次の海へのゲート」と食い違わせない)
+      name: revealed(gate.toAreaId) ? `${sailAreaById(gate.toAreaId).name}へのゲート` : '次の海へのゲート',
       shoreAdjust: 0,
       arriveRadius: SAIL_GATE_RADIUS,
     };
@@ -9920,7 +9924,7 @@ function sailHudGuidance(
       const shown = Math.max(0, Math.round(dist - point.shoreAdjust));
       // 別の海域の目的は、まず次のゲートへの距離を出す (目的名も添える)
       const via = objective.areaId !== areaId ? `・${point.name}へ` : '';
-      return { text: `🎯 船に乗って ${objective.name}をさがそう ${arrowTo(point.x, point.z)} あと${shown}m${via}`, arrived: false };
+      return { text: `🎯 船に乗って ${objective.name}を${objective.visited ? 'めざそう' : 'さがそう'} ${arrowTo(point.x, point.z)} あと${shown}m${via}`, arrived: false };
     }
   }
   // 試練ゲート中は船で探す島が無い。島にもどって試練に挑む案内を出す

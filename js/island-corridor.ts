@@ -157,10 +157,10 @@ function markCorridorRewardPending(stageNo: number | null): void {
   if (stageNo === null || typeof storyFlags === 'undefined') return;
   storyFlags[corridorRewardPendingKey(stageNo)] = true;
 }
-function clearCorridorRewardPending(stageNo: number | null): void {
+function clearCorridorRewardPending(stageNo: number | null, save: boolean = true): void {
   if (stageNo === null || typeof storyFlags === 'undefined') return;
   delete storyFlags[corridorRewardPendingKey(stageNo)];
-  if (typeof saveGame === 'function') saveGame(false);
+  if (save && typeof saveGame === 'function') saveGame(false);
 }
 function hasCorridorRewardPending(stageNo: number | null): boolean {
   return stageNo !== null && typeof storyFlags !== 'undefined'
@@ -217,9 +217,12 @@ function chooseCorridorRewardBox(size: string): void {
   w.corridorChosenBoxSize = size;
   if (typeof w.openCorridorRewardBoxLid === 'function') w.openCorridorRewardBoxLid(size);
   if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
+  // 2026/12/25修正(周AP): 未受け取り印は保存せずに先に消し、付与側の保存
+  // (grantCorridorReward 内の saveGame)に「報酬あり・印なし」を同時に入れる。
+  // 以前は付与の保存に印が残り、直後に閉じると箱を二重に受け取れた。
+  // 逆に印消しだけ先に保存すると報酬消失になるため、ここでは保存しない。
+  clearCorridorRewardPending(shrineStageNo, false);
   const granted = grantCorridorReward(rollCorridorReward());
-  // 受け取った時点で未受け取り印を消す(演出中に閉じても二重に受け取れない)
-  clearCorridorRewardPending(shrineStageNo);
   if (granted.isStar5) {
     playCorridorStar5Effect(() => showCorridorRewardResult(granted));
   } else {
@@ -490,8 +493,12 @@ function openShrineQuiz(questionIdx: number) {
     corridorGuideShow('answer');
   }
 
+  // 2026/12/25修正(周AP): 答え合わせは1回だけ(正誤記録が後勝ちで替わらない)
+  let shrineQuizAnswered = false;
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (shrineQuizAnswered) return;
+      shrineQuizAnswered = true;
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       qEl.style.display = 'none'; // 2026/12/16: 正解後は問題文を消す

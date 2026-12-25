@@ -430,12 +430,14 @@ function claimTodoReward(id: string, tierId?: string): void {
   // 旧形式で受取済みの最終段は、ダイヤ以外の分だけを渡す（二重付与防止）
   const legacyFinal = todoTierIsFinal(entry, tier) && hasLegacyTodoReward(entry.id);
   const grants = legacyFinal ? tier.reward.grants.filter(g => g.kind !== 'diamond') : tier.reward.grants;
-  const grantedLabels = grants.map(applyTodoGrant);
-  // お宝地図は報酬の1つとして grants に入っている (受け取る前から表示される)
-
+  // 2026/12/25修正(周AP): 受取記録を付与より先に残す。野いちご付与や
+  // 家具の節目判定は途中で保存するため、記録が後だとその保存に
+  // 「報酬あり・未受取」が入り、再読み込みで二重に受け取れる余地があった。
   if (typeof openedChestIds !== 'undefined') {
     openedChestIds.add(todoTierClaimKey(entry.id, tier.id));
   }
+  const grantedLabels = grants.map(applyTodoGrant);
+  // お宝地図は報酬の1つとして grants に入っている (受け取る前から表示される)
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
 
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') {

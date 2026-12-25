@@ -6273,6 +6273,7 @@ body.boss-dialogue-staging #map-enemy-labels { /* 2026/12/20 夜点検: 会話�
   margin: 8px 0;
 }
 .dex-detail-tab {
+  font-family: inherit;
   font-size: var(--fs-xs);
   padding: 4px 12px;
   border: 2px solid var(--ink);

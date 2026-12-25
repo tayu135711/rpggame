@@ -2952,6 +2952,25 @@ const dexProgressEl     = document.getElementById('dex-progress-count')!;
 const dexFilterBarEl    = document.getElementById('dex-filter-bar')!;
 const dexDetailContentEl = document.getElementById('dex-detail-content')!;
 let dexFilter = 'all';
+// 2026/12/25追加(周BE): 詳細を開いたセルへ、一覧へ戻ったときに焦点を戻すための控え。
+// セルは innerHTML で作り直されるため、要素ではなく data-focus-key で持つ。
+let dexLastFocusKey: string | null = null;
+let dexDetailViaKeyboard = false;
+function rememberDexFocusKey(): void {
+  const active = document.activeElement as HTMLElement | null;
+  if (active && dexBoxEl.contains(active) && active.dataset?.focusKey) {
+    dexLastFocusKey = active.dataset.focusKey;
+  }
+}
+function focusDexDetailBackIfKeyboard(): void {
+  // キーボードで開いたときだけ「いちらんに もどる」へ焦点を移す
+  // (マウス/タッチで開いたときに焦点枠を出さない)。
+  // :focus-visible はプログラムで移した焦点では立たないことがあるため、
+  // セルの onkeydown から渡された印(dexDetailViaKeyboard)で判定する。
+  if (!dexDetailViaKeyboard) return;
+  const backBtn = document.getElementById('btn-dex-detail-back');
+  backBtn?.focus({ preventScroll: true });
+}
 /* 2026/12/19 追加(図鑑ページ送り化): 冷蔵庫と同じくページ送りにしてスクロールをなくす。
    1ページの件数は画面に収まる数にする: PC横画面1280×720は9列×3段=27件、
    スマホ横持ち740×360は6列×2段=12件、その中間は6列×3段=18件
@@ -2988,6 +3007,8 @@ function closeDexModal() {
 }
 
 function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替だけ印を付ける
+  // 周BE: ページ送り・絞り込みの再描画で焦点が body へ落ちないよう控える
+  const dexFocusKeyBeforeRender = captureRosterFocusKey(dexBoxEl);
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const takeoProfile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
@@ -3117,7 +3138,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   if (takeoProfile) {
     const iconUrl = getMonsterTypeIconUrl({ ...takeoProfile, build: buildTakeoNPC as any }, false);
     allyCells.push(`
-      <div class="dex-cell" onclick="openTakeoDexDetail()">
+      <div class="dex-cell" role="button" tabindex="0" data-focus-key="dex-cell-takeo" aria-label="タケオ、詳細を見る" onclick="openTakeoDexDetail()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTakeoDexDetail(true)}">
         <img class="dex-cell-icon" src="${iconUrl}" alt="タケオ">
         <div class="dex-cell-num">No.TK</div>
         <div class="dex-cell-name">タケオ</div>
@@ -3125,7 +3146,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   }
   if (sweetProfile) {
     allyCells.push(`
-      <div class="dex-cell ${sweetPotatoSeen ? '' : 'dex-unknown'}" ${sweetPotatoSeen ? 'onclick="openSweetPotatoDexDetail()"' : ''}>
+      <div class="dex-cell ${!sweetPotatoSeen ? 'dex-unknown' : (sweetPotatoJoined ? '' : 'dex-seen-only')}" ${sweetPotatoJoined ? 'role="button" tabindex="0" data-focus-key="dex-cell-sweet" aria-label="桜餅、詳細を見る" onclick="openSweetPotatoDexDetail()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openSweetPotatoDexDetail(true)}"' : ''}>
         ${sweetPotatoSeen
           ? `<img class="dex-cell-icon" src="${getMonsterTypeIconUrl({ ...sweetProfile, build: buildSweetPotatoNPC }, false)}" alt="${sweetPotatoJoined ? '桜餅' : '？？？'}">`
           : '<div class="dex-cell-icon" style="display:flex; align-items:center; justify-content:center; font-size:22px; opacity:0.5;">？</div>'}
@@ -3171,7 +3192,7 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
     // 図鑑でもボス/ミニボス級(captureRarityTierあり)のマスに金縁+光彩フレームを付ける
     const bossTierClass = (type as any).captureRarityTier ? 'tier-boss-frame' : '';
     return `
-      <div class="dex-cell ${seenOnlyClass} ${bossTierClass}" onclick="openDexDetail(${idx})">
+      <div class="dex-cell ${seenOnlyClass} ${bossTierClass}" role="button" tabindex="0" data-focus-key="dex-cell-${idx}" aria-label="${isCaught ? type.name : '？？？'}、詳細を見る" onclick="openDexDetail(${idx})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openDexDetail(${idx}, false, true)}">
         <img class="dex-cell-icon" src="${iconUrl}" alt="${isCaught ? type.name : '？？？'}">
         <div class="dex-cell-num">No.${idx + 1}</div>
         <div class="dex-cell-name">${isCaught ? type.name : '？？？'}</div>
@@ -3187,9 +3208,9 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   const dexPagerEl = document.getElementById('dex-pager');
   if (dexPagerEl) {
     dexPagerEl.innerHTML = `
-      <button type="button" class="dex-page-btn" onclick="dexPageMove(-1)" ${dexPage <= 0 ? 'disabled' : ''} aria-label="前のページ">◀</button>
+      <button type="button" class="dex-page-btn" data-focus-key="dex-page-prev" onclick="dexPageMove(-1)" ${dexPage <= 0 ? 'disabled' : ''} aria-label="前のページ">◀</button>
       <span class="dex-page-label">${dexPage + 1} / ${totalPages} ページ</span>
-      <button type="button" class="dex-page-btn" onclick="dexPageMove(1)" ${dexPage >= totalPages - 1 ? 'disabled' : ''} aria-label="次のページ">▶</button>`;
+      <button type="button" class="dex-page-btn" data-focus-key="dex-page-next" onclick="dexPageMove(1)" ${dexPage >= totalPages - 1 ? 'disabled' : ''} aria-label="次のページ">▶</button>`;
   }
   // 2026/12/11 UI統一点検: 絞り込みで0件のときは空欄にせず理由を出す
   if (filteredEnemyCells.length === 0) {
@@ -3200,6 +3221,16 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
         : 'この条件の子はいないよ。表示を「すべて」に戻してみてね。';
     dexGridEl.innerHTML = `<div class="dex-empty-note">${emptyText}</div>`;
   }
+  restoreRosterFocus(dexBoxEl, dexFocusKeyBeforeRender);
+  // 周BE: 端のページで押した側のボタンが無効化され焦点を受け取れないときは、
+  // 反対側のページ送り(無効なら とじる)へ焦点を逃がす(bodyへ落とさない)。
+  if (dexFocusKeyBeforeRender && dexFocusKeyBeforeRender.startsWith('dex-page-')
+    && document.activeElement === document.body) {
+    const otherKey = dexFocusKeyBeforeRender === 'dex-page-next' ? 'dex-page-prev' : 'dex-page-next';
+    const other = dexBoxEl.querySelector<HTMLElement>(`[data-focus-key="${otherKey}"]:not(:disabled)`)
+      || document.getElementById('btn-dex-close');
+    other?.focus({ preventScroll: true });
+  }
   // loop53島: 絞り込みで一覧が二値で替わっていた。切替時だけ.18秒で入れる
   // (開く・詳細から戻るときは箱の入りがあるため付けない。絞り込み判定は不変)
   if (justFiltered) {
@@ -3209,11 +3240,14 @@ function renderDexGrid(justFiltered = false) { // loop53島: 絞り込み切替�
   }
 }
 
-window.openTakeoDexDetail = function() {
+window.openTakeoDexDetail = function(viaKeyboard?: boolean) {
+  dexDetailViaKeyboard = !!viaKeyboard;
+  rememberDexFocusKey();
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['タケオ'] : null;
   if (!profile) return;
   dexBoxEl.style.display = 'none';
   dexDetailBoxEl.style.display = 'flex';
+  focusDexDetailBackIfKeyboard();
   const elemColor = ELEMENT_COLORS[profile.element] || '#888';
   const elemName = ELEMENT_NAMES[profile.element] || '';
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildTakeoNPC as any }, false);
@@ -3233,11 +3267,14 @@ window.openTakeoDexDetail = function() {
     </div>`;
 };
 
-window.openSweetPotatoDexDetail = function() {
+window.openSweetPotatoDexDetail = function(viaKeyboard?: boolean) {
+  dexDetailViaKeyboard = !!viaKeyboard;
+  rememberDexFocusKey();
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['桜餅'] : null;
   if (!profile || typeof storyFlags === 'undefined' || !storyFlags.sweetPotatoJoined) return;
   dexBoxEl.style.display = 'none';
   dexDetailBoxEl.style.display = 'flex';
+  focusDexDetailBackIfKeyboard();
   const elemColor = ELEMENT_COLORS[profile.element] || '#888';
   const elemName = ELEMENT_NAMES[profile.element] || '';
   const iconUrl = getMonsterTypeIconUrl({ ...profile, build: buildSweetPotatoNPC }, false);
@@ -3258,7 +3295,7 @@ window.openSweetPotatoDexDetail = function() {
 };
 
 /** ずかん詳細画面を開く(indexはENEMY_TYPES上の番号) */
-window.openDexDetail = function(idx: number, showEvolved: boolean) {
+window.openDexDetail = function(idx: number, showEvolved: boolean, viaKeyboard?: boolean) {
   const type = ENEMY_TYPES[idx];
   if (!type) return;
   const discovered = (typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : new Set();
@@ -3268,9 +3305,14 @@ window.openDexDetail = function(idx: number, showEvolved: boolean) {
   // 一覧から開くときは箱のポップ(.2秒)があるため付けず、表示中の
   // 切替だけ中身を.18秒で入れる(判定・文言は不変)
   const wasDetailVisible = dexDetailBoxEl.style.display !== 'none' && dexDetailBoxEl.style.display !== '';
+  if (!wasDetailVisible) { dexDetailViaKeyboard = !!viaKeyboard; rememberDexFocusKey(); }
+  // 進化前/後タブの切替で焦点が落ちないよう、切替前の焦点キーを控える
+  const detailFocusKey = wasDetailVisible ? captureRosterFocusKey(dexDetailContentEl) : null;
   dexBoxEl.style.display = 'none';
   dexDetailBoxEl.style.display = 'flex';
   renderDexDetailContent(type, idx, !!showEvolved);
+  if (wasDetailVisible) restoreRosterFocus(dexDetailContentEl, detailFocusKey);
+  else focusDexDetailBackIfKeyboard();
   if (wasDetailVisible) {
     dexDetailContentEl.classList.remove('just-switched');
     void dexDetailContentEl.offsetWidth;
@@ -3449,8 +3491,8 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
 
   const tabsHtml = canShowEvolved ? `
     <div class="dex-detail-tabs">
-      <div class="dex-detail-tab ${!useEvolved ? 'active' : ''}" onclick="openDexDetail(${idx}, false)">進化前</div>
-      <div class="dex-detail-tab ${useEvolved ? 'active' : ''}" onclick="openDexDetail(${idx}, true)">進化後</div>
+      <button type="button" class="dex-detail-tab ${!useEvolved ? 'active' : ''}" data-focus-key="dex-tab-before" aria-pressed="${!useEvolved}" onclick="openDexDetail(${idx}, false)">進化前</button>
+      <button type="button" class="dex-detail-tab ${useEvolved ? 'active' : ''}" data-focus-key="dex-tab-after" aria-pressed="${useEvolved}" onclick="openDexDetail(${idx}, true)">進化後</button>
     </div>` : '';
 
   const btn3DHtml = isCaught 
@@ -3911,9 +3953,15 @@ if (dexCloseBtn) dexCloseBtn.addEventListener('click', closeDexModal);
 const dexDetailBackBtn = document.getElementById('btn-dex-detail-back')!;
 if (dexDetailBackBtn) {
   dexDetailBackBtn.addEventListener('click', () => {
+    const keyboard = dexDetailViaKeyboard
+      || (typeof dexDetailBackBtn.matches === 'function'
+        && dexDetailBackBtn.matches(':focus-visible'));
+    dexDetailViaKeyboard = false;
     renderDexGrid();
     dexBoxEl.style.display = 'flex';
     dexDetailBoxEl.style.display = 'none';
+    // 周BE: 詳細を開いたセルへ焦点・選択位置を戻す(キーボード操作のときだけ)
+    if (keyboard) restoreRosterFocus(dexBoxEl, dexLastFocusKey);
   });
 }
 

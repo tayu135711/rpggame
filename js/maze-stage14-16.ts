@@ -5724,23 +5724,28 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
     lines: stage17StatueDialogue(bossName, statueIndex),
     onReveal: () => {
       const flags = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
-      if (!flags || flags[flag]) return;
-      flags[flag] = true;
-      lightPedestalLamp(); // 読んだ石像の台座の灯りを暖色にする
-      if (typeof saveGame === 'function') saveGame(false);
+      if (!flags) return;
+      // 2026/12/25修正(周BE): 全読み限定会話の途中で再読み込み・中断すると、
+      // 読了フラグだけ先に保存され、既読石像の読み直しが早期returnして
+      // 限定会話が永久に失われていた。既読でも全読み判定だけは毎回行い、
+      // 見終わっていない限定会話は読み直しで再表示する(件数トーストは
+      // 新規読了のときだけ。周AFの「既読なら件数を出す」はこの形で満たす)。
+      const alreadyRead = !!flags[flag];
+      if (!alreadyRead) {
+        flags[flag] = true;
+        lightPedestalLamp(); // 読んだ石像の台座の灯りを暖色にする
+        if (typeof saveGame === 'function') saveGame(false);
+      }
       let read = 0;
       for (let i = 0; i < stage17Ferment.statueTotal; i++) {
         if (flags[`stage17StatueRead${i + 1}`]) read++;
       }
-      // 2026/12/25修正(周AF): 石像が14体だった頃に全読み会話を見たセーブで
-      // 15体目(バーガーファイター)を読むと、既読会話も件数トーストも出ず
-      // 読み終えたことが分からなかった。既読なら件数トーストを出す。
       if (stage17StatuesAllRead(read, stage17Ferment.statueTotal)
         && !flags.stage17StatueAllRead
         && typeof showDialogueOnce === 'function'
         && typeof STORY !== 'undefined' && (STORY as any).stage17StatueAllRead) {
         showDialogueOnce('stage17StatueAllRead', (STORY as any).stage17StatueAllRead);
-      } else if (typeof window.showToast === 'function') {
+      } else if (!alreadyRead && typeof window.showToast === 'function') {
         window.showToast(`石像の回想を 読んだ（${read}/${stage17Ferment.statueTotal}）`);
       }
     },

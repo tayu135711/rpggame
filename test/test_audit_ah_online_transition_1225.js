@@ -147,7 +147,7 @@ const slice = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, sr
   check('ホスト設定は従来どおり適用される(前提)', settings.includes('s.difficulty ='));
   const submitted = slice(coop, "case 'submitted':", "case 'turn_result':");
   check('決着後の提出済み通知を受け付けない',
-    submitted.includes('if (s.state && s.state.finished) return;'));
+    submitted.includes('if (!s.started || s.aborted || (s.state && s.state.finished)) return;')); // 周BJで未開始・切断後も追加
   const hostStart = slice(coop, 'function coopHostStartBattle', 'function coopHostBeginTurn');
   check('協力開始の二重押し・切断後開始を止める',
     hostStart.includes('if (!s || s.started || s.disconnected || s.aborted) return;'));

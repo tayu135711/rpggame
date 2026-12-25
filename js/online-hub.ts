@@ -3019,7 +3019,7 @@ onlineArenaVsSummaryCache = null;
 onlineArenaResultDecided = false;
 onlineArenaOpponentName = onlineArenaOpponent.opponentName;
 const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
-if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
+if (!arenaParty.length) { onlineArenaMatchId = null; showToast('対戦相手の編成が不正でした'); return; } // 周BJ: matchIdを残すと戦うボタンが押せないまま再挑戦もできない
 const seed = arenaParty[0];
 seed.arenaParty = arenaParty;
 // 4対4化: 相手の編成に主人公がいれば自分も主人公入り、いない旧登録の相手とは

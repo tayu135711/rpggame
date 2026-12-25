@@ -4,6 +4,31 @@
 const partyModal = document.getElementById('party-modal')!;
 let explorationPartyLocked = false;
 
+/**
+ * 2026/12/25追加(周AO): 編成・そうび画面は innerHTML で作り直すため、
+ * キーボードで選んだカードやボタンに当たっていたフォーカスが再描画の
+ * たびに外れ、決定キーが何も実行しなくなっていた(周ABの同系統)。
+ * data-focus-key を付けた要素は、再描画前のキーを控えて同じ要素へ戻す。
+ * マウス操作でフォーカスが画面外にあるときは何もしない。
+ */
+function captureRosterFocusKey(root: HTMLElement): string | null {
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || !root.contains(active)) return null;
+  return active.dataset?.focusKey || null;
+}
+function restoreRosterFocus(root: HTMLElement, key: string | null): void {
+  if (!key) return;
+  const active = document.activeElement as HTMLElement | null;
+  if (active && active !== document.body && root.contains(active)) return;
+  const target = Array.from(root.querySelectorAll<HTMLElement>('[data-focus-key]'))
+    .find((el) => el.dataset.focusKey === key)
+    // そうび決定ボタンは決定後に消えるので、選んだ装備カードへ戻す
+    || (key === 'equip-confirm'
+      ? (root.querySelector<HTMLElement>('.denpa-equip-item-card.selected')
+        || root.querySelector<HTMLElement>('.denpa-equip-part-btn.active')) : null);
+  target?.focus({ preventScroll: true });
+}
+
 /* =========================================================
    ステータス詳細画面
    戦闘勝利時のレベルアップおよびステータス確認画面
@@ -129,9 +154,14 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   if (elName) elName.textContent = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(fighter) : fighter.name;
 
   const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(fighter) : null;
+  // 周AO: 条件Lvを過ぎて捕まえた個体は、すでにLv.30以上でも次の
+  // レベルアップまで進化しない(gainExpの判定)。表示もそれに合わせる。
   const genText = fighter.isTrainer
     ? '主人公'
-    : (evoInfo?.evolved ? 'しんか済み' : (evoInfo ? `しんか前 （Lv.${evoInfo.levelReq}で しんか）` : 'なかま'));
+    : (evoInfo?.evolved ? 'しんか済み'
+      : (evoInfo ? (evoInfo.remainLv === 0
+        ? 'しんか前 （つぎのレベルアップで しんか）'
+        : `しんか前 （Lv.${evoInfo.levelReq}で しんか）`) : 'なかま'));
   if (elSub) elSub.textContent = genText;
 
   const totalExp = calcTotalExp(level, fighter.exp || 0);
@@ -851,8 +881,8 @@ function renderFridgeShelfHtml(): string {
       slotsHtml += `
         <div class="fridge-slot${f === denpaSelectedFighter ? ' selected' : ''}${f.molded ? ' moldy' : ''}${f.wrapped ? ' wrapped' : ''}${neighborCls}"
              data-fridge-shelf="${shelf}" data-fridge-slot="${slot}" data-fridge-box-idx="${boxIdx}"
-             role="button" tabindex="0"
-             aria-label="${escapeHtml(displayName)}、タップで詳細、ドラッグで置き場所をかえる">
+             role="button" tabindex="0" data-focus-key="fridge-slot-${shelf}-${slot}"
+             aria-label="${escapeHtml(displayName)}${f.hp <= 0 ? '、ひんし' : ''}、タップで詳細、ドラッグで置き場所をかえる">
           <span class="fridge-marks">${expiryMark}${wrapMark}</span>
           <span class="fridge-slot-body" style="animation-delay:${((shelf * cap + slot) % 7) * 0.23}s">
             <img class="fridge-slot-icon" src="${getFighterIconUrl(f)}" alt="${escapeHtml(displayName)}" draggable="false">
@@ -1785,6 +1815,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
   // 再描画だけ位置を保つ(開く・タブ切替・ページめくりでは保たない)
   const prevRosterScrollTop = (justChangedFighter || preserveScroll)
     ? (el.querySelector('.denpa-roster-scroll') as HTMLElement | null)?.scrollTop || 0 : 0;
+  const prevFocusKey = captureRosterFocusKey(el); // 周AO: 再描画でフォーカスを失わない
 
   const allEntries = getDenpaRosterEntries();
   // 仲間の人数(主人公は数えない)。上限 MAX_PARTY も主人公を除く仲間の数なので、同じ数え方でそろえる。
@@ -1867,9 +1898,9 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
                style="--card-bg: ${elemGrad};"
                onclick="selectDenpaFighterByIndex(${partyIdx})"
                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectDenpaFighterByIndex(${partyIdx});}"
-               role="button" tabindex="0"${boxGuidePickAttr}
+               role="button" tabindex="0" data-focus-key="party-card-${partyIdx}"${boxGuidePickAttr}
                aria-expanded="${isSelected && partyDetailOpen}"
-               aria-label="${escapeHtml(displayName)}、${orderLabel}、Lv.${f.level || 1}">
+               aria-label="${escapeHtml(displayName)}、${orderLabel}、Lv.${f.level || 1}${f.hp <= 0 ? '、ひんし' : ''}">
             <div class="party-card-order">${orderLabel}</div>
             ${freshBadge}
             <div class="party-card-portrait">
@@ -1877,7 +1908,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
             </div>
             <div class="party-card-info">
               <span class="party-card-name">${escapeHtml(displayName)}</span>
-              <span class="party-card-lv">Lv.${f.level || 1}</span>
+              <span class="party-card-lv">${f.hp <= 0 ? 'ひんし ' : ''}Lv.${f.level || 1}</span>
               <div class="party-card-hp-track"><div class="party-card-hp-fill" style="width:${hpPct}%"></div></div>
             </div>
           </div>
@@ -1931,10 +1962,10 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
         : '';
       gridSlotsHtml += `
         <div class="denpa-slot${isSelected ? ' selected' : ''}${freshnessCls} ${isParty ? 'in-party' : 'in-box'}"
-             role="button" tabindex="0"
+             role="button" tabindex="0" data-focus-key="roster-slot-${globalIdx}"
              onclick="onDenpaSlotClick(${globalIdx}, event)"
              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();onDenpaSlotClick(${globalIdx}, event)}"
-             aria-label="${escapeHtml(item.f.name)}、選択して詳細を表示">
+             aria-label="${escapeHtml(item.f.name)}${item.f.hp <= 0 ? '、ひんし' : ''}、選択して詳細を表示">
           ${selectedTagHtml}
           ${freshnessBadge}
           <img class="denpa-slot-icon" src="${iconUrl}" alt="${escapeHtml(item.f.name)}">
@@ -2037,6 +2068,9 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     const currentRolePill = isParty
       ? `<span class="denpa-detail-role-pill party">⚔️ いまはパーティ</span>`
       : '';
+    // 周AO: HP0は数字だけだと見落とすので、ひんしを言葉でも出す
+    const faintedPill = sel.hp <= 0
+      ? `<span class="denpa-detail-role-pill fainted">ひんし</span>` : '';
 
     detailBarHtml = `
       <div class="denpa-detail-bar${justChangedFighter === sel ? ' just-changed' : ''}">
@@ -2045,6 +2079,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
             <span class="denpa-detail-name">${escapeHtml((typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(sel) : sel.name)}</span>
             <span class="denpa-detail-lv">Lv.${sel.level || 1}</span>
             ${sel.element ? `<span class="roster-badge element" style="--element-color:${ELEMENT_COLORS[sel.element]}; font-size:var(--fs-xs);">${ELEMENT_NAMES[sel.element]}</span>` : ''}
+            ${faintedPill}
             ${currentRolePill}
           </div>
           <div class="denpa-detail-stats">
@@ -2122,6 +2157,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     if (rosterScrollEl) rosterScrollEl.scrollTop = prevRosterScrollTop; // loop57島
   }
   if (denpaRosterTab === 'box') bindFridgeShelfInteractions(el);
+  restoreRosterFocus(el, prevFocusKey); // 周AO
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
 
@@ -2339,6 +2375,8 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
    コンパクト装備変更マネージャー (スクロール不要)
 ========================================================= */
 window.openEquipManager = function(fighterIdx: number, justChanged = false, justSwitched = false, preserveListScroll = false) { // loop51島: 付け替え直後だけ印を付ける / loop55島: 画面・部位・試着が替わったときだけ画面に印を付ける / loop57島: 同じメンバー・部位の再描画だけ一覧位置を保つ
+  // 周AO: 「← もどる」は explorationPartyLocked を渡す。渡さないと探索中に
+  // そうび画面を経由するだけで編成ロックが外れ、パーティを入れ替えられた。
   updatePartyScreenTabs('equip');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
@@ -2364,6 +2402,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
   // 同じメンバー・部位の再描画だけ位置を保つ(開く・メンバー/部位切替では保たない)
   const prevEquipListScrollTop = (justChanged || preserveListScroll)
     ? (el.querySelector('.denpa-equip-item-list') as HTMLElement | null)?.scrollTop || 0 : 0;
+  const prevFocusKey = captureRosterFocusKey(el); // 周AO
   const parts: EquipPartKey[] = ['頭', '服', '足'];
   const currentItem = fighter.equips?.[equipmentSelectedPart] || null;
   const options = playerEquipInventory
@@ -2387,7 +2426,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
     const allowed = typeof canUseEquipment === 'function' ? canUseEquipment(member) : !!member.isTrainer;
     if (!allowed) return '';
     return `
-      <button class="denpa-equip-member-tab${index === fighterIdx ? ' active' : ''}" onclick="openEquipManager(${index}, false, ${index !== fighterIdx})">
+      <button class="denpa-equip-member-tab${index === fighterIdx ? ' active' : ''}" data-focus-key="equip-member-${index}" onclick="openEquipManager(${index}, false, ${index !== fighterIdx})">
         <img src="${getFighterIconUrl(member)}" alt="${escapeHtml(member.name)}">
         <span>${escapeHtml(member.name)}</span>
       </button>
@@ -2399,7 +2438,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
     const eq = fighter.equips?.[part];
     const isAct = (part === equipmentSelectedPart);
     return `
-      <button class="denpa-equip-part-btn${isAct ? ' active' : ''}" onclick="selectEquipPart(${fighterIdx}, '${part}')">
+      <button class="denpa-equip-part-btn${isAct ? ' active' : ''}" data-focus-key="equip-part-${part}" onclick="selectEquipPart(${fighterIdx}, '${part}')">
         <span class="denpa-part-label">${EQUIP_PART_ICONS[part]} ${EQUIP_PART_LABELS[part]}</span>
         <span class="denpa-part-eq-name" style="color:${eq ? '#2e6616' : '#999'};" title="${eq ? escapeHtml(eq.name) : 'なし'}">${eq ? escapeHtml(eq.name) : 'なし'}</span>
       </button>
@@ -2410,7 +2449,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
   let itemsListHtml = '';
   // 「はずす」スロット
   itemsListHtml += `
-    <div class="denpa-equip-item-card${equipmentPreviewItemId === -1 ? ' selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', -1)">
+    <div class="denpa-equip-item-card${equipmentPreviewItemId === -1 ? ' selected' : ''}" role="button" tabindex="0" data-focus-key="equip-item-none" aria-label="なし、そうびを外す" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', -1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', -1)}">
       <span>✕ なし (そうびを外す)</span>
       <span style="font-size:var(--fs-xs); color:#888;">HP ±0 / 攻 ±0</span>
     </div>
@@ -2419,7 +2458,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
     itemsListHtml += options.map(item => {
       const isSel = (equipmentPreviewItemId === item.id) || (equipmentPreviewItemId === null && currentItem?.id === item.id);
       return `
-        <div class="denpa-equip-item-card${isSel ? ' selected' : ''}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})">
+        <div class="denpa-equip-item-card${isSel ? ' selected' : ''}" role="button" tabindex="0" data-focus-key="equip-item-${item.id}" aria-label="${escapeHtml(item.name)}、HP+${item.hpBonus} 攻+${item.atkBonus}" onclick="selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectEquipPreview(${fighterIdx}, '${equipmentSelectedPart}', ${item.id})}">
           <div>
             <strong>${escapeHtml(item.name)}</strong>
             <span style="font-size:var(--fs-xs); color:#f59e0b; margin-left:4px;">${equipStars(item.rarity)}</span>
@@ -2447,8 +2486,8 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
           </div>
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
-          <button class="btn" style="font-size:var(--fs-xs); padding:3px 8px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionDenpaAutoEquip(${fighterIdx})">おまかせ自動そうび</button>
-          <button class="btn roster-tab secondary" style="font-size:var(--fs-xs); padding:3px 10px;" onclick="renderPartyRoster({ justSwitched: true })">← もどる</button>
+          <button class="btn" data-focus-key="equip-auto" style="font-size:var(--fs-xs); padding:3px 8px; background:var(--green); color:#fff; box-shadow:1px 1px 0 var(--ink);" onclick="actionDenpaAutoEquip(${fighterIdx})">おまかせ自動そうび</button>
+          <button class="btn roster-tab secondary" data-focus-key="equip-back" style="font-size:var(--fs-xs); padding:3px 10px;" onclick="renderPartyRoster({ locked: explorationPartyLocked, justSwitched: true })">← もどる</button>
         </div>
       </div>
 
@@ -2468,7 +2507,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
         <div class="denpa-equip-right">
           <div class="denpa-equip-part-heading">
             <span>${EQUIP_PART_ICONS[equipmentSelectedPart]} ${EQUIP_PART_LABELS[equipmentSelectedPart]} のそうび${(window.EQUIP_PART_TRAIT_LABELS && window.EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]) ? ` <span class="equip-trait">${window.EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]}</span>` : ''}</span>
-            <span style="font-size:var(--fs-xs); color:#666;">所持数: ${options.length}個</span>
+            <span style="font-size:var(--fs-xs); color:#666;">えらべるそうび: ${options.length}個</span>
           </div>
 
           <div class="denpa-equip-current-line${justChanged ? ' just-changed' : ''}">いまのそうび: ${currentItem ? `${escapeHtml(currentItem.name)}（HP+${currentItem.hpBonus} 攻+${currentItem.atkBonus}${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(currentItem).length > 0 ? ` / ${escapeHtml(getEquipEffectLabels(currentItem).join(' / '))}` : ''}）` : 'なし'}</div>
@@ -2484,8 +2523,8 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
             </div>
             ${isChanging
               ? (equipmentPreviewItemId === -1
-                  ? `<button class="denpa-equip-btn-confirm" style="background:#e53935;" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">はずす決定</button>`
-                  : `<button class="denpa-equip-btn-confirm" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">そうび決定</button>`)
+                  ? `<button class="denpa-equip-btn-confirm" data-focus-key="equip-confirm" style="background:#e53935;" onclick="actionUnequip(${fighterIdx}, '${equipmentSelectedPart}')">はずす決定</button>`
+                  : `<button class="denpa-equip-btn-confirm" data-focus-key="equip-confirm" onclick="actionEquip(${fighterIdx}, ${previewItem!.id})">そうび決定</button>`)
               : `<span style="font-size:var(--fs-xs); color:#666; font-weight:800;">一覧から選んで試着</span>`}
           </div>
         </div>
@@ -2496,6 +2535,7 @@ window.openEquipManager = function(fighterIdx: number, justChanged = false, just
     const equipListEl = el.querySelector('.denpa-equip-item-list') as HTMLElement | null;
     if (equipListEl) equipListEl.scrollTop = prevEquipListScrollTop; // loop57島
   }
+  restoreRosterFocus(el, prevFocusKey); // 周AO
 };
 
 window.selectEquipPart = function(fighterIdx: number, part: EquipPartKey): void {
@@ -2820,7 +2860,8 @@ const autoEquipBtn = document.getElementById('btn-auto-equip')!;
 if (autoEquipBtn) {
   autoEquipBtn.addEventListener('click', () => {
     const count = (typeof autoEquipAll === 'function') ? autoEquipAll() : 0;
-    renderPartyRoster();
+    // 周AO: 探索中はこのボタン自体隠れるが、再描画でロックを外さない
+    renderPartyRoster({ locked: explorationPartyLocked });
     showToast(count > 0 ? `${count}件、いちばん強いそうびに 付け替えたよ！` : 'これ以上 強くできる そうびは ないみたい');
   });
 }

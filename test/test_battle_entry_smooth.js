@@ -160,7 +160,8 @@ if (asbIdx >= 0) {
   // actuallyStartBattle は第1周QA(A・敵リセット追加)などで膨らみ、背景→モデル配置の
   // 呼び出しが関数先頭から 9000文字を超えた。切り出し幅を広げて順番の検査を保つ。
   // 2026/12/09: 協力・アリーナ統合とモーダル掃除でさらに膨らんだため 20000 へ広げた。
-  const asb = uiSrc.slice(asbIdx, asbIdx + 20000);
+  // 2026/12/25 周AO: 桜餅ゲスト判定の説明追加でさらに膨らんだため 22000 へ広げた。
+  const asb = uiSrc.slice(asbIdx, asbIdx + 22000);
   const bgIdx = asb.indexOf('updateBattleBackground()');
   const modelIdx = asb.indexOf('placeBattleModels()');
   check('戦闘開始で背景→モデル配置の順番のまま', bgIdx >= 0 && modelIdx > bgIdx);

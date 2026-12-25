@@ -14034,6 +14034,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .denpa-detail-role-pill.box {
   background: var(--c-blue-600);
 }
+.denpa-detail-role-pill.fainted {
+  background: var(--c-red-600);
+}
 .denpa-btn-act.swap {
   min-height: 44px;
   padding: 6px 16px;

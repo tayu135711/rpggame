@@ -4207,6 +4207,12 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     return;
   }
 
+  // 2026/12/25 修正(周AQ): 回数が残っていないときは投げない(UIの「弁当・回数なし」と実判定をそろえる)。
+  // 保険の投げなおしは回数を戻してから呼ぶので影響しない。
+  if (typeof captureUsesLeft === 'number' && captureUsesLeft <= 0) {
+    log('弁当につめる回数が のこっていない…！');
+    return;
+  }
   if (typeof captureUsesLeft === 'number') {
     captureUsesLeft = Math.max(0, captureUsesLeft - 1);
   }

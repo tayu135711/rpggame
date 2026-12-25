@@ -595,9 +595,9 @@ window.requestDiscardSelectedFighter = function(): void {
     // 専用装備は所持に戻す(アイテムは消えない)。図鑑の記録は消さず、報酬も出さない。
     if (typeof detachSignatureEquip === 'function') detachSignatureEquip(sel);
     box.splice(idx, 1);
-    denpaSelectedFighter = null;
     if (typeof showToast === 'function') showToast(`${displayName}を 捨てた`);
-    renderDenpaRosterView();
+    // 周AQ: 捨てたあとも冷蔵庫のページ・選択位置を保つ
+    (window as any).refreshBoxRosterAfterRemoval(idx);
     if (typeof window.saveGame === 'function') window.saveGame(false);
     if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
   };
@@ -672,7 +672,7 @@ function renderDenpaPartyTray(): string {
   return `
     <div class="denpa-party-tray-wrapper">
       <div class="denpa-party-tray-title">
-        <span>⚔️ いま冒険へ行くパーティ (${partyFighters.length - 1}/${(typeof MAX_PARTY === 'number' ? MAX_PARTY : 3)}体)</span>
+        <span>⚔️ いま冒険へ行くパーティ (${(typeof party !== 'undefined') ? party.length : partyFighters.length - 1}/${(typeof MAX_PARTY === 'number' ? MAX_PARTY : 3)}体)</span>
         <span style="font-size:var(--fs-xs); opacity:0.85; font-weight:normal;">※最大3体まで連れて行けます</span>
       </div>
       <div class="denpa-party-tray">
@@ -766,7 +766,11 @@ window.togglePartyMembership = function(f: Fighter): void {
       showToast(`パーティがいっぱいです！（最大${maxParty}体）誰かと入れ替えてね`);
       return;
     }
-    moveToParty(f);
+    // 2026/12/25 修正(周AQ): 失敗したときは成功トーストも配置消去もしない
+    if (!moveToParty(f)) {
+      showToast('この仲間は パーティに いれられないよ');
+      return;
+    }
     // パーティへ移した仲間の冷蔵庫の配置は消す(戻したら autoPlaceFridge で置き直す)
     fridgeClearPlacement(f);
     fridgeSave();
@@ -1819,7 +1823,9 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
 
   const allEntries = getDenpaRosterEntries();
   // 仲間の人数(主人公は数えない)。上限 MAX_PARTY も主人公を除く仲間の数なので、同じ数え方でそろえる。
-  const partyCount = allEntries.filter(e => e.isParty).length;
+  // 2026/12/25 修正(周AQ): ゲスト(タケオ/桜餅)は上限に数えない実判定(party.length)に合わせる。
+  // 以前はゲスト込みで数え、4/3体と出たり、まだ入れるのに「先に1体はずしてね」と出ていた。
+  const partyCount = (typeof party !== 'undefined') ? party.length : allEntries.filter(e => e.isParty).length;
   const maxParty = typeof MAX_PARTY === 'number' ? MAX_PARTY : 3;
   const boxCount = box.length;
 
@@ -2314,6 +2320,24 @@ function renderBoxRoster(justSwitched = false) { // loop55島: タブ切替の�
   }
 }
 window.renderBoxRoster = renderBoxRoster;
+
+/**
+ * 2026/12/25 追加(周AQ): 冷蔵庫から1体減った(食べた・捨てた)あとの再描画。
+ * renderBoxRoster は開き直し用でページと選択を先頭へ戻すため、2ページ目で
+ * 食べると1ページ目へ飛んでいた。いまのページを保ち、選択は同じ位置の次の子
+ * (いなければ同じページの先頭)へ移す。
+ */
+window.refreshBoxRosterAfterRemoval = function(removedBoxIdx: number): void {
+  fridgeAutoPlace(); // 空きページを詰める(ページ番号の意味を保つ)
+  const totalPages = fridgePageCount();
+  if (fridgeShelfPage >= totalPages) fridgeShelfPage = totalPages - 1;
+  if (fridgeShelfPage < 0) fridgeShelfPage = 0;
+  const neighbor = box[Math.min(Math.max(0, removedBoxIdx), box.length - 1)] || null;
+  denpaSelectedFighter = (neighbor && neighbor.fridgePage === fridgeShelfPage)
+    ? neighbor
+    : (box.find(f => f.fridgePage === fridgeShelfPage) || neighbor);
+  renderDenpaRosterView(undefined, false, false, true);
+};
 
 window.togglePartyBoxScreen = function(): void {
   if (denpaRosterTab === 'box') renderPartyRoster({ locked: explorationPartyLocked, justSwitched: true }); // loop55島

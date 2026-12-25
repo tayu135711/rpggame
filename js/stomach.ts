@@ -267,8 +267,10 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   // 2026/10/15 追加: 傷んでいない魚は、パーティ全員のHPがすこし回復(最大HPの20%)
   let fishHealNote = '';
   if (status !== FRESHNESS_STATUS.SPOILED) {
-    healPartyOnEat(0.2 * fishEatMult); // 2026/11/04 変更: 鮮度で回復の割合が変わる(新鮮=20% / もうすぐ期限=17%)
-    fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが すこし回復した！</span>';
+    // 2026/12/25 修正(周AQ): 全員まんたん等で実際には回復していないときは回復文言を出さない
+    if (healPartyOnEat(0.2 * fishEatMult) > 0) { // 2026/11/04 変更: 鮮度で回復の割合が変わる(新鮮=20% / もうすぐ期限=17%)
+      fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが すこし回復した！</span>';
+    }
   }
 
   if (typeof updateFishUI === 'function') updateFishUI();
@@ -352,9 +354,12 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
       : '<span>胃袋は満タン（増えないよ）</span>';
     const predictedNutrient = status === FRESHNESS_STATUS.SPOILED ? null : getNutrientOfFighter(fighter);
     const eatBonus = predictedNutrient ? getEatStatOfFighter(fighter) : null;
-    const bonusPreview = eatBonus
+    // 2026/12/25 修正(周AQ): 上限到達時は実際には伸びないので、確認でもそう出す
+    const bonusPreview = eatBonus && calcEatBonusGain(eatBonus, fighter) > 0
       ? `<span style="color:var(--green);">伸びるステータス：あなたの ${EAT_STAT_NAMES[eatBonus]}</span>`
-      : '<span>伸びるステータス：なし</span>';
+      : eatBonus
+        ? `<span>伸びるステータス：なし（あなたの ${EAT_STAT_NAMES[eatBonus]}は さいだい）</span>`
+        : '<span>伸びるステータス：なし</span>';
     eatConfirmStatsEl.innerHTML = `${stomachPreview}${bonusPreview}`;
   }
   // 2026/10/13 変更: 期限の種類(消費期限型/賞味期限型)と残り時間を、確認の文面に出す
@@ -629,8 +634,10 @@ function performEat(index: number): void {
   // 2026/10/15 追加: 傷んでいない仲間を食べると、パーティ全員のHPがおおきく回復(最大HPの50%)
   let eatHealNote = '';
   if (!isSuspicious) {
-    healPartyOnEat(0.5 * getEatMultOfFighter(fighter)); // 2026/11/04 変更: 鮮度で強さが変わる(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
-    eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが おおきく回復した！</span>';
+    // 2026/12/25 修正(周AQ): 全員まんたん等で実際には回復していないときは回復文言を出さない
+    if (healPartyOnEat(0.5 * getEatMultOfFighter(fighter)) > 0) { // 2026/11/04 変更: 鮮度で強さが変わる(新鮮=50% / 食べ頃=75% / 賞味期限切れ=25%)
+      eatHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">みかた全員のHPが おおきく回復した！</span>';
+    }
   }
 
   // 図鑑の栄養メモ用: この種族を食べたことを記録する(初めてのときだけセーブもする)
@@ -657,9 +664,14 @@ function performEat(index: number): void {
   box.splice(index, 1);
 
   // 胃袋(スタミナ)を回復
+  // 2026/12/25 修正(周AQ): 結果トーストは上限で頭打ちした実増分で出す。
+  // 以前は満タンでも「胃袋+1」と出て、確認画面の予告(増えないよ)と食い違っていた。
+  const stomachBefore = (typeof stamina === 'number') ? stamina : 0;
   if (typeof stamina !== 'undefined') {
     stamina = Math.min(MAX_STAMINA, stamina + eatStomachRestore);
   }
+  const eatStomachGain = ((typeof stamina === 'number') ? stamina : stomachBefore) - stomachBefore;
+  const stomachGainText = eatStomachGain > 0 ? `胃袋+${eatStomachGain}` : '胃袋は満タン';
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
 
   // 2026/12/05 変更(実機指摘): 結果トーストは食事演出が閉じてから出す。
@@ -672,19 +684,21 @@ function performEat(index: number): void {
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
       eatWithTimers._toastTimer?.cancel();
       eatWithTimers._toastTimer = scheduleStomachHeldTimeout(() => {
-        showToast(`${escapeHtml(fighterName)}を むしゃむしゃ……食べた！胃袋がすこし回復した`);
+        showToast(eatStomachGain > 0
+          ? `${escapeHtml(fighterName)}を むしゃむしゃ……食べた！胃袋がすこし回復した`
+          : `${escapeHtml(fighterName)}を むしゃむしゃ……食べた！胃袋は満タン`);
       }, 900);
     } else if (isStale) {
       // 賞味期限型: 味が落ちただけで安全 / 消費期限型の「もうすぐ期限」: 早めに食べて正解
       const staleMsg = (freshnessDeadlineType === 'best')
-        ? `🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}（賞味期限切れ・安全）`
-        : `🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}（早めに食べて正解）`;
+        ? `🍽️ ${escapeHtml(fighterName)}を食べた！ ${stomachGainText}（賞味期限切れ・安全）`
+        : `🍽️ ${escapeHtml(fighterName)}を食べた！ ${stomachGainText}（早めに食べて正解）`;
       const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
       showToast(`${staleMsg}${nutrientPart}${eatHealNote ? ' / HP回復' : ''}`, { duration: 2800 });
     } else {
       // 2026/11/18 改善: 仲間を食べた時のトーストも1行に凝縮し、直感的に
       const nutrientPart = gainedNutrient ? ` / ${NUTRIENT_NAMES[gainedNutrient]}（連携攻撃）` : '';
-      showToast(`🍽️ ${escapeHtml(fighterName)}を食べた！ 胃袋+${eatStomachRestore}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
+      showToast(`🍽️ ${escapeHtml(fighterName)}を食べた！ ${stomachGainText}${eatHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     }
   };
   playFighterEatAnimation(fighterName, gainedNutrient ? NUTRIENT_NAMES[gainedNutrient] : '', {
@@ -697,6 +711,9 @@ function performEat(index: number): void {
   const rosterEl = document.getElementById('party-roster');
   if (rosterEl?.classList.contains('split-roster') && typeof renderPartyRoster === 'function') {
     renderPartyRoster({ locked: explorationPartyLocked });
+  } else if (typeof (window as any).refreshBoxRosterAfterRemoval === 'function') {
+    // 2026/12/25 修正(周AQ): 食べたあと冷蔵庫のページ・選択が先頭へ飛ばないようにする
+    (window as any).refreshBoxRosterAfterRemoval(index);
   } else if (typeof renderBoxRoster === 'function') {
     renderBoxRoster();
   }

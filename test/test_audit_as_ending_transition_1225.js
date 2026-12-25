@@ -184,5 +184,29 @@ console.log('[QA残観点: 後処理例外と再生中フラグ滞留]');
     win.playEndingIfPending(() => after2++) === true && after2 === 1, `after2=${after2}`);
 }
 
+
+{
+  // 同じ後処理を重複登録しても1回だけ実行される
+  const flags = {};
+  const { win, doc } = makeWorld(flags, ['stage-cleared:17']);
+  let after = 0;
+  const sameAfter = () => after++;
+  win.queueEnding();
+  win.playEndingIfPending(sameAfter);
+  win.playEndingIfPending(sameAfter);
+  win.playEndingIfPending(sameAfter);
+  doc.querySelector('.ending-skip').click();
+  check('同じ後処理の重複登録は1回だけ実行される', after === 1, `after=${after}`);
+}
+{
+  const { win, doc } = makeWorld({});
+  let closed = 0;
+  const sameClose = () => closed++;
+  win.showEnding(sameClose);
+  win.showEnding(sameClose);
+  doc.querySelector('.ending-skip').click();
+  check('同じ閉じた後処理の重複登録は1回だけ実行される', closed === 1, `closed=${closed}`);
+}
+
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

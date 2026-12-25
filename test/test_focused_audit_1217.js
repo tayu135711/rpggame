@@ -19,7 +19,8 @@ check('合成屋の入店候補に別れの挨拶が含まれない',
   lines.filter(l => !l.startsWith('また')).length === lines.length - 1
   && fusion.includes("!l.startsWith('また')"));
 check('合成の確認後に選択・コインを再チェックする',
-  fusion.includes('fusionSelectedA !== fighterA || fusionSelectedB !== fighterB || coins < FUSION_COST_COINS'));
+  fusion.includes('fusionSelectedA !== fighterA || fusionSelectedB !== fighterB')
+  && fusion.includes('coins < FUSION_COST_COINS || !stillEligible(fighterA) || !stillEligible(fighterB)'));
 
 // イベント106: 解決後のquitは完了扱い
 check('イベント106は解決後のquitで台帳を捨てない',

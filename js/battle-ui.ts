@@ -634,6 +634,12 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
 function battleRetireBlockedByDecidedOutcome(kind: string): boolean {
   if (kind === 'coop') return false;
   if ((window as any).dialogueOpen) return true;
+  // 2026/12/25修正(周BK): ボス登場演出(登場→叫び→会話→登場カード→
+  // 開始のほえ)の途中もリタイアを受け付けない。従来は会話中だけ塞いで
+  // いたため、登場カード中にリタイアするとカードが島/フィールドに残り、
+  // カード終了後のほえ・ローディングが戦闘外で走っていた。登場演出が
+  // 終わって最初のラウンドが始まれば従来どおりリタイアできる。
+  if ((window as any).bossIntroSequenceActive) return true;
   return !!battleState && Array.isArray(battleState.enemies) && battleState.enemies.length === 0;
 }
 (window as any).battleRetireBlockedByDecidedOutcome = battleRetireBlockedByDecidedOutcome;
@@ -2400,6 +2406,7 @@ function startBattle(enemy: BattleEnemy): void {
   // 2026/12/08 追加(協力戦闘統合): 協力ボスはストーリーのボスではないので、
   // ステージのボス導入会話・登場演出には入れず、そのまま戦闘画面へ進む。
   if (enemy.isBoss && !(enemy as any).isCoopBattle && typeof window.getBossIntroLines === 'function') {
+    (window as any).bossIntroSequenceActive = true; // 周BK: 登場演出中のリタイア防止
     const stageNo = currentStageNo ?? 1;
     // 2026/12/03 追加: ステージ10のEXボスは導入セリフが無い(getBossIntroLines(10) は null)ので、
     // EXボス共通の短い一行を使う。EXボスごとに初回のみ表示する(フラグは exIdx ごと)。
@@ -2473,11 +2480,13 @@ function startBattle(enemy: BattleEnemy): void {
           return { name, title: text.title, quote: text.quote, iconUrl };
         })();
         const showCardThen = (next: () => void) => {
-          if (!bossCardText) { next(); return; }
+          // 周BK: カード表示中に戦闘が終わっていたら、ほえ・ラウンド開始へ進まない
+          const guardedNext = () => { if (battleState) next(); };
+          if (!bossCardText) { guardedNext(); return; }
           const firstTime = !alreadySeen
             || (window as any).__bossCardFirstTimeStage === stageNo;
           (window as any).__bossCardFirstTimeStage = null;
-          showBossIntroCard(bossCardText, { short: !firstTime }, next);
+          showBossIntroCard(bossCardText, { short: !firstTime }, guardedNext);
         };
         // (3)終わり: 会話が終わったらカメラを戻して戦闘開始。
         const finishIntro = () => {
@@ -3613,6 +3622,7 @@ if (btnCmdBack) {
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
 function startRound(): void {
   if (!battleState) return;
+  (window as any).bossIntroSequenceActive = false; // 周BK: 登場演出が終わりコマンド選択へ入った
   if (arenaBattleHalted && isArenaBattle()) return; // 結果確定後は次ラウンドを始めない
   // 2026/12/04 追加(海賊ステージ作り替え): 船長戦の開幕斉射(演出のみ)は最初のラウンドで一度だけ。
   if (captainBarragePending) {
@@ -4041,6 +4051,21 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 
 function endBattle(): void {
   if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように
+  // 2026/12/25修正(周BK): 登場カード・ボス会話の窓形・話者カメラの
+  // フック・船長開幕斉射の予約・クリア表示待ちを戦闘終了で必ず片付ける。
+  // 従来は登場カード中に戦闘が終わるとカードが画面に残り、終了後の
+  // コールバックでほえとローディングが戦闘外に走り、斉射の予約は
+  // 次の戦闘の最初のラウンドで誤発火し得た。クリア記録自体は
+  // 勝利確定時に保存済みで、ここで消えるのは表示待ちだけ。
+  (window as any).bossIntroSequenceActive = false;
+  hideBossIntroCard();
+  captainBarragePending = false;
+  (window as any).onDialogueLineShown = undefined;
+  const bossTalkBox = document.getElementById('dialogue-box');
+  if (bossTalkBox) bossTalkBox.classList.remove('boss-talk');
+  if (typeof (window as any).discardPendingStageClearPresentation === 'function') {
+    (window as any).discardPendingStageClearPresentation();
+  }
   // 2026/12/08 追加(協力戦闘統合): リタイア等で協力戦闘が外から終わったとき、
   // 協力セッション(接続・タイマー・表示用パーティ)を片付ける。
   // 協力側の正規の終了(coopExitBattleScreen)は coopBattleExiting を立ててから呼ぶ。

@@ -1,3 +1,4 @@
+
 /* ==================================================   ending.ts — エンディング(スタッフロール)
    2026/11/20 新規追加
 
@@ -29,7 +30,7 @@ const ENDING_MAKER_LINES: string[] = ['クレープ'];
  */
 const ENDING_BGM_CREDITS: string[] = [
   'BGM: MusMus（https://musmus.main.jp）',
-  '創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）',
+  'BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）',
   'BGM: PeriTune（https://peritune.com/）',
   'BGM: 音楽の卵（https://ontama-m.com/）（takai）',
 ];

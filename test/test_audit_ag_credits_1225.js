@@ -1,3 +1,4 @@
+
 // 2026/12/25 周AG: 図鑑・あそびかた・README・クレジットの表示一致と旧名残り。
 // 数値・判定・報酬・解放条件・セーブ形式は不変。文面と台帳の一致だけを固定する。
 const fs = require('fs');
@@ -74,6 +75,21 @@ for (const [label, text] of [['あそびかた', index], ['スタッフロール
 // G: このテストがpackage.jsonに登録されている
 ok((pkg.scripts['test:audit-ag'] || '').includes('test_audit_ag_credits_1225.js')
   && pkg.scripts.test.includes('test_audit_ag_credits_1225.js'), 'G package.json登録');
+
+// H: BGMクレジット接頭辞は全表示面で「BGM: 配布元名」に統一(2026-12-25素材点検)
+for (const [label, text] of [['あそびかた', index], ['スタッフロール', ending],
+  ['README', readme], ['公開用README', publicReadme], ['LICENSES', licenses]]) {
+  for (const name of ['MusMus', '創作堂さくら紅葉', 'PeriTune', '音楽の卵']) {
+    ok(text.includes('BGM: ' + name), `H ${label}のBGM接頭辞 ${name}`);
+  }
+}
+
+// I: Quaterniusは証拠水準を分ける(Food_Monsters=CC0根拠あり、
+//    えびにぎり群=申告CC0・入手元キットと同梱License.txt未確認で不明)
+ok(licenses.includes('本パックは同梱License.txtと配布ページの両方でCC0の根拠がある'),
+  'I LICENSESにFood_MonstersのCC0根拠');
+ok(licenses.includes('入手元キットと') && licenses.includes('同梱License.txt未確認のため、CC0ともQALとも確定できず'),
+  'I LICENSESにえびにぎり群の未確認明記');
 
 console.log(`\n周AGクレジット一致: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

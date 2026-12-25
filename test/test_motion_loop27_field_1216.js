@@ -37,7 +37,7 @@ const css = read('css/style.css');
   check('2 EXボス勝利後の保留タイマー',
     s10.includes('schedulePortraitHeldTimeout(() => showPostBattlePopups(endBattle), 900);')
     && s10.includes('schedulePortraitHeldTimeout(() => showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }), 900);')
-    && s10.includes("schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 1200);")
+    && s10.includes("schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 2600);")
     && !s10.includes('setTimeout(() => showPostBattlePopups')
     // 祭壇帰還の保険・条件は不変
     && s10.includes('scheduleAltarReturn(180000);'));

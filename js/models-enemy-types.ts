@@ -105,8 +105,8 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 難易度曲線の調整で atk 16→19(出現時 16×1.6=26 → 19×1.6=30)。
     ultimateEffect: 'trueDamage',
     allyUltimateDmgMult: 1.3,
-    ultimateDesc: 'ハサミでてき全員を押しつぶす',
-    allyUltimateDesc: 'ハサミでてき全員を押しつぶす（威力1.3倍）',
+    ultimateDesc: 'ハサミでてき全員を押しつぶす。守りも貫く',
+    allyUltimateDesc: '守りを貫くハサミでてき全員を押しつぶす（威力1.3倍）', // 2026/12/25修正(周AL): trueDamage(防御無視)が説明に無かった
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
   { name: '水しぶきの分身', color: 0x6fd0e8, build: buildWaterEcho, baseHp: 80, atk: 15, catchMod: 1.0, element: 'water',
@@ -503,7 +503,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     ultimateEffect: 'trueDamage', ultimateMult: 2.0,
     allyUltimateDmgMult: 1.55,
     ultimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう',
-    allyUltimateDesc: '冷気で全体攻撃（威力1.55倍）',
+    allyUltimateDesc: '守りを貫く冷気で全体攻撃（威力1.55倍）', // 2026/12/25修正(周AL): trueDamage(防御無視)が味方版説明で落ちていた
     summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームの精
     summonMoveName: '冷凍食材を よびだす' },
   { name: 'シャーベットの精',     color: 0xbfe3ff, build: buildSherbetSprite,      baseHp: 185, atk: 30, catchMod: 1.0,  element: 'water',

@@ -2272,6 +2272,9 @@ body #battle-actions {
 #battle-actions .btn.cmd.capture-btn .cmd-icon { margin: -2px; }
 #battle-actions #capture-text { font-size: var(--fs-xs); letter-spacing: -0.05em; }
 #battle-actions .btn.cmd.capture-uncatchable #capture-text { white-space: normal; line-height: 1.15; }
+/* 2026/12/25追加(周AL): 総攻撃の理由表示(仲間がたりない等)がスマホ横で
+   省略記号に切れないよう、捕獲不可表示と同じく折り返して全部見せる */
+#battle-actions .btn.cmd.all-out-btn span:not(.cmd-icon):not(#all-out-nutrient) { white-space: normal; line-height: 1.15; }
 /* 小さい画面(スマホ横向き・縦向き): 同じ2列のまま、少し小さくする */
 @media (max-width: 700px), (max-height: 480px) {
   body #battle-actions { width: 224px; max-width: calc(100vw - 16px); gap: 4px; padding: 0; }

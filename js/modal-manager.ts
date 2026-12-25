@@ -808,6 +808,15 @@ function handleFocusScopeClosed(scope: HTMLElement): void {
   // 閉じる側が既に戻り先へ移している(あそびかた等)なら上書きしない
   if (active && active !== document.body && !scope.contains(active)) return;
   if (FOCUS_SCREEN_IDS.has(scope.id)) {
+    // 2026/12/26修正(周BT): 試練画面を閉じてステージ選択へ戻るような
+    // 「下にまだ画面がある」閉じ方では、焦点を外したままにせず下の画面の
+    // 入れ物へ移す(決定キーは何も実行しない)。下が無いときは従来どおり
+    // 外し、島へ戻った直後の決定キーの意味を変えない。
+    const underScreen = topmostVisibleFocusScope();
+    if (underScreen && underScreen !== scope && !isOwnManagedFocusScope(underScreen)) {
+      focusScopeContainer(underScreen);
+      return;
+    }
     if (active && scope.contains(active)) active.blur();
     return;
   }

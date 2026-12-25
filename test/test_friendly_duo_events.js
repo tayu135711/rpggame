@@ -308,5 +308,11 @@ if (healFnSrc && rewardFnSrc && battleFnSrc) {
   delete globalThis.__pairTestWindow;
 }
 
+{
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
+  const fn = src.slice(src.indexOf('function choosePairReply'), src.indexOf('window.choosePairReply'));
+  check('見たフラグは報酬を渡す直前に立てる(反応中の再読み込みで報酬が消えない)',
+    fn.indexOf('afterReaction') < fn.indexOf('flags[getPairFlagKey'));
+}
 console.log(failed === 0 ? '\nALL PASS' : `\n${failed} FAILURES`);
 process.exit(failed === 0 ? 0 : 1);

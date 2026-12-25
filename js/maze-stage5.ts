@@ -1063,7 +1063,12 @@ function setupStage5Floor2(): void {
       spawnStageTrainers(5, 2, grid, cols, rows, usedCells);
     }
 
-    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
+    // 2026/12/25修正(周AE): ステージ4・6・7・8・9と同じく門前でボス名を出す
+    // (従来は汎用の「ボスの間へ」だけで、誰が待つか門前で分からなかった)。
+    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
+      label: 'ぷかぷかいかが 待ちうけている……！ すすみますか？',
+      desc:  'この先に入ると、たおすまで もどれません',
+    });
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage5-f2-fixed-chest');
 
     {

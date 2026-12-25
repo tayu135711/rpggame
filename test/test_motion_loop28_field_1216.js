@@ -76,8 +76,8 @@ const hiddenCond = "!(typeof document !== 'undefined' && document.hidden)";
     // 開閉判定は従来どおり即時
     && village.includes('vtShopOpen = true;')
     && village.includes('vtShopOpen = false;')
-    // 場面遷移の片付けは即時畳み+不透明度リセット
-    && village.includes("if (shop) { shop.style.display = 'none'; shop.style.opacity = '0'; }"));
+    // 場面遷移の片付けは即時畳み+不透明度リセット(周BG: 入力受付も止める)
+    && village.includes("if (shop) { shop.style.display = 'none'; shop.style.opacity = '0'; shop.style.pointerEvents = 'none'; }"));
 }
 
 console.log(`\n結果: ${pass} passed / ${fail} failed`);

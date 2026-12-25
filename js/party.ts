@@ -2213,10 +2213,17 @@ window.hideStatChangeOverlay = hideStatChangeOverlay;
    装備の装着・解除処理
 --------------------------------------------------------- */
 function canUseEquipment(fighter: Fighter | null | undefined): boolean {
-  return !!fighter && !!(
+  // 2026/12/25修正(周AO): ゲスト参戦中は装備対象にしない。以前は
+  // isGuestNPC を見ない typeRef 名の条件が後ろにあり、ゲストのタケオが
+  // 素通りしていた。桜餅ゲストは操作可能にするため isGuestNPC を付けない
+  // ので、ゲスト個体そのものかどうかで分ける(正式加入後は別個体になる)。
+  if (!fighter || fighter.isGuestNPC) return false;
+  if (typeof sweetPotatoGuestActive !== 'undefined' && sweetPotatoGuestActive
+    && typeof sweetPotatoFighter !== 'undefined' && fighter === sweetPotatoFighter) return false;
+  return !!(
     fighter.isTrainer
-    || (fighter.isTakeoAlly && !fighter.isGuestNPC)
-    || (fighter.isSweetPotatoAlly && !fighter.isGuestNPC)
+    || fighter.isTakeoAlly
+    || fighter.isSweetPotatoAlly
     || fighter.typeRef?.name === 'タケオ'
     || fighter.typeRef?.name === '桜餅'
   );
@@ -2236,7 +2243,11 @@ function normalizeEquipmentOwners(): void {
       if (!item) return;
       fighter.maxHp = Math.max(1, fighter.maxHp - (item.hpBonus || 0));
       fighter.atk = Math.max(1, fighter.atk - (item.atkBonus || 0));
-      fighter.hp = Math.min(fighter.maxHp, fighter.hp);
+      // 周AO: 外すときは装備で増えた現在HPぶんも戻す(unequipItemと同じ)。
+      // ひんしは0のまま、生きていれば最低1残す。
+      fighter.hp = fighter.hp > 0
+        ? Math.max(1, Math.min(fighter.maxHp, fighter.hp - (item.hpBonus || 0)))
+        : Math.min(fighter.maxHp, fighter.hp);
       item.equippedTo = null;
       if (!playerEquipInventory.includes(item)) playerEquipInventory.push(item);
       fighter.equips[part] = null;
@@ -3110,19 +3121,31 @@ window.rollSignatureBindSticky = rollSignatureBindSticky;
 function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): boolean {
   if (!canUseEquipment(fighter)) return false;
   if (!item) return false;
+  // 2026/12/25修正(周AO): 誰かが付けている装備を別のキャラへ重ねて
+  // 付けられていた(両方の枠に残り、数値も二重に増える)。同じ装備の
+  // 付け直しも、付け外しの繰り返しでHPが増える入口になるので無効にする。
+  if (item.equippedTo) return false;
   fighter.equips = fighter.equips || { 頭: null, 服: null, 足: null };
   const part = item.part;
-  
-  if (fighter.equips[part]) {
+  if (part !== '頭' && part !== '服' && part !== '足') return false;
+
+  // 付け替えは現在HPをボーナスの差分だけ動かす。外す→付けるの順に
+  // 計算すると、低HPのときに最低1へ丸めるぶんだけ余分に回復してしまう。
+  const hpBefore = fighter.hp;
+  const oldItem = fighter.equips[part];
+  if (oldItem) {
     unequipItem(fighter, part);
   }
-  
+
   fighter.equips[part] = item;
   item.equippedTo = fighter;
-  
+
   fighter.maxHp += item.hpBonus;
   fighter.atk += item.atkBonus;
-  fighter.hp = Math.min(fighter.maxHp, fighter.hp + item.hpBonus);
+  // ひんしは装備で復活させない。生きていれば差分ぶんだけ増減する。
+  fighter.hp = hpBefore > 0
+    ? Math.max(1, Math.min(fighter.maxHp, hpBefore + item.hpBonus - (oldItem ? oldItem.hpBonus : 0)))
+    : Math.min(fighter.maxHp, hpBefore);
 
   // 2026/08/04 追加: 頭・服は見た目に反映されるため、装備し直したらアイコンを作り直す
   // 2026/10/08 修正: 足(ブーツ)も見た目に反映される(外す側は元から対象だった)ので、装備側も対象にする
@@ -3151,8 +3174,13 @@ function unequipItem(fighter: Fighter, part: EquipPartKey): boolean {
   
   fighter.maxHp = Math.max(1, fighter.maxHp - item.hpBonus);
   fighter.atk = Math.max(1, fighter.atk - item.atkBonus);
-  fighter.hp = Math.min(fighter.maxHp, fighter.hp);
-  
+  // 2026/12/25修正(周AO): 装備で増えた現在HPぶんも戻す。以前は上限で
+  // 切るだけだったため、付け外しを繰り返すだけで全回復できた。
+  // ひんしは0のまま、生きていれば最低1残す(ラップを外すときと同じ)。
+  fighter.hp = fighter.hp > 0
+    ? Math.max(1, Math.min(fighter.maxHp, fighter.hp - item.hpBonus))
+    : Math.min(fighter.maxHp, fighter.hp);
+
   item.equippedTo = null;
   fighter.equips[part] = null;
 

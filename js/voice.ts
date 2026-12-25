@@ -415,6 +415,9 @@ function setVoiceSettings(next: { enabled?: boolean; volume?: number }): void {
   if (!voiceEnabled) stopTakeoVoice();
   // 2026/12/10 追加(設定の効き点検): ボイスをオフにしたら主人公の読み上げ(TTS)も止める
   if (!voiceEnabled && typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
+  // 2026/12/25 修正(周BS): ボイス音量を0にしたら再生中の読み上げ(TTS)も止める。
+  // utterance の音量は再生開始後に変えられないため、0では旧音量で鳴り続けていた。
+  if (voiceVolume === 0 && typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
   if (takeoVoiceCurrentAudio) takeoVoiceCurrentAudio.volume = Math.min(1, Math.max(0, voiceVolume));
   // 2026/12/25 修正(周Z): 再生中のボスの声(SFX.voice)へもボイス音量を即時反映する
   if (typeof (window as any).refreshBossVoiceVolume === 'function') (window as any).refreshBossVoiceVolume(voiceVolume);

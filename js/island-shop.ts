@@ -152,6 +152,13 @@ window.createSkillChangeEquipItem = createSkillChangeEquipItem;
   function closeMenu() {
     panel.classList.remove('open');
     toggleBtn.classList.remove('open');
+    // 2026/12/26修正(周CB): 閉じたパネル内の入口ボタンへ焦点が残ると、
+    // 島で決定キー(Enter/Space)を押したときに隠れた入口が再押しされた。
+    // 特に「島をデコる」はモーダルを開かないため、デコ中に配置確定の
+    // Enterでデコ自体が終わっていた。パネル内の焦点だけ外す
+    // (開いた画面の中へ移した焦点や、トグルの焦点は触らない)。
+    const active = document.activeElement as HTMLElement | null;
+    if (active && panel.contains(active) && typeof active.blur === 'function') active.blur();
   }
   function toggleMenu() {
     const willOpen = !panel.classList.contains('open');
@@ -1404,11 +1411,17 @@ function renderDecorationShopRows(): string {
     && (!def.unlockStage || (typeof isStageReachedNo === 'function' && isStageReachedNo(def.unlockStage)))).map((def: any) => {
     const owned = (typeof decorationInventory !== 'undefined') ? (decorationInventory[def.key] || 0) : 0;
     const price = (typeof def.price === 'number' && def.price > 0) ? def.price : DECORATION_ITEM_PRICE;
+    // 2026/12/26修正(周CB): 家具の効果はピッカーでしか見えず、買う時点では
+    // 分からなかった。ピッカーと同じ表示で効果と効果中かどうかを出す
+    // (同じ種類を複数置いても効果は1回だけ、という実判定と一致させる)。
+    const effectText = (typeof getDecorationEffectText === 'function') ? getDecorationEffectText(def) : '';
+    const effectActive = !!def.effect && typeof getPlacedDecorationKinds === 'function'
+      && getPlacedDecorationKinds().includes(def.key);
     return `
     <div class="shop-item-row shop-decoration-row">
       <div>
         <div class="shop-item-name">${def.icon ? def.icon + ' ' : ''}${def.label}${shopNewBadge(def.unlockStage)}</div>
-        <div class="shop-item-desc">島に かざれる家具 (のこり ${owned}こ)</div>
+        <div class="shop-item-desc">島に かざれる家具${effectText ? `・置くと${effectText}${effectActive ? '（効果中）' : ''}` : ''} (のこり ${owned}こ)</div>
       </div>
       ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, price, `${price}コインで買う`, 'coins', 'btn-buy-decoration', shopPurchaseCapNote(owned, 1))}
     </div>`;

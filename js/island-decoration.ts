@@ -1307,6 +1307,13 @@ function setDecorationMode(active: boolean): void {
   if (!active && wasActive) {
     if (decorationPlacementActive) teardownDecorationPlacement();
     closeDecorationPicker();
+    // 2026/12/25 修正(周BP): 撤去確認を開いたまま「おわる」やタイトル遷移で
+    // 終えると確認だけ残り、デコ終了後に家具をかたづけられて選択も残っていた。
+    // 家具撤去の確認だけを閉じる(他の施設の確認は閉じない)。
+    if (typeof closeConfirmDialog === 'function') {
+      closeConfirmDialog('decoration-remove');
+      closeConfirmDialog('decoration-free-remove');
+    }
     const guide = document.getElementById('decoration-guide');
     if (guide) guide.style.display = 'none';
   }
@@ -1345,6 +1352,17 @@ function setDecorationMode(active: boolean): void {
     if (decorationSelectionRing) decorationSelectionRing.visible = false;
   }
   if (!decorationModeActive) (window as any).setIslandTalkHintVisible?.(decorationTalkHintEl, false);
+  if (!active) {
+    // 2026/12/25 修正(周BP): 隠れるツールバー/ピッカー/配置パネルの中の
+    // ボタンへ焦点が残ると、島へ戻ったあとのEnter/Spaceで隠れたボタンが
+    // 再押しされてしまう。終了時にその焦点だけ外す。
+    const activeEl = document.activeElement as HTMLElement | null;
+    if (activeEl && typeof activeEl.blur === 'function'
+      && ['decoration-editor-toolbar', 'decoration-picker-panel', 'decoration-rotate-panel']
+        .some(id => document.getElementById(id)?.contains(activeEl))) {
+      activeEl.blur();
+    }
+  }
   const btn = document.getElementById('btn-decoration-mode');
   if (btn) {
     // ボタンは「ラベル+説明」の2段構造なので、ON/OFF表示はラベルだけを差し替える
@@ -1460,8 +1478,13 @@ const btnDecorationEditorMove = document.getElementById('btn-decoration-editor-m
 const btnDecorationEditorRemove = document.getElementById('btn-decoration-editor-remove');
 if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click', () => setDecorationMode(false));
 const btnDecorationEditorPick = document.getElementById('btn-decoration-editor-pick');
-if (btnDecorationEditorPick) btnDecorationEditorPick.addEventListener('click', () => openDecorationPicker());
+if (btnDecorationEditorPick) btnDecorationEditorPick.addEventListener('click', () => {
+  // 周BP: 配置中・ピッカー表示中・終了後に隠れたボタンの再押しで開き直さない
+  if (!decorationModeActive || decorationPlacementActive || decorationPickerOpen) return;
+  openDecorationPicker();
+});
 if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', () => {
+  if (!decorationModeActive || decorationPlacementActive || decorationPickerOpen) return;
   const selection = getDecorationSelectionInfo();
   if (!selection) return;
   if (selection.kind === 'slot') startDecorationPlacement('move', { kind: 'slot', slotId: selection.slotId });
@@ -1470,12 +1493,14 @@ if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', (
 });
 const btnDecorationEditorRotate = document.getElementById('btn-decoration-editor-rotate');
 if (btnDecorationEditorRotate) btnDecorationEditorRotate.addEventListener('click', () => {
+  if (!decorationModeActive || decorationPlacementActive || decorationPickerOpen) return;
   const selection = getDecorationSelectionInfo();
   if (!selection) return;
   if (selection.kind === 'slot') startDecorationPlacement('rotate', { kind: 'slot', slotId: selection.slotId });
   else if (selection.kind === 'free') startDecorationPlacement('rotate', { kind: 'free', freeId: selection.freeId });
 });
 if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click', () => {
+  if (!decorationModeActive || decorationPlacementActive || decorationPickerOpen) return;
   if (decorationSelectedFreeId) {
     openDecorationFreeRemoveConfirm(decorationSelectedFreeId);
     return;
@@ -1563,11 +1588,14 @@ function createDecorationPickerCard(def: DecorationItemDef): HTMLButtonElement {
   btn.append(icon, label, meta);
   if (owned > 0) {
     btn.addEventListener('click', () => {
+      // 周BP: ピッカーを閉じたあと焦点が残ったカードの再押しで配置を始まり直さない
+      if (!decorationModeActive || !decorationPickerOpen || decorationPlacementActive) return;
       decorationPlacementSuggestedTarget = decorationPickerTarget;
       startDecorationPlacement('place', { kind: 'inventory' }, def.key);
     });
   } else {
     btn.addEventListener('click', () => {
+      if (!decorationModeActive || !decorationPickerOpen || decorationPlacementActive) return;
       if (typeof showToast === 'function') showToast(`${def.label}は ${getDecorationSourceHint(def)}`);
     });
   }
@@ -1703,6 +1731,7 @@ function openDecorationRemoveConfirm(slotId: string): void {
   // 2026/12/10 誤タップ点検: どの家具をしまうのか名前で分かるようにし、安全側を初期選択にする
   const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === placedDecorations[slotId]);
   openConfirmDialog({
+    id: 'decoration-remove',
     message: `${itemDef ? itemDef.label : 'この家具'}を かたづけますか？\n（家具は なくならず、持ち物に戻ります）`,
     yesLabel: 'かたづける',
     noLabel: 'やめる',
@@ -2175,6 +2204,11 @@ function startDecorationPlacement(mode: DecorationPlacementMode, source: Decorat
   }
 
   closeDecorationPicker();
+  // 2026/12/25 修正(周BP): 家具カード・動かす・まわすをEnterで選んだ押下が
+  // そのまま配置確定のエッジに化け、初期位置が置ける場所だと開いた瞬間に
+  // 確定してしまっていた。開始時点で決定キーが押されていれば押下済みとして
+  // 引き継ぎ、離して押し直したときだけ確定する(マウス/タップは不変)。
+  decorationInteractKeyWasDown = !!(typeof keys !== 'undefined' && keys && (keys['z'] || keys['enter'] || keys[' ']));
   decorationPlacementActive = true;
   decorationPlacementMode = mode;
   decorationPlacementSource = source;
@@ -2683,6 +2717,7 @@ function openDecorationFreeRemoveConfirm(id: string): void {
   const rec = freeDecorations.find(r => r.id === id);
   const itemDef = rec ? DECORATION_ITEM_DEFS.find(d => d.key === rec.itemKey) : undefined;
   openConfirmDialog({
+    id: 'decoration-free-remove',
     message: `${itemDef ? itemDef.label : 'この家具'}を かたづけますか？\n（家具は なくならず、持ち物に戻ります）`,
     yesLabel: 'かたづける',
     noLabel: 'やめる',

@@ -145,8 +145,9 @@ check('ゲストの桜餅は装備できない', canUseEquipment({ isSweetPotato
 check('「そうび変更」ボタンは equipmentAllowed のときだけ出る',
   dexSrc.includes('const equipBtnHtml = equipmentAllowed && partyIdx >= 0'));
 // loop55島追随: 画面切替印の引数追加に合わせた(目印の位置は不変)
+// 周BO追随: 焦点キー(data-focus-key)追加に合わせた(目印の位置は不変)
 check('目印は equipBtnHtml の中だけ(ボタンが無ければ目印も無い)',
-  /const equipBtnHtml = equipmentAllowed && partyIdx >= 0 \? `<button class="denpa-btn-act secondary\$\{equipGuideBadge \? ' equip-guide-new' : ''\}" onclick="openEquipManager\(\$\{partyIdx\}, false, true\)">そうび変更\$\{equipGuideBadge \? '<span class="equip-guide-new-badge">NEW<\/span>' : ''\}<\/button>` : '';/.test(dexSrc));
+  /const equipBtnHtml = equipmentAllowed && partyIdx >= 0 \? `<button class="denpa-btn-act secondary\$\{equipGuideBadge \? ' equip-guide-new' : ''\}" data-focus-key="detail-equip" onclick="openEquipManager\(\$\{partyIdx\}, false, true\)">そうび変更\$\{equipGuideBadge \? '<span class="equip-guide-new-badge">NEW<\/span>' : ''\}<\/button>` : '';/.test(dexSrc));
 
 // ---------- 目印の条件と消え方 ----------
 check('目印は「案内を見ていない」ことが条件', dexSrc.includes('!storyFlags.seenTakeoEquipGuide'));

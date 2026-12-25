@@ -3167,7 +3167,11 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   //  いないのは同行設定と矛盾していた。stage1BossVictoryで離脱するので、そのフラグが立つまでを対象にする)
   // 2026/08/14 追加: 既に(釣りで)恒久的な仲間になっている場合は、party側に本人がいるので
   // ゲスト枠には出さない(二重に出てしまうのを防止)
-  const takeoAlreadyPermanent = typeof takeoRecruited !== 'undefined' && takeoRecruited;
+  // 2026/12/25修正(周BO): 加入フラグだけ欠けた旧セーブでは、パーティ/ボックスに
+  // いる正式加入タケオとゲストが重なっていた。桜餅(周AO)と同じく実在も見る。
+  const takeoAlreadyPermanent = (typeof takeoRecruited !== 'undefined' && takeoRecruited)
+    || (typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isTakeoAlly))
+    || (typeof window.box !== 'undefined' && Array.isArray(window.box) && window.box.some((f: Fighter) => f.isTakeoAlly));
   const takeoStillTaggingAlongStage1 = currentStageNo === 1 && !takeoAlreadyPermanent &&
     !(typeof window.storyFlags !== 'undefined' && window.storyFlags.seenBossVictory_stage1);
   // 2026/10/20 修正: ストーリー上タケオがいない時にも参戦していた。
@@ -3205,7 +3209,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // (recruitSweetPotatoPermanently の二重加入防止と同じ数え方)。
   const sweetPotatoAlreadyPermanent = (typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly))
     || (typeof window.box !== 'undefined' && Array.isArray(window.box) && window.box.some((f: Fighter) => f.isSweetPotatoAlly));
-  if (!isMukimukiChallenge && currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
+  // 2026/12/25修正(周BO): タケオと同じく、ボスラッシュ・協力・アリーナ・
+  // 無限の島では桜餅ゲストも出さない(ボスラッシュは originStage=13 になり得る)。
+  if (!isMukimukiChallenge && !guestExcludedBattle && currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
     sweetPotatoGuestActive = true;
     sweetPotatoFighter = window.buildSweetPotatoGuestFighter();
     if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered('桜餅');

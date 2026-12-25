@@ -4775,6 +4775,12 @@ function openItemTargetSelect(kind: string): void {
 /** 対象の味方が決まったら、実際にアイテムを消費して行動をキューに入れる */
 function confirmItemTarget(kind: string, target: Fighter): void {
   if (!target || !battleState || !activeFighter) return;
+  // 周BO: アリーナではアイテムを使えない(btnItemの無効化と二重に守る)
+  if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
+  // 2026/12/25修正(周BO): アイテムパネルが開いている間だけ確定できる。
+  // 二重押し・残留ボタンのEnter連打で2個消費し、次のキャラの行動まで
+  // 道具で奪っていた(1回目でパネルは閉じ、activeFighterは次へ進む)。
+  if (itemPanel && itemPanel.style.display !== 'flex') return;
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   const potionTier = POTION_TIERS.find(t => t.key === kind);
@@ -4803,6 +4809,10 @@ function confirmItemTarget(kind: string, target: Fighter): void {
 /** 完全な復活の薬は対象を選ばず、パーティ全員に効く */
 function confirmFullRevivePotion(): void {
   if (!battleState || !activeFighter) return;
+  // 周BO: アリーナではアイテムを使えない(btnItemの無効化と二重に守る)
+  if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
+  // 2026/12/25修正(周BO): confirmItemTargetと同じ二重押し防止
+  if (itemPanel && itemPanel.style.display !== 'flex') return;
   if (consumableCount('fullRevivePotion') <= 0) return;
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';

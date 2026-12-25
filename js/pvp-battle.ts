@@ -1024,7 +1024,7 @@ function resolvePvpRound(
             target.atkDebuffTurns = 0; target.atkDebuffMult = 1;
             target.bound = false; target.boundTurns = 0;
             target.defDebuffTurns = 0; target.defDebuffMult = 1;
-            if ((target.spdBuffMult ?? 1) < 1) { target.spdBuffMult = 1; target.spdBuffTurns = 0; }
+            if ((target.spdBuffTurns || 0) > 0 && (target.spdBuffMult ?? 1) < 1) { target.spdBuffMult = 1; target.spdBuffTurns = 0; } // 周AU: 残り0の古い倍率に触らない
             target.confuseTurns = 0; target.angerTurns = 0; target.glareTurns = 0;
             target.dotTurns = 0; target.dotPctPerTurn = 0; target.dotLabel = undefined;
             if (had) { pvpCleansedAny = true; events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'cleanse', moveName: skill.name }); }

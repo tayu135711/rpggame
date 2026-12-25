@@ -2550,7 +2550,13 @@ function startBattle(enemy: BattleEnemy): void {
             if (typeof window.endBattleCameraCinematic === 'function') window.endBattleCameraCinematic();
             // フィールドで会話を見た直後も、戦闘が始まる直前に登場カードを挟む。
             // 初回会話の直後は長く、再戦・再挑戦は短くする(showCardThen 内で判定)。
-            showCardThen(() => startRound());
+            // loop18: フィールド会話経由でも開始のほえを出す(ラッシュは除く)
+            showCardThen(() => {
+              const roarMesh2 = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
+              if (!(enemy as any).isBossRush && typeof window.playBattleStartRoar === 'function') {
+                window.playBattleStartRoar(roarMesh2, true, () => startRound());
+              } else startRound();
+            });
             return;
           }
           // 2026/12/03 追加: 会話の行が変わるたび、話している人の3Dモデルへ

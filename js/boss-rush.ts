@@ -420,7 +420,7 @@ function onBossRushVictory(e: any): void {
         // タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
         const showLoot = () => {
           // loop21: 感謝会話中は獲得一覧を保留する
-          if ((window as any).dialogueOpen) { setTimeout(showLoot, 500); return; }
+          if ((window as any).dialogueOpen) { const retry = (window as any).scheduleHeldTimeout; if (typeof retry === 'function') retry(showLoot, 500); else showLoot(); return; }
           (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる');
         };
         const scheduleLoot = (window as any).scheduleHeldTimeout as

@@ -1824,7 +1824,10 @@ function vtStartFishPractice(): void {
   (window as any).grantPinnedFreshFish(VT_TUT_FISH_NAME);
   if (typeof showDialogue !== 'function') return;
   showDialogue([
-    { name: 'おばあさん', text: 'おや、その宝箱には わしが釣ってきた アジが 入っておったじゃろ。いい魚じゃ、食べてみなされ。' },
+    // 2026/12/26修正(周CE): 話者名が家の中の住人「ケーキ屋のおばあさん」と
+    // 食い違い、顔アイコンが名前ごとの生成で別人の顔になり、話者モデル
+    // 登録(トークアニメ)も名前で引けず届かなかった。住人の名前へそろえる。
+    { name: 'ケーキ屋のおばあさん', text: 'おや、その宝箱には わしが釣ってきた アジが 入っておったじゃろ。いい魚じゃ、食べてみなされ。' },
     { name: 'タケオ', voice: 'takeo_086', text: '魚は タンパク質が豊富なんだ。甘いお菓子の敵は タンパク質が不足しがちだから、弱点に刺さるぞ。' },
   ], () => {
     if (typeof (window as any).eatFishForTutorial === 'function') (window as any).eatFishForTutorial(VT_TUT_FISH_NAME);

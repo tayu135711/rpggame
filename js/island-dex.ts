@@ -4357,16 +4357,10 @@ function openDex3DViewer(config: Dex3DViewerConfig) {
   _viewerModelWrapper.add(_viewerModel);
 
   // バウンディングボックス測定＆中央配置
-  const box = new THREE.Box3().setFromObject(_viewerModel);
+  // loop20: 本体だけの箱で測る(期限ラベルも同じ基準)
+  const box = (typeof equipmentBodyLocalBox === 'function') ? equipmentBodyLocalBox(_viewerModel) : new THREE.Box3().setFromObject(_viewerModel);
   const size = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
-  // 2026/12/20: 素材ボスは実測寸法を優先(bind箱だと図鑑で小さく/中心がずれる)
-  const measuredViewer = _viewerModel.userData && _viewerModel.userData.measuredSize;
-  if (measuredViewer) {
-    size.set(measuredViewer.width, measuredViewer.height, measuredViewer.depth);
-    center.set(measuredViewer.centerX || 0, measuredViewer.bottom + measuredViewer.height / 2, 0);
-    box.min.y = measuredViewer.bottom;
-  }
   const maxDim = Math.max(size.x, size.y, size.z, 0.6);
   _viewerMaxDim = Math.max(size.x, size.y, size.z, 0.3);
 

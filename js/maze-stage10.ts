@@ -991,9 +991,18 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
         // 島へ戻っても「解放されました」が出ず再読み込みまで遅れていた
         if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
         // 解放自体は即時。案内だけ縦持ちの裏で消費しない(ループ27)
-        schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 1200);
+        // loop20: 宝箱案内を上書きしないよう遅らせて節目を出す
+        schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 2600);
       }
     }
+  }
+  // loop20: EX初回クリアの節目(宝箱案内と重ならない遅延)
+  if (!wasCleared) {
+    const clearedNow = exStageState.filter(s => s.cleared).length;
+    const totalEx = exStageState.length;
+    schedulePortraitHeldTimeout(() => showToast(clearedNow >= totalEx
+      ? '試練 全制覇！'
+      : `試練クリア ${clearedNow}/${totalEx}`), clearedNow === EX_STAGES_NEEDED_FOR_STAGE11 ? 5200 : 2600);
   }
   if (typeof saveGame === 'function') saveGame(false);
 }

@@ -1168,7 +1168,10 @@ function renderShipPartsUI(): void {
           return;
         }
         if (action === 'buy') buyShipPart(key);
-        else if (action === 'equip' && slot && slot !== 'flag') { if (equipShipPart(slot, key === '' ? null : key)) maybePlayShipUpgradeFx(slot, key === '' ? null : key); }
+        // 2026/12/25 修正(周AR): 改良演出は大きな部品の購入確定とセーブの
+        // 後にだけ出す仕様。所持済み部品の付け替え(購入なし)でも出ていた
+        // ため、付け替え側では出さない(buyShipPart 側だけが再生する)。
+        else if (action === 'equip' && slot && slot !== 'flag') equipShipPart(slot, key === '' ? null : key);
         else if (action === 'flag') setShipFlagChar(key === '' ? null : key);
         renderShipPartsUI();
         refreshShipPreviewBoat();

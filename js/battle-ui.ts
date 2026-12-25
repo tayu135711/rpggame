@@ -640,6 +640,11 @@ function battleRetireBlockedByDecidedOutcome(kind: string): boolean {
 
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
+  // 2026/12/25 変更(kani判断「食中毒は捨てる」): 食中毒中はリタイアもできない。
+  if (isFoodPoisonBattleActive()) {
+    if (typeof window.showToast === 'function') window.showToast('食中毒中は リタイアできないよ。3ターン以内に勝とう！');
+    return;
+  }
   const kind = battleRetireKind();
   if (!kind) return;
   if (battleRetireBlockedByDecidedOutcome(kind)) {
@@ -1033,7 +1038,7 @@ function setActionButtons(enabled: boolean): void {
   if (btnRun) {
     // 2026/12/08 変更(逃走不可の戦闘): ボス戦・トレーナー戦・イベント戦・アリーナ戦は
     // 「にげる」ボタン自体を選べなくする(判定は battleFleeBlocked に集約)。
-    const fleeBlocked = battleFleeBlocked();
+    const fleeBlocked = battleFleeBlocked() || isFoodPoisonBattleActive();
     btnRun.disabled = !enabled || fleeBlocked;
     // 2026/12/13 追加(逃走のレベル帯化): 押す前に成功率が分かるよう、
     // ボタンの説明に判定と同じ定義 (currentBattleFleeChance) の値を出す。
@@ -1060,7 +1065,7 @@ function setActionButtons(enabled: boolean): void {
     // 2026/12/09 追加(戦闘リタイア): リタイアは逃走とは別扱いで、にげるが選べない
     // 戦闘でも選べる。通常はコマンド選択中(enabled)だけ押せるが、協力では
     // 全員の選択待ち・再生中でも離脱できるよう押せるままにする。
-    btnBattleRetireCmd.disabled = battleRetireInProgress || (!enabled && !coopBattle);
+    btnBattleRetireCmd.disabled = battleRetireInProgress || isFoodPoisonBattleActive() || (!enabled && !coopBattle);
   }
   if (btnItem) {
     btnItem.disabled = !enabled || coopBattle || arenaBattle;
@@ -1366,9 +1371,9 @@ function updateCommandUI(): void {
   if (btnAllOut) {
     const remainingActors = [activeFighter, ...turnQueue].filter((f: Fighter) => typeof (window as any).canJoinAllOut !== 'function' || (window as any).canJoinAllOut(f)).length; // 参加可能な者だけ数える
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
-    const canAllOut = remainingActors >= 2 && !isCoopBattle();
+    const canAllOut = remainingActors >= 2 && !isCoopBattle() && !isFoodPoisonBattleActive();
     btnAllOut.disabled = !cmdEnabled || !canAllOut;
-    setCmdLabel(btnAllOut, '総攻撃', isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
+    setCmdLabel(btnAllOut, '総攻撃', isFoodPoisonBattleActive() ? '食中毒中は不可' : isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
     btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     // 2026/12/08 変更(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
@@ -3495,8 +3500,8 @@ function battlePresentationGuard(label: string, fn: () => void): void {
  * ゲームオーバーになるでいこう」): 期限切れを食べて食中毒が発動している間、
  * プレイヤーが選んだコマンドは実行内容がランダムになる(こうげき/とくぎ/
  * ぼうぎょから等確率、対象もランダム)。コマンド選択自体はプレイヤーが
- * 行うためオートバトルにはしない。薬(アイテム)・にげる・リタイアは
- * 逃げ道としてランダム化しない。協力・アリーナ・PvPは食中毒がステージ
+ * 行うためオートバトルにはしない。2026/12/25 kani判断で逃げ道は廃止し、
+ * どうぐもランダム化、にげる・リタイア・総攻撃は使用不可、ため発動も乱れる。協力・アリーナ・PvPは食中毒がステージ
  * 限定で持ち込まれないため対象外(オンラインの公平を守る)。
  */
 function isFoodPoisonBattleActive(): boolean {
@@ -3543,11 +3548,11 @@ function pickFoodPoisonRandomAction(fighter: Fighter): { label: string; isDefend
   return candidates[Math.floor(Math.random() * candidates.length)]!;
 }
 
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean; foodPoisonExempt?: boolean } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean } = {}): void {
   // 食中毒中: プレイヤーが選んだコマンドを実行時にランダム化する。
-  // アイテム(薬)は逃げ道なので対象外。自動行動(ゲスト・こんらん等)も対象外。
+  // どうぐも対象(消費分は返る)。自動行動(ゲスト・こんらん等)は対象外。
   // ランダム化した行動は auto 扱いにして「もどる」で引き直せないようにする。
-  if (isFoodPoisonBattleActive() && !opts.auto && !opts.foodPoisonExempt && !fighter.isGuestNPC) {
+  if (isFoodPoisonBattleActive() && !opts.auto && !fighter.isGuestNPC) {
     if (opts.refund) opts.refund(); // フォーク等の使用回数は消費しない
     const picked = pickFoodPoisonRandomAction(fighter);
     log(`<span style="color:var(--red); font-weight:bold;">食中毒で 指示が 乱れた！ ${escapeHtml(fighter.name)} は ${escapeHtml(picked.label)} することになった！</span>`);
@@ -3672,7 +3677,7 @@ function startRound(): void {
     turnQueue = [];
   }
   if (isFoodPoisonBattleActive()) {
-    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（にげる・どうぐ・総攻撃・ためた技の発動は 乱れない。つかまえるは できない）</span>`);
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（どうぐも 乱れる。にげる・リタイア・総攻撃・つかまえるは できない。ためた技も 乱れる）</span>`);
     syncFoodPoisonBattleBadge();
   }
   battlePresentationGuard('協力のラウンド開始', () => {
@@ -3837,6 +3842,15 @@ function nextActor(): void {
   // 2026/12/11 追加(キャラ強さ調整): ため攻撃の発動。前のターンにためた味方は
   // コマンド選択をせず、ためた技をそのまま実行する (対象はためた時点の控え)。
   // ため中の表示 (構え・光) はモーション担当の表示フック (setChargeGlow) へ委ねる。
+  if (f.chargingSkill && isFoodPoisonBattleActive() && !isCoopBattle()) {
+    // 2026/12/25 変更(kani判断): ためた技の発動も逃げ道にしない。
+    // ためは乱れて消え、その味方のコマンドはランダム化される。
+    f.chargingSkill = null; f.chargeTargetRef = null;
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒で ${escapeHtml(f.name)} の ためが 乱れた！</span>`);
+    setActionButtons(false);
+    queueAction(f, () => {}, {});
+    return;
+  }
   if (f.chargingSkill) {
     const chargeSkill = f.chargingSkill;
     const chargeTarget = f.chargeTargetRef || null;

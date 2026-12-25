@@ -3606,7 +3606,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const monsterLabels: Record<number, string> = {
     101: 'カビパン海賊 / カビみかん砲手',
     102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
-    103: 'くるくるクロワッサン / メロンパンぼうや',
+    103: 'シュークリームぼうず / キャンディツイスト', // 周AV: カード・紹介文・ジオラマ代表(71,72)とそろえる
     104: 'いちごかき氷の精 / ソフトクリームの精',
     105: 'さけにぎり坊や / まぐろ一太刀',
     106: '戦闘なし・証拠集め',
@@ -3616,10 +3616,20 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const mapLabelEl = document.getElementById('stage-preview-map-label');
   if (mapLabelEl) mapLabelEl.textContent = unlocked ? (names[stageNo] ?? '探索マップ') : '？？？';
   if (enemyListEl) {
-    enemyListEl.innerHTML = unlocked
-      ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表のてき' : '道中にも出現'}</small></span>`).join('')
-      : '<span class="stage-preview-enemy-locked">？？？</span>';
+    // 周AV: 106は戦闘なしの調査イベント。「代表のてき」チップにしない
+    enemyListEl.innerHTML = !unlocked
+      ? '<span class="stage-preview-enemy-locked">？？？</span>'
+      : stageNo === 106
+        ? '<span class="stage-preview-enemy-chip featured"><strong>戦闘なし</strong><small>証拠集め</small></span>'
+        : (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表のてき' : '道中にも出現'}</small></span>`).join('');
   }
+  // 周AV: メイン詳細の注意文・風景モチーフがイベント詳細に残らないよう片付ける
+  const cautionEl = document.getElementById('stage-detail-caution');
+  if (cautionEl) { cautionEl.textContent = ''; cautionEl.style.display = 'none'; }
+  const stageArtEl = document.getElementById('stage-preview-art');
+  if (stageArtEl) stageArtEl.style.display = 'none';
+  const enemiesHeadingEl = document.getElementById('stage-preview-enemies-heading-text');
+  if (enemiesHeadingEl) enemiesHeadingEl.textContent = stageNo === 106 ? '調査イベント' : 'このステージに出現';
   // 2026/12/25修正(周Y未解放漏れ): 未解放の詳細説明に目的文を出すと、
   // カードの「？？？」と食い違い、ボス名(船長・大佐・元帥・番人・
   // あおカニ大王)まで読めてしまっていた。メイン詳細と同じく、
@@ -4030,9 +4040,9 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   8:  [30, 31], // パン屋さんの島: くるくるクロワッサン, メロンパンぼうや
   9:  [36, 37], // カニロードの城: カニ衛兵隊長・壱, カニ衛兵隊長・弐
   10: [9, 20],  // 証の祭壇: 羊羹将軍(門番), まぐろ一太刀(loop9: 出現プールに合わせ整理)
-  11: [95, 0],  // ？？？: バーガーファイター, チョコドロップ
+  11: [95, 20],  // ？？？: バーガーファイター, まぐろ一太刀(2026/12/25 周AV: チョコドロップは出現プール[12,20,21,27,33,34]に無く、チップ表示が実態と違っていた)
   12: [5, 41],  // 不気味な森: 毒きのこ, マロンライダー
-  13: [42, 8],  // 桜餅の記憶: ダークモンブラン, はなみ団子三兄弟
+  13: [42, 32],  // 桜餅の記憶: ダークモンブラン, あんぱん地蔵(2026/12/25 周AV: はなみ団子三兄弟は出現プール[32,30,24,26,25]に無かった)
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [96, 46], // ほしがきの砂漠: パンプキンナイト, 干し柿ゴーレム
   16: [97, 49], // 龍のひげ飴の谷: わたあめおばけ, 杏仁豆腐の精
@@ -4057,16 +4067,16 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   8:  [32, 33, 34, 30],
   9:  [38, 36, 37],
   10: [21, 25, 24], // loop9: 出現プール(えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧)
-  11: [0, 0, 95],
+  11: [20, 21, 95], // 周AV: 出現プール内のまぐろ一太刀・えびフライ兵士
   12: [41, 5, 41],
-  13: [8, 8, 42],
+  13: [32, 30, 42], // 周AV: 出現プール内のあんぱん地蔵・くるくるクロワッサン
   14: [43, 44, 43],
   15: [46, 47, 46],
   16: [49, 50, 49],
   17: [57, 58, 77], // loop9: カビ系・腐った食べ物(出現プール内)
   101: [56, 57, 58],
   102: [61, 62, 63],
-  103: [71, 72, 30, 32],
+  103: [71, 72, 30, 31], // 周AV: あんぱん地蔵(32)は市場プール[71,72,30,31,84]に無いためメロンパンぼうやへ
   104: [43, 44, 43, 44],
   105: [19, 21, 22, 18],
 };
@@ -4885,6 +4895,8 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // 画像内の敵を見落としても、出現敵を名前で確認できるようにする。
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
+  const enemiesHeadingEl = document.getElementById('stage-preview-enemies-heading-text');
+  if (enemiesHeadingEl) enemiesHeadingEl.textContent = 'このステージに出現';
   if (mapLabelEl) mapLabelEl.textContent = !st.unlocked || sailDiscoveryBlocked ? '？？？' : (STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ');
   if (enemyListEl) {
     const enemyTypes = (window as any).ENEMY_TYPES || [];

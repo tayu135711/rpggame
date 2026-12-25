@@ -41,7 +41,7 @@ check('羊羹将軍のモデルを使っていない', !/name: 'ダークモン�
 check('HP480・攻撃39・闇属性は難易度曲線の決定(2026/12/03: 420/37→480/39)。captureBaseHp は 0.9倍の既定に合わせて 378→432', /name: 'ダークモンブラン', color: 0x3a1f2e, build: buildDarkMontBlanc, baseHp: 480, captureBaseHp: 432, atk: 39, catchMod: 0\.4, element: 'dark'/.test(typesSrc));
 check('必殺技は吸い取る(lifesteal)のまま', /name: 'ダークモンブラン'[\s\S]{0,600}ultimateEffect: 'lifesteal'/.test(typesSrc));
 check('通常技の名前がダーク・スワール', /moveName: 'ダーク・スワール'/.test(typesSrc));
-check('ステージ13のボスは idx42 のまま', /13:\s*42/.test(read('js/battle-scene.ts')) || /13: \[42, 8\]/.test(stageSrc));
+check('ステージ13のボスは idx42 のまま', /13:\s*42/.test(read('js/battle-scene.ts')) || /13: \[42, 32\]/.test(stageSrc));
 
 // --- 2. 旧ボスの名前が残っていないか (コメントの「旧〜」だけ許す) ---
 for (const [file, src] of [['config.ts', configSrc], ['story.ts', storySrc], ['models-enemy-types.ts', typesSrc],

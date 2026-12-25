@@ -7410,10 +7410,10 @@ function sailFishCatchModalOpen(): boolean {
 
 function sailMaybeShowPrompt(): void {
   if (sailTurtleWalkActive) return; // 甲羅の島を歩いている間は船の確認を出さない (歩行側がボタンを管理)
+  if (sailChartOpen) { sailUpdatePromptButton(null); return; } // 海図を開いている間は上陸確認を重ねない
   // 2026/12/26修正(周BW): 釣果カットイン表示中は案内を重ねない。
   // 呼び出し側の blocked 判定 (isIslandMenuOpen 経由) 頼みにせず入口でも止める。
   if (sailFishCatchModalOpen()) { sailUpdatePromptButton(null); return; }
-  if (sailChartOpen) { sailUpdatePromptButton(null); return; } // 海図を開いている間は上陸確認を重ねない
   if (sailTransitioning) { sailUpdatePromptButton(null); return; }
   if (seaFishState !== 'idle') { sailUpdatePromptButton(null); return; } // 釣りの最中は他の確認を出さない
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { sailUpdatePromptButton(null); return; }

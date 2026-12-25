@@ -3669,7 +3669,12 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   updateDepartStomachState(unlocked && openToday);
   markStageDetailSwitched(`event:${stageNo}:${unlocked}:${openToday}`); // loop55島
   scheduleStagePreviewBossRetry(stageNo, () => {
-    if (selectedEventStage && selectedEventStageNo === stageNo) selectDirectEventStage(stageNo, tileEl);
+    // 2026/12/26修正(周BT): メイン側の再撮影は画面表示中だけだが、イベント側は
+    // 選択画面を閉じたあとも裏で選び直し、ジオラマ生成と詳細更新が走っていた。
+    if (selectedEventStage && selectedEventStageNo === stageNo
+      && document.getElementById('stage-select-screen')?.style.display === 'block') {
+      selectDirectEventStage(stageNo, tileEl);
+    }
   });
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
@@ -3690,6 +3695,25 @@ function isStageCleared(stageNo: number): boolean {
 }
 (window as any).isStageCleared = isStageCleared;
 
+/**
+ * 初期選択の項目を一覧の見える範囲へ入れる (2026/12/26 周BT)。
+ * 後半ステージが初期選択でも一覧は先頭のままで、選ばれている項目が
+ * 画面外にあり詳細と食い違って見えていた。画面が隠れている間は
+ * 測れないため何もせず、開いた直後に呼び直す。
+ */
+function scrollSelectedStageItemIntoView(): void {
+  // 一覧のスクロール容器はグリッドではなく左ペイン(#stage-list-pane)
+  const pane = document.getElementById('stage-list-pane');
+  const grid = stageSelectGridEl;
+  if (!pane || !grid || pane.clientHeight <= 0) return;
+  const sel = grid.querySelector('.stage-list-item.selected') as HTMLElement | null;
+  if (!sel) return;
+  const pr = pane.getBoundingClientRect();
+  const sr = sel.getBoundingClientRect();
+  if (sr.top >= pr.top && sr.bottom <= pr.bottom) return;
+  pane.scrollTop += (sr.top - pr.top) - (pane.clientHeight - sr.height) / 2;
+}
+
 function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/イベントタブ切替だけ印を付ける
   if (justSwitched) {
     stageSelectGridEl.classList.remove('just-switched');
@@ -3700,6 +3724,7 @@ function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/�
   renderStageSelectObjective();
   if (stageSelectTab === 'event') {
     renderEventStageCard();
+    scrollSelectedStageItemIntoView();
     return;
   }
   let firstSelectable: any = null;
@@ -3754,6 +3779,7 @@ function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/�
   if (firstSelectable && firstItemEl) {
     selectStage(firstSelectable, firstItemEl);
   }
+  scrollSelectedStageItemIntoView(); // 周BT: 選択項目を一覧の見える範囲へ
   stageSelectPreselectNo = null; // 初期選択に使ったら消す(タブ切替で選択が戻らない)
 }
 
@@ -5308,6 +5334,7 @@ function openStageSelectScreen(preselectStageNo?: number) {
   if (io) io.style.display = 'none';
   if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  scrollSelectedStageItemIntoView(); // 周BT: 表示前は測れないため開いた直後に寄せる
   // 2026/12/09 追加: 初回出航の案内(指差し)は画面表示後でないと対象を測れないため、
   // 表示直後にもう一度だけ案内判定を走らせる (sailing.ts)。
   if (typeof (window as any).sailUpdateFirstDepartGuide === 'function') (window as any).sailUpdateFirstDepartGuide();

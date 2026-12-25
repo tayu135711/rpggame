@@ -4135,6 +4135,12 @@ function showGateConfirm() {
     : (typeof currentStageNo === 'number' ? currentStageNo : null);
   if (bossAheadGate && (gate.kind !== 'altar' || altarChallenge) && !(gate as any).prepWarned) {
     const w = window as any;
+    // 2026/12/26修正(周BT): イベント(101〜105)は相当ステージ(STAGE_LEVEL_ALIAS)
+    // 基準で推奨Lvを表示しているのに、門前警告の平均Lv・仲間不足はメイン
+    // 1〜17だけが対象で、イベントのボス門では何も伝わらなかった。表示と同じ
+    // 相当ステージで判定する(数値・判定の強さ・報酬は不変、案内だけ)。
+    const prepAliasStageNo = prepStageNo === null ? null
+      : (((window as any).STAGE_LEVEL_ALIAS || {})[prepStageNo] ?? prepStageNo);
     const bag = (typeof w.consumables === 'object' && w.consumables) ? w.consumables : {};
     const healItems = ['potion', 'potionM', 'potionL', 'potionMax', 'fullRevivePotion']
       .reduce((sum, key) => sum + (typeof bag[key] === 'number' ? bag[key] : 0), 0);
@@ -4169,14 +4175,21 @@ function showGateConfirm() {
     // 編成門番(ボス級/回復役)が同じ不足を伝えるため重ねない。案内だけ・判定不変。
     const alivePartyCount = (typeof party !== 'undefined' && Array.isArray(party) ? party : [])
       .filter((f: any) => typeof f.hp !== 'number' || f.hp > 0).length;
-    if (prepStageNo !== null && prepStageNo >= 4 && prepStageNo <= 11 && alivePartyCount === 0) {
+    // 周BT: イベント104(相当12)は編成門番の対象外のため、仲間0人のときだけ
+    // ここで伝える(ボス級/回復役の要否まではイベントでは断定しない)。
+    if (prepAliasStageNo !== null && prepAliasStageNo >= 4
+      && (prepAliasStageNo <= 11
+        || (prepStageNo !== null && prepStageNo >= 101 && prepStageNo <= 105))
+      && alivePartyCount === 0) {
       lacks.push('👥 パーティに仲間が いない');
     }
     if (spoiledOnly.length > 0) lacks.push(`🍄 ${spoiledOnly.map((f) => f.name).join('・')}が 傷んで弱い`);
     // 2026/12/24修正(周K): 平均Lvは戦える(HP>0)メンバーだけで数える。
     // 倒れた高Lv仲間を入れると平均が上がり、不足警告が出なかった。
     const aliveMembers = members.filter((f) => typeof f.hp !== 'number' || f.hp > 0);
-    if (prepStageNo !== null && prepStageNo >= 1 && prepStageNo <= 17
+    if (prepStageNo !== null
+      && ((prepStageNo >= 1 && prepStageNo <= 17)
+        || (prepStageNo >= 101 && prepStageNo <= 105))
       && typeof getStageLevelInfo === 'function' && aliveMembers.length > 0) {
       const rec = getStageLevelInfo(prepStageNo).recommended;
       const avgLv = aliveMembers.reduce((sum, f) => sum + (f.level || 1), 0) / aliveMembers.length;

@@ -51,9 +51,12 @@ ok(room.includes('resolveMonsterTypeNameAlias(value.typeName)'), 'C1 PvP表示�
 
 // B3: 集合写真の奥行き
 ok(party.includes('d: Math.max(size.z * s, 0.5)'), 'B3 表示奥行きを保存');
-ok(party.includes('const backZ = -(Math.max(1.15, maxDepth * 0.75 + 0.35));'), 'B3 列間隔を奥行きに合わせる');
-// カニ表示奥行き約2.34なら後列中心は約-2.1、段差奥行きは約2.84で収まる
-ok(Math.max(1.15, 2.34 * 0.75 + 0.35) > 2.0, 'B3 カニ級でも前列へ届かない間隔');
+// 周BE: 列間隔は純粋関数 groupPhotoBackRowZ(最大奥行き+隙間0.35)へ寄せた。
+// 旧式(maxDepth*0.75+0.35)は奥行き1.4超で前列と後列が重なっていた。
+ok(party.includes('const backZ = groupPhotoBackRowZ(maxDepth);'), 'B3 列間隔を奥行きに合わせる');
+ok(party.includes('return -(Math.max(1.15, maxDepth + 0.35));'), 'B3 列間隔は最大奥行き+隙間');
+// カニ表示奥行き約2.34なら後列中心は約-2.69、前列後端(-1.17)と後列前端(-1.52)の間に隙間が残る
+ok(Math.max(1.15, 2.34 + 0.35) - 2.34 >= 0.3, 'B3 カニ級でも前列へ届かない間隔');
 
 // B1: 祝い配置の横幅間隔
 ok(stage.includes('const celebrationSideOffsets: Record<number, number> = {};'), 'B1 左右累積間隔');

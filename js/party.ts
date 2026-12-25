@@ -1214,6 +1214,20 @@ function buildFighterPhotoModel(fighter: Fighter): any | null {
 }
 
 /**
+ * 2026/12/25追加(周BE): 集合写真の後列位置と段の奥行き(純粋関数)。
+ * 旧式 backZ=-(maxDepth*0.75+0.35) は奥行き1.4超の個体(カニ等)で
+ * 前列と後列が重なり、段も前列へ突き出ていた。列中心の距離は
+ * 最大奥行き+隙間0.35とし、段は後列が収まる奥行きにする。
+ * 通常の奥行き(0.8以下)では従来の1.15間隔を下回らない。
+ */
+function groupPhotoBackRowZ(maxDepth: number): number {
+  return -(Math.max(1.15, maxDepth + 0.35));
+}
+function groupPhotoStepDepth(maxDepth: number): number {
+  return Math.max(1.4, maxDepth + 0.5);
+}
+
+/**
  * 主人公+パーティ仲間を並べた集合写真を撮り、PNG の dataURL を返す。
  * 並びは主人公が前列中央、その両側に仲間。7人を超えたら後列も使う。
  * 失敗したときは空文字を返す(呼び出し側は写真なしで進める)。
@@ -1276,12 +1290,13 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
     const frontW = layoutRow(front, 0, 0);
     // loop13: 奥行きの大きい仲間(カニ等)が段差からはみ出し前列へ届いていた。
     // 列間隔と段差奥行きを最大表示奥行きに合わせる。
+    // 周BE: 旧式は奥行き1.4超で列同士が重なっていたため純粋関数へ寄せた。
     const maxDepth = Math.max(...placed.map(p => p.d));
-    const backZ = -(Math.max(1.15, maxDepth * 0.75 + 0.35));
+    const backZ = groupPhotoBackRowZ(maxDepth);
     const backW = back.length ? layoutRow(back, backZ, 0.5) : 0;
     _groupPhotoStep.visible = back.length > 0;
     if (back.length > 0) {
-      _groupPhotoStep.scale.set(backW + 0.8, 1, Math.max(1, (maxDepth + 0.5) / 1.4));
+      _groupPhotoStep.scale.set(backW + 0.8, 1, groupPhotoStepDepth(maxDepth) / 1.4);
       _groupPhotoStep.position.set(0, 0.25, backZ);
     }
     const totalW = Math.max(frontW, backW);

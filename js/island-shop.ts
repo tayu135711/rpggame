@@ -1423,6 +1423,15 @@ function buyDecorationItem(itemKey: string): void {
   if (!itemDef) return;
   // 2026/12/08 追加(全図鑑達成報酬): どうぐやで売るのは source='shop' だけ(黄金の図鑑台などを買えなくする)
   if (itemDef.source && itemDef.source !== 'shop') return;
+  // 2026/12/25 修正(周AR): 節目の家具(unlockStage付き)は店の表示
+  // (renderDecorationShopRows)と同じく、その節目に着くまでは買えない。
+  // 表示だけ隠して購入側が素通りだと、古い画面のボタン等から先取りできた。
+  if (itemDef.unlockStage && !(typeof isStageReachedNo === 'function' && isStageReachedNo(itemDef.unlockStage))) {
+    showToast('まだ入荷していないよ');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'その家具は もう少し先に並ぶみたいだね。';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
   // 2026/12/03 変更(cz): 値段は種類ごと(既存7種は30コインのまま、新家具は50〜100コイン)
   const price = (typeof itemDef.price === 'number' && itemDef.price > 0) ? itemDef.price : DECORATION_ITEM_PRICE;
   if (shopPurchaseCapNote(decorationInventory[itemKey] || 0, 1)) {

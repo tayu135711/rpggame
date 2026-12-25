@@ -138,6 +138,11 @@ function claimLoginBonus(): void {
   if (!reward) return; // 型上のガード。上の行で claimedDays >= length なら return 済みのため実行時は到達しない。
   const claimedDay = loginBonusClaimedDays + 1;
   const isFinale = claimedDay === LOGIN_BONUS_REWARDS.length;
+  // 2026/12/25修正(周AP): 受取記録を付与より先に残す。付与の途中で保存が
+  // 走っても「報酬あり・未受取」の状態が残らず、二重受け取りにならない。
+  loginBonusClaimedDays += 1;
+  loginBonusLastDate = getLoginBonusDate();
+  if (isFinale) loginBonusCyclesCompleted += 1;
   applyLoginBonusReward(reward);
   // 受け取りの音: 通常日は coin()、7日目は節目らしく victory() を鳴らす
   // (2026/12/04 周期制。元はSE監査で coin() を付けた経緯がある)。
@@ -145,9 +150,6 @@ function claimLoginBonus(): void {
     if (isFinale && typeof SFX.victory === 'function') SFX.victory();
     else if (typeof SFX.coin === 'function') SFX.coin();
   }
-  loginBonusClaimedDays += 1;
-  loginBonusLastDate = getLoginBonusDate();
-  if (isFinale) loginBonusCyclesCompleted += 1;
   const completedFirstCycle = isFinale && loginBonusCyclesCompleted === 1;
 
   const result = document.getElementById('login-bonus-result');
@@ -223,7 +225,10 @@ function checkLoginBonusDay7Intro(): void {
   // 2026/12/09 夜間点検で修正: 条件を満たさない場合は古い待ちタイマーを止める。
   // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
   // 7日目未到達のセーブで紹介が出て既読フラグが汚染される。
-  const eligible = loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length
+  // 2026/12/25修正(周AP): 周期リセット後も紹介できるよう保留印も見る
+  // (openLoginBonus がリセット前に loginBonusDay7IntroPending を残す)。
+  const eligible = (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length
+    || (typeof storyFlags !== 'undefined' && !!storyFlags.loginBonusDay7IntroPending))
     && !(typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro);
   if (!eligible) {
     if (loginBonusDay7IntroWatchId !== null) { clearTimeout(loginBonusDay7IntroWatchId); loginBonusDay7IntroWatchId = null; }
@@ -234,8 +239,11 @@ function checkLoginBonusDay7Intro(): void {
     loginBonusDay7IntroWatchId = null;
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
     // 表示直前に条件を再確認する(待機中のセーブ切替対策)
-    if (loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length
+    if ((loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length
+      && !(typeof storyFlags !== 'undefined' && storyFlags.loginBonusDay7IntroPending))
       || (typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro)) return;
+    // 2026/12/25修正(周AP): ログインボーナス表示中は紹介を割り込ませない
+    if (typeof loginBonusOpen !== 'undefined' && loginBonusOpen) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; }
     // 縦持ちゲート裏では出さない(他の島ウォッチャーと違いここだけ漏れており、
     // 会話/トーストと既読フラグが裏で消費されていた。2026/12/16 ループ20)
     if ((window as any).isPortraitOrientationBlocked?.()) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; }
@@ -319,6 +327,12 @@ function openLoginBonus(manual = false): void {
     return;
   }
   if (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length) {
+    // 2026/12/25修正(周AP): 7日目紹介がまだなら保留印を残してから周期を
+    // 戻す。以前は手動表示→閉じる(保存)で紹介の条件(claimedDays>=7)が
+    // 消え、イベントステージ紹介が二度と出なくなっていた。
+    if (typeof storyFlags !== 'undefined' && !storyFlags.seenLoginBonusDay7Intro) {
+      storyFlags.loginBonusDay7IntroPending = true;
+    }
     loginBonusClaimedDays = 0; // 新しい周期のはじまり(完了数は7日目の受け取り時に記録済み)
   }
   setupLoginBonusModal(false);

@@ -473,10 +473,13 @@ function spendFishingBait(n = 1): boolean {
   if (baitCount + premium < count) return false;
   let rest = count;
   const usePremium = Math.min(premium, rest);
+  // 2026/12/25修正(周AP): 倍率フラグは投げるたびに上書きする。以前は
+  // とくせいえさを使ったときだけ true にしていたため、迷路・海上で中断した
+  // 投げの倍率が残り、次に通常えさで投げてもレア倍率が無料で付いていた。
+  lastCastPremiumBait = usePremium > 0;
   if (usePremium > 0) {
     consumables.premiumBait = premium - usePremium;
     rest -= usePremium;
-    lastCastPremiumBait = true;
   }
   if (rest > 0) {
     baitCount -= rest;
@@ -496,6 +499,11 @@ function consumePremiumBaitRareMult(): number {
   lastCastPremiumBait = false;
   return (typeof PREMIUM_BAIT_RARE_MULT === 'number') ? PREMIUM_BAIT_RARE_MULT : 1.8;
 }
+/** 中断した投げのとくせいえさ倍率を持ち越さない(迷路・海上の片付けから呼ぶ) */
+function clearLastCastPremiumBait(): void {
+  lastCastPremiumBait = false;
+}
+window.clearLastCastPremiumBait = clearLastCastPremiumBait;
 /** えさ(通常+とくせい)が1こ以上あるか。投げられるかの判定はこれで見る */
 function hasAnyFishingBait(): boolean {
   const premium = (typeof consumables !== 'undefined') ? Math.max(0, Math.floor(consumables.premiumBait || 0)) : 0;
@@ -2307,9 +2315,10 @@ function startFishing() {
 function triggerFishingBite(rod: any) {
   if (fishingState !== 'waiting') return; // 途中でリセットされていたら何もしない
   if (!islandOverlayOpen) {
-    // 島を離れてしまっていた場合は、リングを他画面に割り込ませず静かに逃がす
-    fishingState = 'idle';
-    window.fishingState = fishingState;
+    // 島を離れてしまっていた場合は、リングを他画面に割り込ませず静かに逃がす。
+    // 2026/12/25修正(周AP): idle に戻すだけだと竿・ウキ・倍率フラグが残るため、
+    // 中断と同じ片付けを通す(えさは消費済みのまま戻さない)。
+    cancelFishing();
     return;
   }
   if (isIslandMenuOpen()) {
@@ -2518,7 +2527,10 @@ function updateFishingProximity() {
     } else if (!hasAnyFishingBait()) {
       fishingTalkHintEl.textContent = 'えさが ない（どうぐやで 買えるよ）';
     } else {
-      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ）`;
+      // 2026/12/25修正(周AP): とくせいえさだけ持っているとき「えさ0こ」と
+      // 出ながら釣れる食い違いをなくす(リング側の表示とそろえる)。
+      const premiumBaitCount = (typeof consumables !== 'undefined') ? Math.max(0, Math.floor(consumables.premiumBait || 0)) : 0;
+      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ${premiumBaitCount > 0 ? `・とくせい${premiumBaitCount}こ` : ''}）`;
     }
   }
 

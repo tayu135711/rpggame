@@ -23,7 +23,9 @@ check('全問正解時にステージ別の未受け取り印を保存する',
   corridor.includes('corridorRewardPendingStage')
   && corridor.includes('markCorridorRewardPending(shrineStageNo)'));
 check('箱を受け取ったら未受け取り印を消して保存する',
-  corridor.includes('clearCorridorRewardPending(shrineStageNo)'));
+  // 周AP: 印消しは保存せず付与側の保存に同時に入れる形へ変更(二重付与防止)
+  corridor.includes('clearCorridorRewardPending(shrineStageNo, false)')
+  && corridor.includes('grantCorridorReward(rollCorridorReward())'));
 check('回廊へ入り直したら扉と箱を復元する',
   maze.includes('restoreCorridorRewardPending(stageNo)')
   || corridor.includes('restoreCorridorRewardPending'));

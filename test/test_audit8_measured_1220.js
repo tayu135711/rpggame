@@ -36,9 +36,9 @@ ok(food.includes('depth: def.visualSize[2], bottom: 0, centerX: 0'), '補正後�
 
 /* measuredSize 経路 */
 // 旧3D棚削除(2026-12-20): 冷蔵庫棚のmeasuredSize確認は対象外
-ok(dex.includes('measuredViewer'), '図鑑3DビューアがmeasuredSize優先');
-ok(party.includes('measuredIcon'), 'アイコン撮影がmeasuredSize優先');
-ok(party.includes('measuredPortrait'), 'ポートレートがmeasuredSize優先');
+ok(dex.includes('loop20: 本体だけの箱'), '図鑑3Dビューアが本体箱基準(loop20)');
+ok((party.match(/loop20: 本体だけの箱/g)||[]).length>=3, 'アイコン撮影が本体箱基準(loop20)');
+ok(party.includes('equipmentBodyLocalBox(model)'), 'ポートレートが本体箱基準(loop20)');
 ok(party.includes('measuredPhoto'), '集合写真がmeasuredSize優先');
 ok(party.includes('measuredFollow'), '追従半径がmeasuredSize優先');
 ok(common.includes('measuredEquip'), '装備・オーラの本体箱がmeasuredSize優先');

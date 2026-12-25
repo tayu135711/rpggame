@@ -337,7 +337,7 @@ function buildDrawnAllySkill(
     return {
       role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.06,
       buffTurns: 2, target: 'all', mpCost: 10, effectElement,
-      motion: 'buff', desc: 'いろんな色の力で、味方全員を2ターン応援する',
+      motion: 'buff', desc: 'いろんな色の力で、味方全員のこうげきりょくと会心率を2ターン上げる', // 2026/12/25修正(周AL): atkBuff+critBuffなのに「応援する」だけだった
     };
   }
   if (aspect >= 1.3) {
@@ -460,7 +460,7 @@ function buildDrawnAllySkillByEffect(
       return {
         role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.06,
         buffTurns: 2, target: 'all', mpCost: 10, effectElement,
-        motion: 'buff', desc: 'いろんな色の力で、味方全員を2ターン応援する',
+        motion: 'buff', desc: 'いろんな色の力で、味方全員のこうげきりょくと会心率を2ターン上げる', // 2026/12/25修正(周AL): atkBuff+critBuffなのに「応援する」だけだった
       };
     case 'debuff':
       if (strokeCount >= 4) {

@@ -12121,12 +12121,17 @@ window.openPairReplyChoice = openPairReplyChoice;
 function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: number): void {
   const opt = ((def && def.options) || [])[optIdx];
   if (!opt) return;
-  const flags = getPairStoryFlags();
-  flags[getPairFlagKey(stageNo, pairIdx)] = true;
-  if (typeof saveGame === 'function') saveGame(false);
   const reaction = opt.reaction || [];
   const reward = opt.reward || null;
-  const afterReaction = () => { applyPairReward(reward); };
+  // 2026/12/25修正(周AK): 見たフラグを先に保存すると、反応セリフ中の
+  // 再読み込みで報酬だけ消えて二度と受け取れなかった。報酬を渡す
+  // 直前にフラグを立てる(途中で閉じたら未見のままやり直せる)。
+  const afterReaction = () => {
+    const flags = getPairStoryFlags();
+    flags[getPairFlagKey(stageNo, pairIdx)] = true;
+    applyPairReward(reward);
+    if (typeof saveGame === 'function') saveGame(false);
+  };
   if (typeof window.showDialogue === 'function' && reaction.length) {
     window.showDialogue(reaction, afterReaction);
   } else {

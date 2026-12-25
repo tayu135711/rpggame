@@ -45,7 +45,7 @@ const block = at > 0 ? css.slice(at) : '';
   check('2 付け替え直後だけ印を付け.25秒で入れる',
     dex.includes('function renderDenpaSignatureBox(fighter: Fighter, justChanged = false)')
     && dex.includes("denpa-signature-current${justChanged ? ' just-changed' : ''}")
-    && dex.includes('renderDenpaSignatureBox(fighter, true);')
+    && dex.includes('renderDenpaSignatureBox(fighter, changed);') // 周BO追随: 成立したときだけ印を付ける形(付け替え直後だけ、は不変)
     && block.includes('.denpa-signature-current.just-changed {\n  animation: field-badge-in .25s ease-out;'));
   check('2 詳細を開いただけでは再生せず、装備判定・セーブは不変',
     // loop54島追随: 詳細表示の直後にレベルアップ連続表示・プレゼント印の後始末が入った

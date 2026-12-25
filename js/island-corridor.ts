@@ -144,17 +144,53 @@ function resetCorridorRewardState(): void {
 }
 window.resetCorridorRewardState = resetCorridorRewardState;
 
+/**
+ * 未受け取りのごほうび箱の印(2026/12/25 周AJ)。
+ * 全問正解後に箱を選ぶ前に離脱・再読み込みすると、コインだけ残って
+ * 箱報酬が消えていた。ステージ別の印を storyFlags に残し、同じ回廊へ
+ * 入り直したときに扉と箱を復元する(セーブ形式は変えない)。
+ */
+function corridorRewardPendingKey(stageNo: number | null): string {
+  return `corridorRewardPendingStage${stageNo}`;
+}
+function markCorridorRewardPending(stageNo: number | null): void {
+  if (stageNo === null || typeof storyFlags === 'undefined') return;
+  storyFlags[corridorRewardPendingKey(stageNo)] = true;
+}
+function clearCorridorRewardPending(stageNo: number | null): void {
+  if (stageNo === null || typeof storyFlags === 'undefined') return;
+  delete storyFlags[corridorRewardPendingKey(stageNo)];
+  if (typeof saveGame === 'function') saveGame(false);
+}
+function hasCorridorRewardPending(stageNo: number | null): boolean {
+  return stageNo !== null && typeof storyFlags !== 'undefined'
+    && !!storyFlags[corridorRewardPendingKey(stageNo)];
+}
+window.hasCorridorRewardPending = hasCorridorRewardPending;
+
 /** 全問正解の結果を閉じたあと: 奥の扉を開け、箱を置いて歩いてもらう */
-function beginCorridorRewardDoor(): void {
+function beginCorridorRewardDoor(restored: boolean = false): void {
   corridorRewardPhase = 'door';
   const w: any = window as any;
   if (typeof w.openShrineDoor === 'function') w.openShrineDoor();
   if (typeof w.spawnCorridorRewardBoxes === 'function') w.spawnCorridorRewardBoxes();
   if (typeof showToast === 'function') {
-    showToast('奥の扉が開いた！ まっすぐ進んで 箱を1つ選ぼう');
+    showToast(restored
+      ? 'まだ受け取っていない ごほうび箱があるよ。まっすぐ進んで 箱を1つ選ぼう'
+      : '奥の扉が開いた！ まっすぐ進んで 箱を1つ選ぼう');
   }
 }
 window.beginCorridorRewardDoor = beginCorridorRewardDoor;
+
+/** 回廊へ入り直したとき、未受け取りの箱があれば扉と箱を復元する */
+function restoreCorridorRewardPending(stageNo: number): boolean {
+  if (!hasCorridorRewardPending(stageNo)) return false;
+  shrineStageNo = stageNo;
+  if (typeof shineShrineHonden === 'function') shineShrineHonden();
+  beginCorridorRewardDoor(true);
+  return true;
+}
+window.restoreCorridorRewardPending = restoreCorridorRewardPending;
 
 /** 箱に近づいたら選択モーダルを開く(maze-generate.ts の近接判定から呼ばれる) */
 function openCorridorRewardBoxes(): void {
@@ -182,6 +218,8 @@ function chooseCorridorRewardBox(size: string): void {
   if (typeof w.openCorridorRewardBoxLid === 'function') w.openCorridorRewardBoxLid(size);
   if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   const granted = grantCorridorReward(rollCorridorReward());
+  // 受け取った時点で未受け取り印を消す(演出中に閉じても二重に受け取れない)
+  clearCorridorRewardPending(shrineStageNo);
   if (granted.isStar5) {
     playCorridorStar5Effect(() => showCorridorRewardResult(granted));
   } else {
@@ -276,7 +314,10 @@ function showCorridorRewardResult(granted: CorridorRewardGranted): void {
   title.textContent = granted.title;
   body.innerHTML = granted.bodyHtml;
   modal.style.display = 'flex';
+  let shrineResultClosed = false;
   closeBtn.onclick = () => {
+    if (shrineResultClosed) return;
+    shrineResultClosed = true;
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
     document.body.classList.remove('dialogue-active');
@@ -358,8 +399,10 @@ function corridorGuideFinish(): void {
  * nullを返すことがあり、3問そろわないまま最後の鳥居で無言終了するバグがあったため、
  * 3問そろうまで(最大10回まで)重複除外を緩めながらリトライするようにした。
  */
+let shrineQuizFinished = false;
 function initShrineQuizzes(stageNo: number) {
   shrineStageNo = stageNo;
+  shrineQuizFinished = false;
   shrineAnswers = [];
   const usedTitles = new Set<string>();
   shrineQuizzes = [];
@@ -500,6 +543,9 @@ function openShrineQuiz(questionIdx: number) {
 window.openShrineQuiz = openShrineQuiz;
 
 function finishShrineQuiz() {
+  // 2026/12/25修正(周AJ): 結果確定が重なって届いてもコインを二重に渡さない
+  if (shrineQuizFinished) return;
+  shrineQuizFinished = true;
   const correctCount = shrineAnswers.filter(Boolean).length;
   // 2026/12/04 是正(判断バッチ): クリア扱いは「1問以上正解」のときだけにする。
   // 以前は0問正解でもクリア記録(clearedCorridors)が付き、最低30コインがもらえて
@@ -510,6 +556,8 @@ function finishShrineQuiz() {
   if (typeof saveGame === 'function') saveGame(false);
 
   if (correctCount === 3) {
+    // 箱を選ぶ前に離脱・再読み込みしても報酬が消えないよう先に印を残す
+    markCorridorRewardPending(shrineStageNo);
     coins += 200; // 2026/12/16: 報酬を少し良く
     if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(200);
     updateCurrencyUI();
@@ -565,7 +613,10 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   }
 
   modal.style.display = 'flex';
+  let shrineResultClosed = false;
   closeBtn.onclick = () => {
+    if (shrineResultClosed) return;
+    shrineResultClosed = true;
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除

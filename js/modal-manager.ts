@@ -447,7 +447,7 @@ function isAnyModalOpen(): boolean {
 // コード生成で .modal-overlay クラスが無く、共通検出から漏れて表示中も
 // フィールド時間が進んでいた。IDで走査対象へ載せる(見た目のCSSは
 // インライン指定のまま変えないためクラスは付けない)。
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #nutrition-trial-overlay';
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
@@ -455,11 +455,6 @@ function isOverlayElementVisible(el: Element): boolean {
   if (e.hidden) return false;
   if (e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show')) return true;
   if (e.style.display === 'none') return false;
-  // 2026/12/17 修正(夜間点検): イベント106のオーバーレイは開いている間だけ
-  // DOMに存在し、表示はCSS(.nutrition-trial-overlay{display:flex})で決まる。
-  // inline display が空のため走査対象へ載せただけでは「見えていない」判定になり、
-  // 裏の島が動き続けていた。存在していれば表示中として扱う。
-  if (e.id === 'nutrition-trial-overlay') return true;
   // 2026/12/08 追加(重なり不具合): hidden属性の付け外しで開閉するモーダル
   // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
   // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
@@ -600,19 +595,6 @@ function closeAllVisibleOverlays(): number {
     // 残るため、自身の閉じ経路(ラッシュ中は中断)を通す。
     if (e.id === 'market-stall-modal' && typeof (window as any).closeMarketStallModal === 'function') {
       (window as any).closeMarketStallModal();
-      closed++;
-      continue;
-    }
-    // イベント106は display を直接消すと、キー入力リスナー・rAF・獲得台帳の
-    // 片付けが残り、次に開けなくなる。必ず「やめて島にもどる」と同じ閉じ経路を通す。
-    if (e.id === 'nutrition-trial-overlay') {
-      const quitBtn = e.querySelector<HTMLElement>('[data-nt-action="quit"]');
-      if (quitBtn) quitBtn.click();
-      else if (typeof (window as any).closeNutritionTrialEvent === 'function') {
-        (window as any).closeNutritionTrialEvent(false);
-      } else {
-        e.style.display = 'none';
-      }
       closed++;
       continue;
     }
@@ -858,7 +840,7 @@ function initModalFocusManagement(): void {
             el.querySelectorAll(FOCUS_SCOPE_SELECTOR).forEach((child) => added.push(child as HTMLElement));
             for (const scope of added) {
               registerFocusScope(scope);
-              // 追加された時点で見えているもの(イベント106・引き継ぎ等)は開いた扱い
+              // 追加された時点で見えているもの(引き継ぎ等)は開いた扱い
               if (isFocusScopeVisible(scope)) {
                 focusScopeWasVisible.set(scope, true);
                 handleFocusScopeOpened(scope);

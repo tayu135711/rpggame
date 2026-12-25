@@ -20490,38 +20490,6 @@ body .ally-card.compact {
 @keyframes ship-fx-spark{from{opacity:.35;transform:scale(.9)}to{opacity:1;transform:scale(1.15)}}
 @media (prefers-reduced-motion: reduce){.ship-fx-mechanic,.ship-fx-sparks{animation:none}}
 
-/* イベント106「証拠で解く栄養村」(2026/12/17 追加): 一画面一機能・スクロールなし */
-.nutrition-trial-overlay { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 5); display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(10,6,16,.72); }
-.nutrition-trial-box { width: min(760px, 96vw); max-height: 96vh; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 3px solid var(--c-amber-300); border-radius: 14px; background: rgb(42,31,51); color: rgb(255,255,255); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
-.nutrition-trial-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.nutrition-trial-title { font-size: clamp(16px, 3.4vh, 22px); font-weight: 800; color: var(--c-amber-300); }
-.nutrition-trial-quit { flex: none; min-height: 40px; padding: 6px 12px; border: 2px solid rgba(255,255,255,.45); border-radius: 999px; background: transparent; color: rgb(255,255,255); font-size: 13px; cursor: pointer; }
-.nutrition-trial-body { display: flex; flex-direction: column; gap: 7px; min-height: 0; }
-.nutrition-trial-lead { margin: 0; font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
-.nutrition-trial-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
-.nutrition-trial-row.lie { background: rgba(255,120,120,.16); border: 1px solid rgba(255,150,150,.55); }
-.nutrition-trial-who { flex: none; min-width: 7.5em; font-weight: 800; color: rgb(255,233,168); }
-.nutrition-trial-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.nutrition-trial-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px; border: 2px solid rgba(255,212,71,.55); border-radius: 12px; background: rgba(255,255,255,.07); color: rgb(255,255,255); cursor: pointer; font-size: clamp(12px, 2.4vh, 15px); line-height: 1.4; }
-.nutrition-trial-card.got { border-color: rgb(139,224,139); background: rgba(120,220,120,.13); }
-.nutrition-trial-card-spot { font-weight: 800; color: var(--c-amber-300); }
-.nutrition-trial-card-name { font-weight: 800; }
-.nutrition-trial-note { margin: 0; padding: 7px 10px; border-radius: 10px; background: rgba(255,212,71,.16); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.45; }
-.nutrition-trial-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.nutrition-trial-choice { padding: 10px; border: 2px solid var(--c-amber-300); border-radius: 12px; background: rgba(255,212,71,.14); color: rgb(255,255,255); font-size: clamp(13px, 2.6vh, 16px); font-weight: 700; cursor: pointer; }
-.nutrition-trial-rewards { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px; border-radius: 10px; background: rgba(120,220,120,.15); font-size: clamp(13px, 2.6vh, 16px); font-weight: 700; }
-.nutrition-trial-foot { display: flex; justify-content: center; }
-.nutrition-trial-main-btn { padding: 10px 26px; border: 2px solid var(--c-amber-300); border-radius: 999px; background: var(--c-amber-300); color: rgb(58,42,16); font-size: clamp(14px, 2.8vh, 17px); font-weight: 800; cursor: pointer; }
-.nutrition-trial-main-btn:disabled { background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.3); color: rgba(255,255,255,.65); cursor: default; }
-@media (max-height: 420px) {
-  .nutrition-trial-box { padding: 10px 12px; gap: 6px; }
-  .nutrition-trial-row, .nutrition-trial-note { padding: 5px 9px; }
-  .nutrition-trial-card { padding: 6px 9px; line-height: 1.32; }
-  .nutrition-trial-body { gap: 5px; }
-  .nutrition-trial-choice { padding: 8px; }
-  .nutrition-trial-main-btn { padding: 8px 22px; }
-}
-
 /* 船UI一画面化 (2026/12/17 撮影確認): スクロールなしで全部見えるよう詰める */
 #ship-parts-stage{min-height:190px;max-height:36dvh}
 #ship-parts-box{overflow-y:hidden}
@@ -20535,94 +20503,6 @@ body .ally-card.compact {
   .ship-part-cards{max-height:30dvh;overflow-y:auto}
   .ship-flag-grid{max-height:30dvh;overflow-y:auto}
 }
-/* イベント106 突きつけ場面(2026/12/17 追加): 集会所で向かい合う議論の構図。
-   左があなた(手前)、右がうわさ好きの村人。吹き出しの名前と明るさで話し手を示す。 */
-.nt-court { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 40px 14px 8px; border-radius: 12px; overflow: hidden;
-  background: linear-gradient(180deg, rgb(84,60,96) 0%, rgb(64,44,78) 58%, rgb(110,74,44) 58.5%, rgb(88,58,34) 100%); }
-.nt-court-banner { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); padding: 2px 18px; border-radius: 999px;
-  background: rgba(42,31,51,.85); border: 1px solid var(--c-amber-300); color: rgb(255,233,168);
-  font-size: clamp(12px, 2.4vh, 15px); font-weight: 800; letter-spacing: .2em; white-space: nowrap; }
-.nt-bubbles { display: flex; gap: 10px; align-items: flex-start; }
-.nt-bubble { position: relative; flex: 1 1 0; display: flex; flex-direction: column; gap: 2px; padding: 8px 11px; border-radius: 12px;
-  background: rgb(255,252,240); color: rgb(58,42,16); font-size: clamp(13px, 2.6vh, 16px); line-height: 1.4; opacity: .78; }
-.nt-bubble::after { content: ''; position: absolute; bottom: -9px; border: 6px solid transparent; border-top-color: rgb(255,252,240); border-bottom: 0; }
-.nt-bubble.you::after { left: 34px; }
-.nt-bubble.villager::after { right: 34px; }
-.nt-bubble.active { opacity: 1; outline: 3px solid var(--c-amber-300); }
-.nt-bubble-who { font-size: .82em; font-weight: 800; }
-.nt-bubble.you .nt-bubble-who { color: rgb(30,110,120); }
-.nt-bubble.villager .nt-bubble-who { color: rgb(180,84,32); }
-.nt-stands { display: flex; justify-content: space-between; align-items: flex-end; padding: 12px 4% 0; }
-.nt-person { display: flex; flex-direction: column; align-items: center; opacity: .82; }
-.nt-person.active { opacity: 1; }
-.nt-person.you { transform: scale(1.12); transform-origin: bottom left; }
-.nt-head { position: relative; width: clamp(44px, 9vh, 64px); height: clamp(44px, 9vh, 64px); border-radius: 50%;
-  background: rgb(255,214,178); border: 2px solid rgba(58,42,16,.35); }
-.nt-person.you .nt-head { background: rgb(240,196,160); }
-.nt-cap { position: absolute; top: -6px; left: 6%; right: 6%; height: 42%; border-radius: 999px 999px 8px 8px; background: rgb(46,140,150); }
-.nt-hat { position: absolute; top: -8px; left: -14%; right: -14%; height: 30%; border-radius: 999px; background: rgb(214,120,60); }
-.nt-hat::before { content: ''; position: absolute; bottom: 55%; left: 22%; right: 22%; height: 130%; border-radius: 999px 999px 6px 6px; background: rgb(190,100,46); }
-.nt-body { width: clamp(64px, 13vh, 92px); height: clamp(34px, 7vh, 52px); margin-top: -6px;
-  clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%); }
-.nt-person.you .nt-body { background: rgb(46,140,150); }
-.nt-person.villager .nt-body { background: rgb(214,120,60); }
-.nt-nameplate { margin-top: 5px; padding: 2px 12px; border-radius: 6px; background: rgb(42,31,51); border: 1px solid rgba(255,255,255,.4);
-  color: rgb(255,255,255); font-size: clamp(12px, 2.4vh, 14px); font-weight: 800; white-space: nowrap; }
-.nt-person.active .nt-nameplate { border-color: var(--c-amber-300); color: rgb(255,233,168); }
-@keyframes nt-shake-anim {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(calc(var(--nt-shake, 6px) * -1)); }
-  55% { transform: translateX(var(--nt-shake, 6px)); }
-  80% { transform: translateX(calc(var(--nt-shake, 6px) * -.4)); }
-}
-.nutrition-trial-box.nt-shaking { animation: nt-shake-anim .32s ease; }
-@media (prefers-reduced-motion: reduce) {
-  .nutrition-trial-box.nt-shaking { animation: none; }
-}
-@media (max-height: 420px) {
-  .nt-court { padding: 34px 10px 6px; gap: 2px; }
-  .nt-bubble { padding: 6px 9px; font-size: 12.5px; }
-  .nt-stands { padding-top: 9px; }
-  .nt-head { width: 38px; height: 38px; }
-  .nt-body { width: 56px; height: 28px; }
-  .nt-nameplate { margin-top: 3px; padding: 1px 9px; font-size: 12px; }
-}
-
-/* 村人はこちら向き(目つき)、あなたは後ろ姿寄りで顔を出さない */
-.nt-person.villager .nt-head::before { content: ''; position: absolute; top: 52%; left: 30%;
-  width: 7px; height: 7px; border-radius: 50%; background: rgb(58,42,16);
-  box-shadow: calc(clamp(44px, 9vh, 64px) * .34) 0 0 rgb(58,42,16); }
-.nt-person.villager .nt-head::after { content: ''; position: absolute; top: 72%; left: 42%; right: 42%;
-  height: 3px; border-radius: 999px; background: rgba(58,42,16,.65); }
-@media (max-height: 420px) {
-  .nutrition-trial-box { gap: 5px; padding: 9px 12px; }
-  .nt-court { padding: 30px 10px 5px; }
-  .nt-bubble { padding: 5px 9px; font-size: 12px; line-height: 1.35; }
-  .nt-stands { padding-top: 7px; }
-  .nt-head { width: 34px; height: 34px; }
-  .nt-body { width: 50px; height: 24px; }
-  .nt-nameplate { margin-top: 2px; padding: 0 8px; font-size: 12px; }
-  .nutrition-trial-lead { margin: 2px 0; }
-}
-
-/* イベント106 証拠品イラスト(2026/12/17 追加) */
-.nt-evidence-icon { flex: none; width: clamp(38px, 7vh, 52px); height: clamp(38px, 7vh, 52px); }
-.nutrition-trial-card { flex-direction: row; align-items: center; gap: 10px; }
-.nt-card-texts { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.nutrition-trial-choice { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.nutrition-trial-choice .nt-evidence-icon { width: clamp(28px, 5vh, 38px); height: clamp(28px, 5vh, 38px); }
-.nt-presented { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 2;
-  display: flex; align-items: center; gap: 7px; padding: 4px 14px 4px 6px; border-radius: 999px;
-  background: rgb(255,252,240); border: 2.5px solid var(--c-amber-300); color: rgb(58,42,16);
-  font-weight: 800; font-size: clamp(13px, 2.6vh, 16px); white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
-.nt-presented .nt-evidence-icon { width: clamp(30px, 5.5vh, 42px); height: clamp(30px, 5.5vh, 42px); }
-@media (max-height: 420px) {
-  .nt-evidence-icon { width: 34px; height: 34px; }
-  .nutrition-trial-choice .nt-evidence-icon { width: 26px; height: 26px; }
-  .nt-presented { bottom: 5px; padding: 2px 11px 2px 4px; font-size: 13px; }
-  .nt-presented .nt-evidence-icon { width: 28px; height: 28px; }
-}
-
 /* 2026/12/17 追加(要望): スクロールしないと全部見れない画面をなくす。
    見た目選択は開始ボタンを下部に固定して常に見せ、本体を詰める。
    島メニューは項目を2列に並べて一画面に収める。
@@ -20727,102 +20607,6 @@ body .ally-card.compact {
 #island-menu-dropdown-panel .btn { min-height: 40px; }
 .island-menu-now-label { display: inline; margin-right: 6px; }
 .island-menu-now strong { display: inline; }
-/* イベント106 3幕本編(2026/12/17 追加): 導入のプリンと、くわしく聞く */
-.nt-intro { display: flex; align-items: center; gap: 16px; }
-.nt-pudding { position: relative; flex: none; width: clamp(84px, 16vh, 120px); height: clamp(72px, 14vh, 104px);
-  background: linear-gradient(180deg, rgb(250,220,150), rgb(245,200,110));
-  clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%); border-radius: 0 0 18px 18px; }
-.nt-pudding-caramel { position: absolute; top: 0; left: 8%; right: 8%; height: 26%;
-  background: rgb(170,95,40); border-radius: 0 0 50% 50%; }
-.nt-pudding-face { position: absolute; top: 44%; left: 0; right: 0; display: flex; justify-content: center; gap: 22%; }
-.nt-pudding-face span { width: 9px; height: 9px; border-radius: 50%; background: rgb(90,55,25); }
-.nt-pudding-mouth { position: absolute; top: 64%; left: 42%; right: 42%; height: 4px; border-radius: 999px; background: rgba(90,55,25,.7); }
-button.nt-testimony { width: 100%; min-height: 40px; text-align: left; font: inherit; color: inherit; cursor: pointer; }
-.nt-detail-mark { flex: none; margin-left: auto; padding: 1px 9px; border-radius: 999px;
-  border: 1px solid var(--c-amber-300); color: rgb(255,233,168); font-size: 12px; font-weight: 800; white-space: nowrap; }
-.nutrition-trial-grid > :nth-child(3):last-child,
-.nutrition-trial-choices > :nth-child(3):last-child { grid-column: span 2; }
-@media (max-height: 420px) {
-  .nt-intro { gap: 10px; }
-  .nt-pudding { width: 72px; height: 62px; }
-}
-@media (max-height: 420px) {
-  .nutrition-trial-choice { padding: 5px 8px; }
-  .nutrition-trial-choice .nt-evidence-icon { width: 22px; height: 22px; }
-  .nutrition-trial-choices { gap: 6px; }
-}
-
-/* イベント106 フィールド探索(2026/12/17 追加): 村を歩いて証拠を集める */
-.nt-field { position: relative; height: clamp(240px, 46vh, 340px); border-radius: 12px; overflow: hidden;
-  border: 2px solid rgba(255,255,255,.25); touch-action: none; cursor: pointer;
-  background:
-    linear-gradient(90deg, transparent 46%, rgb(196,164,110) 46%, rgb(196,164,110) 54%, transparent 54%),
-    linear-gradient(180deg, transparent 52%, rgb(196,164,110) 52%, rgb(196,164,110) 60%, transparent 60%),
-    linear-gradient(180deg, rgb(116,178,96), rgb(88,150,76)); }
-.nt-field-hall { position: absolute; left: 38%; top: 3%; width: 24%; height: 17%;
-  background: linear-gradient(180deg, rgb(150,90,60) 0 34%, rgb(250,238,210) 34% 100%);
-  border: 2px solid rgb(110,70,40); border-radius: 6px 6px 3px 3px;
-  display: flex; align-items: flex-end; justify-content: center; }
-.nt-field-hall span { padding: 0 10px; margin-bottom: 3px; border-radius: 999px;
-  background: rgb(42,31,51); color: rgb(255,233,168); font-size: 12.5px; font-weight: 800; white-space: nowrap; }
-.nt-field.hall-ready .nt-field-hall { outline: 3px solid var(--c-amber-300); }
-.nt-field-house { position: absolute; width: 12%; height: 16%; border-radius: 5px;
-  background: linear-gradient(180deg, rgb(170,80,60) 0 36%, rgb(245,230,200) 36% 100%);
-  border: 2px solid rgb(120,70,45); }
-.nt-field-house.h1 { left: 30%; top: 40%; }
-.nt-field-house.h2 { left: 58%; top: 40%; }
-.nt-field-tree { position: absolute; width: 34px; height: 34px; border-radius: 50%;
-  background: radial-gradient(circle at 38% 34%, rgb(120,200,100), rgb(60,130,60));
-  border: 2px solid rgb(45,105,50); transform: translate(-50%,-50%); }
-.nt-field-tree.t1 { left: 50%; top: 34%; }
-.nt-field-tree.t2 { left: 6%; top: 56%; }
-.nt-field-tree.t3 { left: 94%; top: 56%; }
-.nt-field-spot { position: absolute; transform: translate(-50%,-50%); display: flex; flex-direction: column;
-  align-items: center; gap: 1px; padding: 4px 8px; border-radius: 10px;
-  background: rgba(255,252,240,.92); border: 2px solid rgb(170,130,70); }
-.nt-field-spot .nt-evidence-icon { width: clamp(30px, 5.5vh, 42px); height: clamp(30px, 5.5vh, 42px); }
-.nt-field-spot-name { font-size: 12px; font-weight: 800; color: rgb(58,42,16); white-space: nowrap; }
-.nt-field-spot.got { opacity: .55; border-color: rgb(110,170,110); }
-.nt-field-spot.near { outline: 3px solid var(--c-amber-300); }
-.nt-field-player { position: absolute; width: 34px; height: 40px; transform: translate(-50%,-78%);
-  border-radius: 50% 50% 42% 42%; background: rgb(240,196,160); border: 2px solid rgba(58,42,16,.4); z-index: 3; }
-.nt-field-player::after { content: ''; position: absolute; left: 18%; right: 18%; bottom: -13px; height: 16px;
-  background: rgb(46,140,150); clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%); }
-.nt-field-player-cap { position: absolute; top: -5px; left: 8%; right: 8%; height: 42%;
-  border-radius: 999px 999px 8px 8px; background: rgb(46,140,150); }
-@keyframes nt-field-bob { 0%,100% { margin-top: 0; } 50% { margin-top: -4px; } }
-.nt-field-player.walking { animation: nt-field-bob .34s ease-in-out infinite; }
-/* 動きを減らす設定で止めるのは画面全体のゆれと大きなフラッシュだけ。
-   歩くキャラ単体の弾みは手応えになる動きなので reduced-motion でも残す。 */
-.nt-field-dpad { position: absolute; right: 10px; bottom: 10px; z-index: 4;
-  display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); }
-.nt-field-dpad button { border-radius: 10px; border: 2px solid rgba(42,31,51,.5);
-  background: rgba(255,252,240,.88); color: rgb(58,42,16); font-size: 15px; cursor: pointer; touch-action: none; }
-.nt-field-dpad [data-nt-dir="up"] { grid-area: 1 / 2; }
-.nt-field-dpad [data-nt-dir="left"] { grid-area: 2 / 1; }
-.nt-field-dpad [data-nt-dir="down"] { grid-area: 3 / 2; }
-.nt-field-dpad [data-nt-dir="right"] { grid-area: 2 / 3; }
-.nt-field-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.nt-field-hud { display: flex; gap: 4px; flex: none; }
-.nt-field-hud-item { opacity: .35; filter: grayscale(.7); }
-button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; background: none; border: none; cursor: pointer; }
-.nt-field-hud-item.got { opacity: 1; filter: none; }
-.nt-field-hud-item .nt-evidence-icon { width: 30px; height: 30px; }
-.nt-field-note { flex: 1 1 auto; min-width: 0; font-size: clamp(12.5px, 2.5vh, 15px); line-height: 1.35; }
-.nt-field-prompt { flex: none; }
-.nt-field-action { padding: 9px 18px; }
-.nt-field-guide { font-weight: 800; color: rgb(255,233,168); white-space: nowrap; }
-.nt-field-help { font-size: 12.5px; opacity: .85; }
-@media (max-height: 420px) {
-  .nt-field { height: 178px; }
-  .nt-field-dpad { grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); right: 6px; bottom: 6px; }
-  .nt-field-spot { padding: 2px 6px; }
-  .nt-field-spot .nt-evidence-icon { width: 26px; height: 26px; }
-  .nt-field-bar { min-height: 38px; gap: 7px; }
-  .nt-field-hud-item .nt-evidence-icon { width: 24px; height: 24px; }
-  .nt-field-action { padding: 7px 13px; }
-}
-
 /* 2026/12/17 修正(実機指摘): 見た目選択の下部固定バーが見た目カードと重なっていた。
    本体に下部余白を確保し、カードを詰めて一画面に収める。テキスト量も減らす */
 #appearance-box .appearance-body { padding-bottom: 64px; }
@@ -21873,64 +21657,6 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   .settings-save-subrow { margin-top: 4px; }
   .settings-save-grid .btn { padding-top: 2px; padding-bottom: 2px; }
 }
-/* イベント106 突きつけ3D(2026/12/20): 集会所で向かい合う三人称視点 */
-.nt-court-3d-wrap { position: relative; }
-.nt-court-3d { display: block; width: 100%; height: clamp(150px, 34vh, 260px); border-radius: 10px; }
-.nt-court-name { position: absolute; bottom: 8px; }
-.nt-court-name.you { left: 10px; }
-.nt-court-name.villager { right: 10px; }
-.nt-court-name.active { border-color: var(--c-amber-300); color: rgb(255,233,168); }
-
-/* イベント106 立ち絵と証拠カード(2026/12/20) */
-.nt-testimony-stage { display: flex; gap: 14px; align-items: flex-start; }
-.nt-testimony-portrait { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
-.nt-portrait { width: clamp(84px, 22vh, 130px); height: auto; }
-.nt-testimony-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.nt-evidence-found { display: flex; gap: 16px; align-items: center; }
-.nt-evidence-found-art .nt-evidence-icon { width: clamp(96px, 26vh, 150px); height: clamp(96px, 26vh, 150px); }
-.nt-evidence-found-name { font-size: clamp(17px, 3.4vh, 22px); font-weight: 800; color: rgb(255,233,168); margin: 0 0 6px; }
-.nt-evidence-found-line { font-size: clamp(13px, 2.6vh, 16px); margin: 0 0 6px; }
-@media (max-height: 420px) {
-  .nt-portrait { width: 72px; }
-  .nt-evidence-found-art .nt-evidence-icon { width: 84px; height: 84px; }
-}
-/* 家具選択のタブ（2026/12/19追加）: 種類ごとに分けて一画面で見える形にする */
-.decoration-picker-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 8px}
-.decoration-picker-tab{min-height:40px;padding:6px 12px;font-size:13px}
-.decoration-picker-tab.active{background:var(--ink);color:var(--cream)}
-
-/* イベント106 突きつけ全画面(2026/12/20 ユーザー指摘): 3D集会所を画面いっぱいに */
-.nutrition-trial-overlay:has(.nt-fullscreen) { padding: 0; background: rgb(10,6,16); }
-.nutrition-trial-box.nt-fullscreen { position: relative; width: 100vw; height: 100dvh; max-height: none; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
-.nt-fullscreen .nutrition-trial-head { position: absolute; top: 8px; left: 12px; right: 12px; z-index: 3; }
-.nt-fullscreen .nutrition-trial-title { text-shadow: 0 2px 6px rgba(0,0,0,.8); }
-.nt-fullscreen .nutrition-trial-body { position: absolute; inset: 0; }
-.nt-fullscreen .nt-court { position: absolute; inset: 0; padding: 0; border-radius: 0; background: none; }
-.nt-fullscreen .nt-court-3d-wrap { position: absolute; inset: 0; }
-.nt-fullscreen .nt-court-3d { width: 100%; height: 100%; border-radius: 0; }
-.nt-fullscreen .nt-bubbles { position: absolute; left: 12px; right: 12px; bottom: 178px; z-index: 2; }
-/* 2026/12/25修正(周Y): 突きつけた証拠の札が会話ふきだしに重なって
-   相手のセリフを隠していたため、題名の下へ移す。 */
-.nt-fullscreen .nt-presented { position: absolute; left: 50%; top: 52px; bottom: auto; transform: translateX(-50%); z-index: 2; }
-.nt-fullscreen .nutrition-trial-foot { position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 3; }
-.nt-fullscreen .nt-court-name { display: none; }
-/* 2026/12/25修正(周Y): 全画面化のとき、幕クリアの書き換え文と
-   解決時の報酬一覧が3D画面の裏に隠れて見えなくなっていた。
-   ふきだしとボタンの間の帯へ絶対配置して必ず見せる。 */
-.nt-fullscreen .nutrition-trial-body > .nutrition-trial-note,
-.nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards {
-  position: absolute; left: 12px; right: 12px; bottom: 76px; z-index: 3;
-  background: rgba(255, 248, 220, .94); color: var(--ink);
-  box-shadow: 0 4px 14px rgba(0,0,0,.35);
-}
-.nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards { background: rgba(226, 248, 220, .96); }
-@media (max-height: 420px) {
-  .nt-fullscreen .nt-bubbles { bottom: 150px; }
-  .nt-fullscreen .nt-presented { top: 44px; }
-  .nt-fullscreen .nutrition-trial-body > .nutrition-trial-note,
-  .nt-fullscreen .nutrition-trial-body > .nutrition-trial-rewards { bottom: 64px; }
-  .nt-fullscreen .nt-court-name { display: none; }
-}
 
 /* 2026/12/21 捕獲実習: 既存キャラ(ドーナツリング)の前後を「→」で見せる。
    左=いまの姿、右=弱った姿/弁当につめた姿。今の側だけ明るくする。 */
@@ -21995,16 +21721,6 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 @media (prefers-reduced-motion: reduce) {
   .capture-practice-figure { transition: none; }
 }
-
-/* イベント106 証拠集め3D探索(2026/12/21) */
-.nt-field-3d { padding: 0; overflow: hidden; }
-.nt-field-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-
-/* イベント106 ステージ制: 証拠集めも全画面ステージ(2026/12/21) */
-.nt-stage .nutrition-trial-lead { position: absolute; top: 52px; left: 12px; right: 12px; z-index: 3; text-shadow: 0 2px 6px rgba(0,0,0,.8); }
-.nt-stage .nt-field { position: absolute; inset: 0; height: 100%; border-radius: 0; }
-.nt-stage .nt-field-bar { position: absolute; left: 12px; right: 12px; bottom: 44px; z-index: 3; }
-.nt-stage .nutrition-trial-foot { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 3; }
 
 /* loop11: 短い横持ち帯の探索プレビューは全身が入るcontainを前景にし、
    同じ画像のぼかしcoverを背面に敷く(頭・足切り防止。PC表示は不変)。 */

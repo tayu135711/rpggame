@@ -114,6 +114,11 @@ function resetFieldAtmosphere() {
   scene.background.setHex(0x8fd0e8);
   hemi.intensity = 0.67;
   sun.intensity  = 0.55; // 旧: hemi 0.9 / sun 0.9
+  // 2026/12/25 修正(周BD・昼夜境界): 光の色も既定へ戻す。夜の色味が残ったまま
+  // 次の場面で雰囲気の「元」として取り直され、昼でも夜色が戻らなかった。
+  if (hemi.color) hemi.color.setHex(0xffffff);
+  if (hemi.groundColor) hemi.groundColor.setHex(0x556b2f);
+  if (sun.color) sun.color.setHex(0xfff6e0);
   // 2026/12/03 追加(dk): 雰囲気の「元」を捨てる。次の更新で初期値から取り直す。
   if (typeof window.invalidateFieldAtmosphereBase === 'function') window.invalidateFieldAtmosphereBase();
 }

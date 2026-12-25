@@ -71,7 +71,8 @@ check('回復役判定は実技解決を使う', main.includes('getFighterSkillI
 check('足りていれば出ない(noStrong/noHealerのときだけpush)',
   main.includes('if (noStrong && noHealer)') && main.includes('else if (noStrong)') && main.includes('else if (noHealer)'));
 check('村の子供(S12・13)にも明示', village.includes('VILLAGE_CHILD_LATE_PARTY')
-  && (village.match(/VILLAGE_CHILD_LATE_PARTY,/g) || []).length === 2
+  // 2026/12/25 周BF: クリア後の子供セリフにも残すため 2村×前後=4か所
+  && (village.match(/VILLAGE_CHILD_LATE_PARTY,/g) || []).length === 4
   && village.includes('再戦で捕まえたボスの仲間と、回復とくぎの子を連れていくと安心だよ'));
 
 console.log('--- 3. スマホ折り返し修正 ---');

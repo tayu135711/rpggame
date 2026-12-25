@@ -305,7 +305,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       VILLAGE_CHILD_LATE_PARTY,
       ...VILLAGE_CHILD_FRIDGE_LINES,
     ],
-    childClear: ['森が また 静かに なったよ。もう こわくない！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, ...VILLAGE_CHILD_FRIDGE_LINES],
+    childClear: ['森が また 静かに なったよ。もう こわくない！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, VILLAGE_CHILD_LATE_PARTY, ...VILLAGE_CHILD_FRIDGE_LINES],
     board: '不気味な森。……視線を 感じても、立ち止まらないこと。', boardClear: VILLAGE_BOARD_THANKS,
     keeper: {
       item: '……いらっしゃい。こんな森で 店を開けてる物好きは、うちくらいさ。',
@@ -336,7 +336,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       VILLAGE_CHILD_LATE_PARTY,
       ...VILLAGE_CHILD_FRIDGE_LINES,
     ],
-    childClear: ['胸のあたりが ぽかぽかするんだ。ありがとう。', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, ...VILLAGE_CHILD_FRIDGE_LINES],
+    childClear: ['胸のあたりが ぽかぽかするんだ。ありがとう。', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR, VILLAGE_CHILD_LATE_PARTY, ...VILLAGE_CHILD_FRIDGE_LINES],
     board: '記憶の祭壇は 北のゲートの先。……忘れたくないものを、思い浮かべて。',
     boardClear: '記憶は 消えなかった。広場の宝箱は、この村からの 贈り物です。',
     keeper: {
@@ -2098,6 +2098,9 @@ function resetVillageTown(): void {
   vtBasketExits = [];
   vtBusy = false;
   vtShopOpen = false;
+  // 2026/12/25 周BF: 待機更新へ未登録の店主が残ると、場面切替後に
+  // 破棄済みメッシュが次の場面の村人一覧へ入り続けるため、ここで消す
+  (window as any).vtPendingKeepers = [];
   vtHideHint();
   const shop = document.getElementById('village-shop-modal');
   if (shop) { shop.style.display = 'none'; shop.style.opacity = '0'; }

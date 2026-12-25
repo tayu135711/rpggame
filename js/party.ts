@@ -1044,7 +1044,12 @@ function refreshAssetPendingModels(): void {
     // 向き(村人・仲良し2人組・トレーナー)を失わない
     ['dialogueSpeakerNames', 'friendlyPairPartner', 'isFriendlyPairPartner',
       'friendlyPairStageNo', 'friendlyPairIdx', 'villagerIdlePhaseOffset',
-      'villagerHomeYaw', 'friendlyPairHomeYaw', 'trainerHomeYaw'].forEach(k => {
+      'villagerHomeYaw', 'friendlyPairHomeYaw', 'trainerHomeYaw',
+      // 2026/12/25 周BF: 会話中に素材が届いて姿が替わると、話しかけた
+      // 向きへの補間とトークアニメの基準姿勢が消え、浮き・傾きが残った
+      // まま待機へ戻らなかった。向き・姿勢の状態も外側へ引き継ぐ
+      'faceTargetYaw', 'dialogueTalkAnim', 'villagerWasTalking',
+      'villagerTiltBlendFrom', 'villagerTiltBlendElapsed'].forEach(k => {
       if (k in model.userData) preserved[k] = model.userData[k];
     });
     Object.assign(model.userData, fresh.userData, preserved);

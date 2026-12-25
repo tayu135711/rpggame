@@ -1,3 +1,4 @@
+
 # 素材ライセンス台帳
 
 外部素材・自作素材の出どころ・ライセンス・確認日を記録する台帳の入口。
@@ -48,7 +49,10 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - ライセンス：CC0 1.0 Universal（Public Domain Dedication）
 - 入手元URL：https://quaternius.itch.io/ultimate-platformer-pack
 - 確認日：2026-12-13（同梱 License.txt で確認。写しは
-  `images/models/food-monsters/License-Quaternius.txt`）
+  `images/models/food-monsters/License-Quaternius.txt`）。
+  2026-12-25に公式FAQ・ライセンスページと配布ページを再確認。
+  公式FAQでは各キットがCC0かQAL v1.0のどちらかとされているが、
+  本パックは同梱License.txtと配布ページの両方でCC0の根拠がある
 - 改変：大きさの調整など（modified）。形は変えていない。
   ニワトリ番長（chicken-blob）は鼠色だった体を唐揚げ色へ塗り替えた
   （2026-12-17）
@@ -164,8 +168,12 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
   （えびにぎり坊や・さけにぎり坊や・カビパン海賊、
   `images/models/food-glb/ebi-nigiri.glb` ほか）。
   ライセンス：ユーザーの申告では CC0（2026-12-17に素材と一緒に
-  申告を受けた。Quaterniusの現行ライセンスはQAL v1.0のため、
-  申告内容と確認日をここに記録する）。
+  申告を受けた）。2026-12-25に公式FAQ・ライセンスページを確認した。
+  公式FAQでは各キットがCC0かQAL v1.0のどちらかで、ライセンスは
+  キットページと同梱License.txtにある。本群は入手元キットと
+  同梱License.txt未確認のため、CC0ともQALとも確定できず、
+  ライセンスは不明として扱う。公開クレジットは根拠が確定するまで
+  変更せず、入手元の確認はkaniへ戻す判断待ちとする。
   入手元URL：ユーザーが持参したファイル
   （Ebi_Nigiri / Sushi_Nigiri / Bread、個別URLは未確認のため推測しない）。
   確認日 2026-12-17。
@@ -343,7 +351,7 @@ README・公開用README（`public/README.md`）の表記と食い違わせな�
 - 確認日：2026-12-08（規約確認。音楽の卵は2026-12-16確認。
   曲一覧と条件の詳細は `docs/music-credits.md`）
 - クレジット表記：BGM: MusMus（https://musmus.main.jp）／
-  創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／
+  BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／
   BGM: PeriTune（https://peritune.com/）／
   BGM: 音楽の卵（https://ontama-m.com/）（takai）
 

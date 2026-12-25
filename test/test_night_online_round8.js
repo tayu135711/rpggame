@@ -14,7 +14,8 @@ check('PvP leftの直後startを待つ猶予がある', room.includes('pvpLeftGr
 check('PvPメンテナンス1013案内がある', room.includes('1013') && room.includes('メンテナンス中です'));
 check('協力メンテナンス1013案内がある', coop.includes('1013') && coop.includes('メンテナンス中です'));
 check('協力ロビー復帰で準備解除を送る',
-  coop.includes("coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });\n    coopSession.readyFighters = {};"));
+  // 周AH: 決着後の印付きで送り、前戦の準備だけを消す(先に選び直した相手は残す)
+  coop.includes("coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName(), afterFinish: true });\n    coopClearReadyForRematch(coopSession);"));
 check('お知らせ取得失敗で読み込み固まりにならない',
   hub.includes("try { result = await onlineApi('GET', '/api/v1/announcements?includeImages=false'); }"));
 check('プレゼント取得失敗で読み込み固まりにならない',

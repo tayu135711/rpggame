@@ -279,6 +279,7 @@ function pvpReset(): void {
   if (pvpResult) pvpResult.hidden = true;
   if (pvpBgPanel) pvpBgPanel.hidden = true;
   pvpBgButton?.setAttribute('aria-expanded', 'false');
+  if (pvpBgButton) pvpBgButton.disabled = false;
 }
 
 function pvpClearTimeout(): void {
@@ -2546,6 +2547,8 @@ function pvpRetireBattle(): void {
 function pvpFinish(message: string, outcome?: PvpOutcome, skipWipeSe?: boolean): void {
   if (pvpFinished) return;
   pvpFinished = true;
+  // 周AH: 決着後は背景えらびを開けないようにする(押しても効かない表示を残さない)
+  if (pvpBgButton) pvpBgButton.disabled = true;
   pvpPresentationEpoch++;
   pvpClearTimeout();
   pvpStopTimerHud();
@@ -2603,6 +2606,8 @@ function pvpUnwrapEnvelope(message: unknown): unknown {
 }
 
 function pvpHandleMessage(data: string): void {
+  // 周AH: 決着・中断後に遅れて届いた通知で結果画面や状態を書き換えない
+  if (pvpFinished) return;
   // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
   if (data.startsWith('{"type":"rejected"')) {
     let code = 0;
@@ -2866,6 +2871,13 @@ function pvpOpen(): void {
   // 2026/12/08 追加(重なり不具合): 会話中は部屋コード対戦を開かない
   if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
   if (!pvpRequireVersus()) return;
+  // 周AH: 接続中・対戦中に開き直しても状態を初期化しない(接続だけ残って
+  // 「すでに部屋に入っています」で詰まる)。閉じた接続の残りだけ片付ける。
+  if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) {
+    pvpOverlay.hidden = false;
+    return;
+  }
+  pvpSocket = null;
   pvpReset();
   pvpSetStatus('部屋を作るか、友だちのコードを入力してください。');
   pvpOverlay.hidden = false;

@@ -1586,8 +1586,19 @@ if (status === 401) return 'セーブの自動保存を始めると使えます�
 return '登録できませんでした';
 }
 
+let onlineArenaRegisterInFlight = false;
 async function onlineRegisterArenaParty(): Promise<void> {
 if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); return; }
+// 周AH: 登録ボタンの二重押しで同じ編成を二重送信しない
+if (onlineArenaRegisterInFlight) return;
+onlineArenaRegisterInFlight = true;
+try {
+await onlineRegisterArenaPartyInner();
+} finally {
+onlineArenaRegisterInFlight = false;
+}
+}
+async function onlineRegisterArenaPartyInner(): Promise<void> {
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
 const seqAtStart = onlineArenaViewSeq;
@@ -2915,8 +2926,10 @@ fightBtn.type = 'button';
 fightBtn.className = 'btn arena-main-btn arena-fight-btn';
 fightBtn.textContent = '戦う';
 fightBtn.addEventListener('click', () => {
+fightBtn.disabled = true;
 onlineArenaRankBeforeBattle = onlineArenaMyRankCache;
 onlineBeginArenaBattle();
+if (!onlineArenaMatchId) fightBtn.disabled = false;
 });
 const backBtn = document.createElement('button');
 backBtn.type = 'button';
@@ -2952,10 +2965,27 @@ try { if (typeof (window as any).updateAllyHpList === 'function') (window as any
 try { if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel(); } catch (err) { /* noop */ }
 }
 
+/** 周AH: みんなと対戦が外から終わったとき(endBattle)の片付け。
+ * 勝敗が確定していない試合は記録せず、戦闘前HP・MPへ戻して編成差し替えを外す。
+ * 確定後の通常の終了では何もしない(結果処理が復元・表示まで担う)。 */
+function onlineArenaAbandonBattle(): void {
+if (onlineArenaResultDecided) return;
+if (!onlineArenaMatchId && !onlineArenaPreBattle && !(window as any).arenaBattleFighters) return;
+onlineArenaMatchId = null;
+onlineArenaOpponent = null;
+onlineArenaVsSummaryCache = null;
+onlineRestoreArenaPreBattle();
+}
+(window as any).onArenaBattleAbandoned = onlineArenaAbandonBattle;
+
 function onlineBeginArenaBattle(): void {
 if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 if (!onlineArenaOpponent) return;
+// 周AH: 「戦う」の二重押しで同じ試合を二重に始めない(戦闘前HPの控えも上書きしない)
+if (onlineArenaMatchId === onlineArenaOpponent.matchId) return;
+if (typeof (window as any).startBattle !== 'function') { showToast('対戦の準備ができていません。ゲームを再読み込みしてください'); return; }
 onlineArenaMatchId = onlineArenaOpponent.matchId;
+onlineArenaVsSummaryCache = null;
 onlineArenaResultDecided = false;
 onlineArenaOpponentName = onlineArenaOpponent.opponentName;
 const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
@@ -3100,6 +3130,9 @@ function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; re
 // 2026/12/15 修正(第3周): 結果表示まで来たら確定フラグの役目は終わり。
 // 残すと次の通常・協力・PvP戦闘でもリタイアできなくなっていた。
 onlineArenaResultDecided = false;
+// 周AH: 終わった相手の編成を残さない(もう一度対戦は新しい相手を探す)
+onlineArenaOpponent = null;
+onlineArenaVsSummaryCache = null;
 onlineArenaViewSeq++;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;

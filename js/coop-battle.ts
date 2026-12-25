@@ -2934,6 +2934,17 @@ function coopEnterBattleScreen(): void {
   s.rewardsGranted = false;
   s.finishHandled = false;
   s.exiting = false;
+  // 2026/12/25 修正(周AH): 前の戦闘の提出済み・コマンド・スタンプ・結果ターンを
+  // 再戦へ持ち越さない(開始直後の情報バーが全員「選択済み」に見え、ターン1の
+  // スタンプがボット反応へ再利用され、ホストの結果ターン判定も古い値だった)。
+  s.myCommands = {};
+  s.collectedCommands = {};
+  s.submittedOwners = new Set();
+  s.submittedOwnersAll = new Set();
+  s.lastStamp = null;
+  s.lastResultTurn = 0;
+  s.readyAfterFinish = new Set();
+  s.hasFinishedBattle = false;
   if (coopEl) coopEl.hidden = true;
   const islandEl = document.getElementById('island-overlay');
   if (islandEl) islandEl.style.display = 'none';
@@ -2946,6 +2957,9 @@ function coopEnterBattleScreen(): void {
 function coopExitBattleScreen(): void {
   const s = coopSession;
   if (s) s.exiting = true;
+  // 2026/12/25 修正(周AH): リタイア等で画面を閉じても制限時間タイマーが残り、
+  // ロビー復帰後や離脱直後に古いターン解決が走る余地があった。閉じたら止める。
+  if (s && s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
   (window as any).coopBattleExiting = true;
   coopHideBattleChrome();
   if (typeof (window as any).endBattle === 'function' && coopBattleStateNow()) {
@@ -3012,6 +3026,12 @@ interface CoopSession {
   disconnected: boolean;
   aborted: boolean;
   disconnectCode: number;
+  // 2026/12/25 追加(周AH): 決着後に再戦用へ届いた準備OKの持ち主。
+  // 結果画面からロビーへ戻るとき、前戦の準備だけを消してこれを残す。
+  readyAfterFinish?: Set<string>;
+  // 周AH: このセッションで一度決着したか。再戦ロビーからの準備・設定に
+  // 印を付け、まだ決着再生中の相手にも新しい準備として届けるため。
+  hasFinishedBattle?: boolean;
   // 2026/12/10 追加(ボット参戦): 部屋に呼んだボットと候補取得の状態。
   // bots は settings で全員へ配る(ホスト交代時に新しいホストが引き継ぐため)。
   bots: CoopBotSlot[];
@@ -3161,6 +3181,14 @@ function coopEnsureEl(): HTMLElement {
   return overlay;
 }
 
+/** ロビー表示用の選択状態を入口の初期状態へ戻す(セッション破棄経路で共通) */
+function coopResetLobbyGlobals(): void {
+  coopLobbySelectedFighter = null;
+  coopBotCandidatesOpen = false;
+  coopEntryScreen = 'boss';
+  coopLobbyTab = 'pick';
+}
+
 function coopClose(): void {
   if (coopSession) coopStopPing(coopSession);
   // 戦闘画面が開いている場合は、先に通常の戦闘終了処理で閉じて表示用状態を戻す
@@ -3170,10 +3198,7 @@ function coopClose(): void {
   }
   if (coopSession && coopSession.timer !== null) window.clearInterval(coopSession.timer);
   coopSession = null;
-  coopLobbySelectedFighter = null;
-  coopBotCandidatesOpen = false;
-  coopEntryScreen = 'boss';
-  coopLobbyTab = 'pick';
+  coopResetLobbyGlobals();
   if (coopEl) coopEl.hidden = true;
 }
 
@@ -3447,7 +3472,7 @@ function coopClearMyReady(): void {
   delete s.readyFighters[s.myId];
   if (s.readyAvailable) delete s.readyAvailable[s.myId];
   coopLobbySelectedFighter = null;
-  coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });
+  coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName(), afterFinish: !!s.hasFinishedBattle && !s.started });
 }
 
 function coopRenderLobby(): void {
@@ -3951,12 +3976,14 @@ function coopMyFighters(): any[] {
 
 function coopSetReady(fighters: any[]): void {
   if (!coopSession) return;
+  // 周AH: 戦闘中の準備変更は受け付けない(決着後の再戦準備はロビー復帰後に行う)
+  if (coopSession.started && !(coopSession.state && coopSession.state.finished)) return;
   const capped = fighters.slice(0, coopMaxFightersPerMember(coopSession.format));
   const snapshots = coopApplySnapshotBudget(capped.map((f) => coopFighterSnapshot(f, coopSession!.myId)));
   coopSession.readyFighters[coopSession.myId] = snapshots;
   coopTrimBotsOutOfBand();
   (coopSession.readyAvailable = coopSession.readyAvailable || {})[coopSession.myId] = coopMyFighters().length;
-  coopSend({ kind: 'ready', fighters: snapshots, available: coopMyFighters().length, displayName: coopMyDisplayName() });
+  coopSend({ kind: 'ready', fighters: snapshots, available: coopMyFighters().length, displayName: coopMyDisplayName(), afterFinish: !!coopSession.hasFinishedBattle && !coopSession.started });
   coopRenderLobby();
 }
 
@@ -4033,6 +4060,9 @@ function coopJoinRoom(rawCode: string): void {
     return;
   }
   const code = validation.code;
+  // 周AH: 前の部屋・1人挑戦のセッションが残ったまま上書きすると、古い接続と
+  // タイマーが裏で生き続けた。新しい部屋へ入る前に必ず閉じる。
+  if (coopSession) coopClose();
   const session: CoopSession = {
     ws: null, code, myId: '', hostId: '', members: [],
     format: coopNewSessionFormat(), difficulty: 'easy',
@@ -4120,6 +4150,7 @@ function coopShowBattleDisconnectPanel(code: number): void {
     coopExitBattleScreen();
     if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
     coopSession = null;
+    coopResetLobbyGlobals();
     coopRenderLobby();
   });
   const islandBtn = document.createElement('button');
@@ -4163,7 +4194,7 @@ function coopRenderDisconnected(code: number): void {
   const btnRow = coopDiv('coop-result-buttons');
   btnRow.append(coopBtn('ロビーへ戻る', () => {
     coopSession = null;
-    coopEntryScreen = 'boss';
+    coopResetLobbyGlobals();
     coopRenderLobby();
   }, 'btn'));
   btnRow.append(coopBtn('島へ戻る', () => coopClose(), 'btn'));
@@ -4173,6 +4204,8 @@ function coopRenderDisconnected(code: number): void {
 
 function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
   if (!coopRequireVersus()) return;
+  // 周AH: 前のセッション(結果画面からの再挑戦含む)を閉じてから作り直す
+  if (coopSession) coopClose();
   const session: CoopSession = {
     ws: null, code: 'SOLO', myId: 'm1', hostId: 'm1', members: ['m1'],
     format: coopNewSessionFormat(format), difficulty: bossKey || 'easy',
@@ -4243,6 +4276,7 @@ function coopOnMessage(raw: string): void {
     if (s.members.length === 1 && s.members[0] === s.myId) s.hostId = s.myId;
     delete s.readyFighters[msg.member];
     if (s.readyAvailable) delete s.readyAvailable[msg.member];
+    if (s.readyAfterFinish) s.readyAfterFinish.delete(msg.member);
     if (msg.hostChanged && s.started && !coopIsHost()) {
       // H-7: ゲスト側にもホスト交代が分かるようにする(戦闘は新しいホストで続く)
       showToast('ホストが変わりました');
@@ -4262,7 +4296,11 @@ function coopOnMessage(raw: string): void {
       coopBroadcastSubmitted();
       coopUpdateInfoBar();
       coopHostMaybeResolve();
-    } else if (!s.started) {
+    } else if (s.started) {
+      // 周AH: ゲスト側は退出後も情報バーが古い人数・選択状態のままだった
+      s.submittedOwnersAll.delete(msg.member);
+      coopUpdateInfoBar();
+    } else {
       coopRenderLobby();
     }
     return;
@@ -4312,14 +4350,22 @@ function coopOnRelay(from: string, data: any): void {
       break;
     case 'ready': {
       if (s.members.length && !s.members.includes(from)) return;
+      // 周AH: 決着後に届いた準備は再戦用の新しい準備として控え、結果画面から
+      // ロビーへ戻るときに消さない。相手が先に決着してロビーへ戻った場合は
+      // こちらがまだ決着再生中でも afterFinish の印で分かる。
       s.readyFighters[from] = coopSanitizeReadyFighters(data.fighters, from, s.format);
+      if (s.started && ((s.state && s.state.finished) || data.afterFinish === true)) {
+        if (!s.readyAfterFinish) s.readyAfterFinish = new Set();
+        if (s.readyFighters[from].length) s.readyAfterFinish.add(from);
+        else s.readyAfterFinish.delete(from);
+      }
       (s.readyAvailable = s.readyAvailable || {})[from] = (typeof data.available === 'number' && Number.isFinite(data.available)) ? Math.max(0, Math.min(16, Math.floor(data.available))) : s.readyFighters[from].length;
       if (data.displayName) s.displayNames[from] = String(data.displayName).slice(0, 64);
       if (!s.started) coopRenderLobby();
       break;
     }
     case 'start': {
-      if (s.started) return;
+      if (s.started || s.disconnected || s.aborted) return;
       const state = coopSanitizeStartState(data.state, s.members, s.format);
       if (!state) return;
       s.started = true;
@@ -4380,6 +4426,8 @@ function coopOnRelay(from: string, data: any): void {
       }
       break;
     case 'submitted':
+      // 周AH: 決着後の提出済み通知で結果画面裏の情報バーを書き換えない
+      if (s.state && s.state.finished) return;
       s.submittedOwnersAll = new Set(
         (Array.isArray(data.owners) ? data.owners.map(String) : [])
           // 2026/12/10 追加(ボット参戦): ボットの提出済み表示も受け取る
@@ -4438,7 +4486,8 @@ function coopOnRelay(from: string, data: any): void {
 
 function coopHostStartBattle(): void {
   const s = coopSession;
-  if (!s) return;
+  // 周AH: 開始ボタンの二重押し・切断後の開始で戦闘を作り直さない
+  if (!s || s.started || s.disconnected || s.aborted) return;
   // H-4: 開始時も形式×人数の上限で切り捨てる(ready 受信時の検証と二重に効かせる)
   const fighters: CoopFighterState[] = [];
   for (const member of s.members) {
@@ -4794,7 +4843,10 @@ function coopUpdateInfoBar(): void {
         : status === '戦闘不能' ? '不能'
           : status
   );
-  const memberEntries = s.members.map((m) => ({
+  // 周AH: 戦闘開始後に入室した人は参加キャラを持たず選択できないため、
+  // 情報バーの人数・選択済み分母に入れない(届かない分母になっていた)。
+  const participatingOwners = new Set(state.fighters.map((f) => f.owner));
+  const memberEntries = s.members.filter((m) => participatingOwners.has(m)).map((m) => ({
     name: s.displayNames[m] || m,
     suffix: m === s.myId ? '（自分）' : '',
     status: coopMemberStatusText(m),
@@ -4844,6 +4896,9 @@ function coopUpdateInfoBar(): void {
 function coopShowStamp(from: string, stamp: string): void {
   const bubble = document.getElementById('coop-stamp-bubble');
   if (!bubble || !coopSession) return;
+  // 周AH: 決着後・切断後に届いたスタンプを結果画面の上に残さない
+  if (!coopSession.started || coopSession.aborted
+    || (coopSession.state && coopSession.state.finished)) return;
   const senderName = coopSession.displayNames[from] || from;
   bubble.className = `coop-stamp-bubble coop-stamp-tone-${coopStampArt(stamp).tone}`;
   bubble.setAttribute('aria-label', `${senderName}：${stamp}`);
@@ -6217,6 +6272,7 @@ function coopFinishBattle(): void {
   // 敗北表示へ上書きされるのを防ぐ。
   if (s.finishHandled) return;
   s.finishHandled = true;
+  s.hasFinishedBattle = true;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
   const w = window as any;
   if (typeof w.setActionButtons === 'function') w.setActionButtons(false);
@@ -6268,6 +6324,27 @@ function coopFinishBattle(): void {
   }, 1100);
 }
 
+/** 周AH: 結果画面からロビーへ戻るとき、前戦の準備OKだけを消す。
+ * 決着後に相手が先にロビーへ戻って選び直した準備(readyAfterFinish)は残す。
+ * 従来は全員分を消していたため、先に準備した相手が未準備に戻っていた。 */
+function coopClearReadyForRematch(s: CoopSession): void {
+  const keep = s.readyAfterFinish || new Set<string>();
+  const nextReady: Record<string, CoopFighterState[]> = {};
+  const nextAvailable: Record<string, number> = {};
+  for (const owner of keep) {
+    if (owner === s.myId) continue;
+    const list = s.readyFighters[owner];
+    if (!list || !list.length) continue;
+    nextReady[owner] = list;
+    if (s.readyAvailable && typeof s.readyAvailable[owner] === 'number') {
+      nextAvailable[owner] = s.readyAvailable[owner]!;
+    }
+  }
+  s.readyFighters = nextReady;
+  s.readyAvailable = nextAvailable;
+  s.readyAfterFinish = new Set();
+}
+
 function coopShowResultPanel(): void {
   const s = coopSession;
   const panel = document.getElementById('coop-result-panel');
@@ -6311,9 +6388,8 @@ function coopShowResultPanel(): void {
     const prevFormat = coopSession.format;
     // 自分の準備解除を他メンバーへ知らせる。知らせないと相手側に前回の
     // 準備OKが残り、選び直していない相手を含めて再戦が始まってしまう
-    coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });
-    coopSession.readyFighters = {};
-    if (coopSession.readyAvailable) coopSession.readyAvailable = {};
+    coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName(), afterFinish: true });
+    coopClearReadyForRematch(coopSession);
     coopLobbySelectedFighter = null;
     if (coopSession.solo) coopStartSolo(prevDifficulty, prevFormat);
     else coopRenderLobby();
@@ -6341,10 +6417,13 @@ function coopAbandonBattle(): void {
   (window as any).coopBattleActive = false;
   if (!s) return;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
+  // 周AH: pingタイマーとロビー選択状態も残さない(coopCloseと同じ片付け)
+  coopStopPing(s);
   if (s.ws) {
     try { s.ws.close(); } catch (err) { /* noop */ }
   }
   coopSession = null;
+  coopResetLobbyGlobals();
   if (coopEl) coopEl.hidden = true;
 }
 (window as any).coopAbandonBattle = coopAbandonBattle;
@@ -6516,6 +6595,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _handleDisconnect: coopHandleDisconnect,
   _joinRoom: coopJoinRoom,
   _showResultPanel: coopShowResultPanel,
+  _clearReadyForRematch: coopClearReadyForRematch,
   _submitLocal: coopSubmitLocalCommands,
   _sanitizeReady: coopSanitizeReadyFighters,
   _sanitizeStart: coopSanitizeStartState,

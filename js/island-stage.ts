@@ -4649,8 +4649,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
           // 2026/12/24 修正: 骨変形(skinning)を引き継がないと、構えを付けても
           // bind pose(Tポーズ・胴だけの姿)で描かれてしまう
           skinning: !!(mat && mat.skinning),
-          transparent: !!(mat && mat.transparent),
-          opacity: mat && typeof mat.opacity === 'number' ? mat.opacity : 1,
+          // loop16: 半透明層(シロップ・窓)まで残すと二重輪郭になるため不透明化
+          transparent: false,
+          opacity: 1,
           alphaTest: mat && typeof mat.alphaTest === 'number' ? mat.alphaTest : 0,
           alphaMap: mat && mat.alphaTest > 0 ? (mat.alphaMap || mat.map || null) : null,
           side: mat && mat.side !== undefined ? mat.side : THREE.FrontSide,

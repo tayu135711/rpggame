@@ -1800,6 +1800,17 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
  *  上書きする形(既存の triggerSupportSkillMotion と同じ)で動かす。終わったら元に戻す。 */
 function triggerSupportTargetReaction(mesh: BattleObject3DLike, role: string = 'buff', opts?: { resumeElapsedMs?: number }): void {
   if (!mesh) return;
+  // loop16: 入場中は反応を重ねず入場終了後に始める(高さ・向き・大きさの二重書き防止)
+  const enter = mesh.userData.enterAnim;
+  if (enter && !(opts && opts.resumeElapsedMs)) {
+    const remain = Math.max(0, (enter.start + (enter.duration || 520)) - battleNow());
+    if (remain > 0) {
+      const retry = () => triggerSupportTargetReaction(mesh, role, opts);
+      if (typeof (window as any).scheduleHeldTimeout === 'function') (window as any).scheduleHeldTimeout(retry, remain);
+      else setTimeout(retry, remain);
+      return;
+    }
+  }
   // 自分対象の支援モーション実行中は、同じ体へ反応を重ねない(基準捕捉のずれ防止)
   if ((mesh.userData.supportMotionCount || 0) > 0) return;
   // loop13: 同じ対象へ反応が重なると2つのrAFが姿勢を二重に書き、
@@ -8702,6 +8713,14 @@ function applyVictoryPose(mesh: BattleObject3DLike): void {
   if (mesh.userData.isBlockyHero) mesh.userData.blockyMixerPaused = true;
   mesh.rotation.y = pose.rotY;
   mesh.position.y = pose.y;
+  // loop16: 振り返り280msの間に定位置へ寄せる(真ん中寄り固定・終了時跳び防止)
+  if (typeof (v as any).fromX === 'number') {
+    const k = Math.min(1, Math.max(0, t / 280));
+    const bx = typeof mesh.userData.baseX === 'number' ? mesh.userData.baseX : (v as any).fromX;
+    const bz = typeof mesh.userData.baseZ === 'number' ? mesh.userData.baseZ : (v as any).fromZ;
+    mesh.position.x = (v as any).fromX + (bx - (v as any).fromX) * k;
+    mesh.position.z = (v as any).fromZ + (bz - (v as any).fromZ) * k;
+  }
   // 2026/12/09 追加: 勝利ポーズにもキャラごとの味付けを重ねる
   // (回る子は跳びながら回り、ぷるぷるの子は跳ぶたびに伸び縮みする)。
   const victoryProfile: any = mesh.userData.characterMotionProfile || null;

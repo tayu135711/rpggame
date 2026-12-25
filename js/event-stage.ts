@@ -892,6 +892,9 @@ function openNutritionTrialEvent(): void {
   let actIndex = 0;
   let wrongCount = 0;
   const fieldPos = { x: 50, y: 88 };
+  // 2026/12/26修正(周BV): 証拠を調べる/見直すたびに探索の3Dを作り直すため、
+  // 向きが正面(カメラ向き)へ戻っていた。位置と同じく向きも保持する。
+  const fieldYaw = { value: 0 };
   const act = () => acts[Math.min(actIndex, acts.length - 1)]!;
 
   const overlay = document.createElement('div');
@@ -909,6 +912,14 @@ function openNutritionTrialEvent(): void {
   const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   const render = (title: string, bodyHtml: string, footHtml: string) => {
+    // 2026/12/26修正(周BV): innerHTML の作り直しで焦点のあったボタンが
+    // 消え、焦点が body へ落ちていた。次の Tab は先頭の
+    // 「やめて島にもどる」から始まるため、決定キーの誤操作で
+    // 胃袋を消費したまま中断しかねなかった。直前の操作を控えて戻す。
+    const prevActive = document.activeElement as HTMLElement | null;
+    const prevFocusAction = prevActive && overlay.contains(document.activeElement)
+      ? (prevActive.dataset?.ntAction || '') : '';
+    const prevFocusId = prevFocusAction ? (prevActive?.dataset?.ntId || '') : '';
     if (nutritionTrialFieldCleanup) { nutritionTrialFieldCleanup(); nutritionTrialFieldCleanup = null; }
     overlay.innerHTML = `
       <div class="nutrition-trial-box${bodyHtml.includes('nt-court-3d') ? ' nt-fullscreen' : ''}" role="dialog" aria-label="証拠で解く栄養村">
@@ -925,6 +936,17 @@ function openNutritionTrialEvent(): void {
     const courtCanvas = overlay.querySelector<HTMLCanvasElement>('.nt-court-3d');
     if (courtCanvas) setupCourt3d(courtCanvas);
     else if (nutritionTrialCourtCleanup) { nutritionTrialCourtCleanup(); nutritionTrialCourtCleanup = null; }
+    // 周BV: 同じ操作が残る画面(証言の詳細・誤答・証拠の見直し)では
+    // そのボタンへ、無い画面では主ボタン/最初の証拠選択肢へ焦点を移す。
+    // 探索画面は主ボタンが無いため焦点は動かさず、E/Enter の
+    // プロンプト実行と十字ボタンに任せる。
+    const sameAction = prevFocusAction && prevFocusAction !== 'quit'
+      ? overlay.querySelector<HTMLElement>(`[data-nt-action="${prevFocusAction}"][data-nt-id="${prevFocusId}"]`)
+      : null;
+    const focusTarget = sameAction
+      || overlay.querySelector<HTMLElement>('.nutrition-trial-foot .nutrition-trial-main-btn')
+      || overlay.querySelector<HTMLElement>('.nutrition-trial-choice');
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
   };
 
   // 2026/12/20 追加(ユーザー要望): 突きつけ場面をボス会話と同じ三人称視点の3Dにする。
@@ -1188,7 +1210,7 @@ function openNutritionTrialEvent(): void {
   ];
   // 証拠集めの3D探索(2026/12/21 ユーザー指摘): 村を3Dで歩いて集める。
   // 位置は従来の%座標をそのまま世界座標へ写し、判定・流れは変えない。
-  const setupField3d = (canvas: HTMLCanvasElement, evidence: NutritionTrialEvidence[], got: Set<string>) => {
+  const setupField3d = (canvas: HTMLCanvasElement, evidence: NutritionTrialEvidence[], got: Set<string>, yawRef: { value: number }) => {
     const T = (window as any).THREE || (typeof THREE !== 'undefined' ? THREE : null);
     if (!T) return null;
     const renderer = new T.WebGLRenderer({ canvas, antialias: true });
@@ -1262,6 +1284,7 @@ function openNutritionTrialEvent(): void {
       player.position.y -= box2.min.y;
     } catch (e) { /* 大きさ調整に失敗しても表示は続ける */ }
     const baseY = player.position.y;
+    player.rotation.y = yawRef.value;
     scene.add(player);
     return {
       draw: (x: number, y: number, walking: boolean, dirX: number = 0, dirY: number = 0) => {
@@ -1282,6 +1305,7 @@ function openNutritionTrialEvent(): void {
           let yawDiff = targetYaw - player.rotation.y;
           yawDiff = Math.atan2(Math.sin(yawDiff), Math.cos(yawDiff));
           player.rotation.y += yawDiff * 0.35;
+          yawRef.value = player.rotation.y;
         }
         markers.forEach((m, i) => {
           m.rotation.y += 0.05;
@@ -1335,7 +1359,7 @@ function openNutritionTrialEvent(): void {
     const promptEl = overlay.querySelector<HTMLElement>('[data-nt-prompt]');
     if (!fieldEl || !playerEl || !promptEl) return;
     const fieldCanvas = overlay.querySelector<HTMLCanvasElement>('[data-nt-field-canvas]');
-    const field3d = fieldCanvas ? setupField3d(fieldCanvas, a.evidence, collected) : null;
+    const field3d = fieldCanvas ? setupField3d(fieldCanvas, a.evidence, collected, fieldYaw) : null;
     const pos = fieldPos;
     let target: { x: number; y: number } | null = null;
     const keys = new Set<string>();
@@ -1405,10 +1429,17 @@ function openNutritionTrialEvent(): void {
       if (vx || vy) {
         const len = Math.hypot(vx, vy) || 1;
         const speed = 56 * dt;
+        const prevX = pos.x;
+        const prevY = pos.y;
         const nx = pos.x + (vx / len) * speed;
         const ny = pos.y + (vy / len) * speed * 0.72;
         if (!blocked(nx, pos.y)) pos.x = nx;
         if (!blocked(pos.x, ny)) pos.y = ny;
+        // 2026/12/26修正(周BV): タップ先が集会所・家の中や画面端だと
+        // 壁際で進めないまま歩行ポーズと弾みが残り続けていた。
+        // タップ移動で進めなくなったら行き先を捨てて待機へ戻す
+        // (キー/十字ボタンの押しっぱなしは従来どおり)。
+        if (target && pos.x === prevX && pos.y === prevY) target = null;
         playerEl.classList.add('walking');
       } else {
         playerEl.classList.remove('walking');
@@ -1453,9 +1484,10 @@ function openNutritionTrialEvent(): void {
     fieldEl.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('[data-nt-dir]')) return;
       const rect = fieldEl.getBoundingClientRect();
+      // 周BV: 歩ける範囲の外をタップしても到着できる行き先にする
       target = {
-        x: ((e.clientX - rect.left) / rect.width) * 100,
-        y: ((e.clientY - rect.top) / rect.height) * 100,
+        x: Math.min(95, Math.max(5, ((e.clientX - rect.left) / rect.width) * 100)),
+        y: Math.min(94, Math.max(10, ((e.clientY - rect.top) / rect.height) * 100)),
       };
     });
     overlay.querySelectorAll<HTMLElement>('[data-nt-dir]').forEach((btn) => {
@@ -1578,6 +1610,7 @@ function openNutritionTrialEvent(): void {
       actIndex++;
       selectedTestimony = 0;
       fieldPos.x = 50; fieldPos.y = 88;
+      fieldYaw.value = 0;
       collected.clear();
       wrongCount = 0;
       sfx('cursor');

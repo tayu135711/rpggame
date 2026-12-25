@@ -4512,7 +4512,7 @@ function renderMarketStallModal(): void {
     const ok = !atCap && (coins >= price || creditRoom > 0);
     return `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid rgba(0,0,0,0.08);">
       <div><div style="font-weight:700;">${item.name}</div>
-      <div style="font-size:0.85em; opacity:0.75;">${item.desc}${creditRoom > 0 ? `（ツケあと${creditRoom}こ）` : creditExhausted ? '（ツケ上限）' : atCap ? '（99こまで）' : ''}</div></div>
+      <div style="font-size:0.85em; opacity:0.75;">${item.desc}${creditRoom > 0 ? `（ツケあと${creditRoom}こ）` : atCap ? '（99こまで）' : creditExhausted ? '（ツケ上限）' : ''}</div></div>
       <button type="button" class="btn" ${ok ? '' : 'disabled'} onclick="buyMarketStallItem('${item.id}')">${atCap ? (baitAtCap ? `上限99こまで（あと${Math.max(0, 99 - baitCount)}こ）` : '99こ持っているよ') : `${price} コイン${creditRoom > 0 ? '（ツケ）' : creditExhausted ? '（ツケ上限）' : ''}`}</button>
     </div>`;
   }).join('');
@@ -4604,10 +4604,8 @@ function buyMarketStallItem(id: string): void {
   const canCredit = item.id === 'potion' && onCredit
     && typeof (window as any).potionCreditRoom === 'function'
     && (window as any).potionCreditRoom((typeof consumables !== 'undefined' ? consumables.potion : 0), price) > 0;
-  if (onCredit && !canCredit) {
-    if (typeof window.showToast === 'function') window.showToast(item.id === 'potion' ? 'ツケの上限に 達しているよ！' : 'コインが たりないよ！');
-    return;
-  }
+  // 2026/12/25修正(周AI): 99こ所持とツケ上限が重なったら、ボタン表示と
+  // 同じく所持上限を理由にする(課金前に止める順序だけそろえる)
   const stockBuy = (item.id !== 'bait' && typeof consumables !== 'undefined')
     ? (consumables as unknown as Record<string, number>)[item.id] : undefined;
   if (item.id === 'bait' && typeof baitCount === 'number' && baitCount + BAIT_REFILL_AMOUNT > 99) {
@@ -4618,6 +4616,10 @@ function buyMarketStallItem(id: string): void {
   if (typeof stockBuy === 'number' && stockBuy >= 99) {
     if (typeof window.showToast === 'function') window.showToast('もう99こ持っているよ！');
     renderMarketStallModal();
+    return;
+  }
+  if (onCredit && !canCredit) {
+    if (typeof window.showToast === 'function') window.showToast(item.id === 'potion' ? 'ツケの上限に 達しているよ！' : 'コインが たりないよ！');
     return;
   }
   coins -= price;

@@ -1311,7 +1311,7 @@ function renderItemShopBuyRows() {
     <div class="shop-item-row shop-recovery-row">
       <div>
         <div class="shop-item-name">きずぐすり</div>
-        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)${coins < POTION_PRICE ? (potionCreditRoom(potionCount) > 0 ? ` ツケあと${potionCreditRoom(potionCount)}こ` : ' ツケ上限') : ''}</div>
+        <div class="shop-item-desc">HP+${typeof POTION_HEAL !== 'undefined' ? POTION_HEAL : 50} かいふく (のこり ${potionCount}こ)${potionCount >= SHOP_ITEM_CAP ? ' 上限99こ' : coins < POTION_PRICE ? (potionCreditRoom(potionCount) > 0 ? ` ツケあと${potionCreditRoom(potionCount)}こ` : ' ツケ上限') : ''}</div>
       </div>
       ${renderBulkPurchaseButton('btn-buy-potion', POTION_PRICE, potionCount, '', true)}
     </div>
@@ -2094,6 +2094,13 @@ function setShopNpcPortrait(imgId: string, cacheKey: string, buildModelFn: (() =
 }
 
 function closeItemShop() {
+  // 2026/12/25修正(周AI): 確認は暗幕なしで店のボタンも押せるため、売却確認を
+  // 開いたまま店を閉じると確認だけ残り、閉店後に売却が成立していた(村の店と統一)。
+  // あわせて、閉店直後はその場に立ったままでも入店確認を出し直さない
+  // (離れるか、はなす/Zを押すと従来どおり聞き直す)。
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('equip-sell-confirm');
+  pendingShopBuy = null;
+  shopPromptAnswered = true;
   shopScreenEl.style.display = 'none';
   // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない
   if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {
@@ -2308,7 +2315,7 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">けいけんブースト・ゴールド${shopNewBadge(13)}</div>
-        <div class="shop-item-desc">次の5戦だけ、けいけんちが3倍になる (のこり ${(typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0}戦ぶん。協力・アリーナ・対戦では減らない)</div>
+        <div class="shop-item-desc">次の5戦だけ、けいけんちが3倍になる (のこり ${(typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0}戦ぶん。協力・アリーナ・対戦では減らない。ゴールドが先に減る)</div>
       </div>
       ${renderPurchaseButton('btn-buy-exp-boost-gold', DIAMOND_EXP_BOOST_GOLD_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_GOLD_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0, (typeof EXP_BOOST_GOLD_BATTLES === 'number') ? EXP_BOOST_GOLD_BATTLES : 5))}
     </div>` : ''}
@@ -2323,14 +2330,14 @@ function renderDiamondShopList(justBoughtBtnId?: string, justSwitched = false, j
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！ゴールド${shopNewBadge(13)}</div>
-        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、成功率が15ポイント上がって なげなおせる (のこり ${(typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0}こ。弁当につめられる戦闘だけ)</div>
+        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、成功率が15ポイント上がって なげなおせる (のこり ${(typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0}こ。弁当につめられる戦闘だけ。ゴールドがあるときは先にゴールドを聞く)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance-gold', DIAMOND_CATCH_INSURANCE_GOLD_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_GOLD_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote((typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0, 1))}
     </div>` : ''}
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">あまい香り</div>
-        <div class="shop-item-desc">次の1回だけ、つめる成功率が上がる (のこり ${sweetScentCount}回ぶん。弁当につめられる戦闘だけ)</div>
+        <div class="shop-item-desc">次の1回だけ、つめる成功率が上がる (のこり ${sweetScentCount}回ぶん。弁当につめられる戦闘だけ。もういっかい！の投げなおしでは減らない)</div>
       </div>
       ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds', '', shopPurchaseCapNote(sweetScentCount, 1))}
     </div>
@@ -2606,6 +2613,10 @@ function openDiamondShop() {
 
 function closeDiamondShop() {
   if (!diamondShopUiReady) return;
+  // 2026/12/25修正(周AI): ダイヤ購入確認を開いたまま閉じたら確認も取り消す。
+  // 閉店直後はその場に立ったままでも入店確認を出し直さない(どうぐやと統一)。
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('diamond-shop-buy');
+  diamondShopPromptAnswered = true;
   diamondShopScreenEl.style.display = 'none';
   // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない
   if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {

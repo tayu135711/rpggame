@@ -422,7 +422,7 @@ function executeFusion() {
   }
   };
   if (typeof openConfirmDialog === 'function') {
-    openConfirmDialog({
+    const opened = openConfirmDialog({
       id: 'fusion-execute',
       message: `${fighterA.name} と ${fighterB.name} を合成しますか？\nコイン${FUSION_COST_COINS}と2体が消えます。`,
       yesLabel: 'ごうせいする',
@@ -431,6 +431,9 @@ function executeFusion() {
       keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
       onYes: runFusion,
     });
+    // 2026/12/25修正(周AI): 別の確認が開いていて開けなかったとき無反応にしない
+    // (ダイヤ購入・装備売却・村の店と同じ案内。消費は起きていない)
+    if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
   } else {
     runFusion();
   }
@@ -618,6 +621,11 @@ function openFusionShop() {
 
 function closeFusionShop() {
   if (!fusionShopUiReady) return;
+  // 2026/12/25修正(周AI): 合成確認を開いたまま閉じたら確認も取り消す
+  // (閉店後に仲間2体とコインが消費されるのを防ぐ)。閉店直後はその場に
+  // 立ったままでも入店確認を出し直さない(離れるか、はなす/Zで聞き直す)。
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('fusion-execute');
+  fusionShopPromptAnswered = true;
   fusionShopScreenEl.style.display = 'none';
   // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない
   if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {

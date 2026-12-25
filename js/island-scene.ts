@@ -1576,6 +1576,22 @@ function startIslandTutorialTour() {
 }
 window.startIslandTutorialTour = startIslandTutorialTour;
 
+/**
+ * 2026/12/25修正(周AT): 実習ツアーのメモリ状態を捨てる。
+ * 「はじめから」やセーブ置き換え(ファイル読み込み・控え復元)で冒険が
+ * 切り替わっても、前の冒険のツアー(目的地・到着待ち・出発制限)が
+ * 残っていた。捨てた後は、新しい冒険の状態で maybeResumeIslandTutorialTour
+ * が必要なら張り直す(島を開くとき/復元直後に島にいる場合)。
+ */
+function resetIslandTutorialTour(): void {
+  islandTutorialWaypoints = null;
+  islandTutorialStepIndex = -1;
+  islandTutorialAwaitingDialogue = false;
+  islandTutorialTourGeneration += 1; // 道しるべを張り直させる
+  refreshIslandTutorialGuide();
+}
+window.resetIslandTutorialTour = resetIslandTutorialTour;
+
 function currentIslandTutorialWaypoint() {
   if (!islandTutorialWaypoints) return null;
   if (islandTutorialStepIndex < 0 || islandTutorialStepIndex >= islandTutorialWaypoints.length) return null;
@@ -1725,8 +1741,16 @@ function refreshIslandTutorialGuide() {
     }
     islandGuideFade.port.target = tutorialFinished ? 1 : 0;
     if (islandGuideHintEl) {
+      // 2026/12/25修正(周AT): 実習ツアー完了直後に finishStep が出した
+      // 「船の前で押してみよう」が、直後のこの再描画で目的地案内に
+      // 上書きされて一度も見えなかった。船のそばでは押し方を出し、
+      // 離れたら目的地案内へ戻す(判定・解放条件は不変)。
+      const nearPort = Math.hypot(islandPlayer.position.x - PORT_POS.x,
+        islandPlayer.position.z - PORT_POS.z) <= 2.8;
       const hintText = tutorialFinished
-        ? 'つぎの目的地：左奥の 船（ステージ選択）'
+        ? (nearPort && !departedOnce
+          ? `船の前で ${interactKeyLabel()} を押してみよう`
+          : 'つぎの目的地：左奥の 船（ステージ選択）')
         : 'まずは 黄色い道しるべをたどって タケオへ';
       if (islandGuideHintEl.textContent !== hintText) islandGuideHintEl.textContent = hintText;
     }

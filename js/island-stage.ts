@@ -2171,6 +2171,10 @@ function playArrivalCutscene() {
     document.getElementById('island-hint'),
     document.getElementById('island-currency'),
     document.getElementById('island-menu-buttons'),
+    // 2026/12/25修正(周AT): 漂着演出中も目的地案内とスマホ操作が残っていた
+    document.getElementById('island-guide-hint'),
+    document.getElementById('mobile-controls'),
+    document.getElementById('mobile-action'),
   ].filter(Boolean);
 
   openingCutscenePlaying = true;
@@ -2185,6 +2189,8 @@ function playArrivalCutscene() {
     if (!el) return;
     el.style.transition = 'opacity 1s ease';
     el.style.opacity = '0';
+    // 周AT: 見えない島メニューが押せて、演出中にタイトルへ戻る等ができた
+    el.style.pointerEvents = 'none';
   });
   // 2026/12/16 修正(モーション点検ループ43島): 明転後にインラインの
   // transition(1秒)と opacity:1 が残り続け、以後ずっと会話中の島UI
@@ -2197,6 +2203,7 @@ function playArrivalCutscene() {
     uiEls.forEach((el: HTMLElement | null) => {
       if (!el) return;
       el.style.opacity = '1';
+      el.style.pointerEvents = ''; // 周AT: 明転で操作も戻す
       const clearInline = () => {
         if (el.style.opacity !== '1') return; // 再び隠されていたら触らない
         el.style.opacity = '';

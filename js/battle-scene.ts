@@ -1628,6 +1628,9 @@ function getStatusOverheadEmoji(entity: any): string | null {
   if ((entity.spdBuffTurns || 0) > 0) return '⚡';
   if ((entity.critBuffTurns || 0) > 0) return '✨';
   if ((entity.tauntTurns || 0) > 0) return '😡';
+  // 2026/12/25 修正(周AU): 反撃の構え・かばうも頭上に出す(バッジのアイコンとそろえる)
+  if ((entity.counterStanceTurns || 0) > 0) return '↩️';
+  if ((entity.coverTurns || 0) > 0) return '🛡️';
   // ぼうぎょ中は頭上アイコンでは出さない(目の前の盾マークで出す。updateDefendFrontShield を参照)。
   return null;
 }
@@ -1675,11 +1678,16 @@ function getStatusGrammarState(entity: any): StatusGrammarState {
   if ((entity.critBuffTurns || 0) > 0) { buff = true; st.crit = 1; note(entity.critBuffTurns); }
   if (entity.dragonAwakened) { buff = true; st.atk = st.atk || 1; }
   if ((entity.tauntTurns || 0) > 0) { neutral = true; note(entity.tauntTurns); }
+  // 2026/12/25 修正(周AU): 反撃の構え・かばうはバッジだけ出て姿勢文法・枠が
+  // 無かった(挑発・ため中は出るのに構え系だけ無表示)。有利な構えとして
+  // バフ側の開く枠・姿勢にそろえる(数値・持続ターンは不変)。
+  if ((entity.counterStanceTurns || 0) > 0) { buff = true; note(entity.counterStanceTurns); }
+  if ((entity.coverTurns || 0) > 0) { buff = true; note(entity.coverTurns); }
   // 状態異常は全身の振る舞いで分ける。おこりは攻撃力が上がっても指示できないため不利優先。
   if ((entity.dotTurns || 0) > 0) { debuff = true; st.ailment = entity.dotLabel === 'やけど' ? 'burn' : 'poison'; note(entity.dotTurns); }
   if ((entity.confuseTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'confuse'; note(entity.confuseTurns); }
   if ((entity.angerTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'anger'; st.atk = st.atk || 1; note(entity.angerTurns); }
-  if ((entity.glareTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'glare'; st.unable = true; }
+  if ((entity.glareTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'glare'; st.unable = true; note(entity.glareTurns); } // 周AU: 残り1ターンの半戻し判定にも入れる
   if (entity.bound) { debuff = true; st.ailment = st.ailment || 'bound'; st.unable = true; note(entity.boundTurns); }
   if ((entity.stunTurns || 0) > 0) { debuff = true; st.ailment = st.ailment || 'stun'; st.unable = true; note(entity.stunTurns); }
   if (entity.coconutTaken) { debuff = true; st.ailment = 'coconut'; st.unable = true; }

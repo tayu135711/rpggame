@@ -2097,6 +2097,8 @@ const body = document.getElementById('arena-body');
 if (!body) return;
 // 応答喪失・保存失敗で残ったアリーナ結果の控えを再送・再付与する
 void onlineProcessArenaResultPending();
+// 周BI: 節目報酬の控えも、ごほうびタブを開かなくても付与を完了させる
+onlineProcessArenaRewardPending();
 const seq = ++onlineArenaViewSeq;
 body.textContent = '';
 body.append(onlineStateCard('読み込み中……', { loading: true }));
@@ -2402,8 +2404,16 @@ if (result.status !== 200 || !result.body) {
 if (typeof (window as any).showToast === 'function') (window as any).showToast('ごほうびを受け取れませんでした。少し待ってから試してね。');
 return;
 }
-if (result.body.alreadyClaimed) {
-// サーバー側で受け取り済み。セーブ側の記録だけそろえる
+if (result.body.alreadyClaimed
+&& (claimedArenaRewardMilestones.has(milestoneWins)
+|| !['coins', 'diamonds', 'item', 'furniture', 'star5'].includes(result.body.type))) {
+// サーバー側で受け取り済みで、付与済み(セーブ側の記録あり)か、
+// 付与内容が返ってこない場合は、セーブ側の記録だけそろえる。
+// 2026/12/25修正(周BI): 受け取り応答が失われた場合はサーバー側だけ
+// 受け取り済みになり、記録だけそろえると報酬が恒久に消えていた。
+// 未付与(記録なし)で付与内容が返ってきたら、下の通常付与へ回す
+// (プレゼントの alreadyClaimed 救済と同じ考え方。二重付与は
+// onlineApplyArenaReward が記録で止める)。
 claimedArenaRewardMilestones.add(milestoneWins);
 let alreadySaved = true;
 try { alreadySaved = (typeof (window as any).saveGame === 'function') ? (window as any).saveGame(false) !== false : true; } catch (err) { alreadySaved = false; }
@@ -2442,9 +2452,14 @@ const milestones: any[] = rewards.milestones;
 // 2026/12/10 見直し(実機指摘): 17段階が同じ見た目で並びスクロールしないと
 // 全体が見えなかったため、「つぎのごほうび」を大きく見せ、進み具合の帯と
 // 17段階の一覧グリッドで全体が1画面に収まる形にした。
-const claimable = milestones.filter((m: any) => m.reached && !m.claimed);
-const nextUnclaimed = milestones.find((m: any) => !m.claimed) || null;
-const claimedCount = milestones.filter((m: any) => m.claimed).length;
+// 2026/12/25修正(周BI): サーバー側だけ受け取り済みで未付与(応答喪失)の
+// 節目は、受け取るボタンを出して救済付与へ回す。付与済みの正は
+// セーブ側の記録(claimedArenaRewardMilestones)で数える。
+const needsRescue = (m: any): boolean => !!(m.claimed
+&& !claimedArenaRewardMilestones.has(Math.floor(Number(m.milestoneWins) || 0)));
+const claimable = milestones.filter((m: any) => m.reached && (!m.claimed || needsRescue(m)));
+const nextUnclaimed = milestones.find((m: any) => !m.claimed || needsRescue(m)) || null;
+const claimedCount = milestones.filter((m: any) => m.claimed && !needsRescue(m)).length;
 const makeClaimBtn = (milestoneWins: number, cls: string): HTMLButtonElement => {
 const btn = document.createElement('button');
 btn.type = 'button';
@@ -2488,8 +2503,8 @@ band.setAttribute('aria-label', `ごほうびの進み具合 ${claimedCount}/${m
 for (const m of milestones) {
 const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
 const isNext = nextUnclaimed && wins === Math.max(0, Math.floor(Number(nextUnclaimed.milestoneWins) || 0));
-const seg = onlineArenaEl2('span', `arena-reward-seg${m.claimed ? ' claimed' : (m.reached ? ' reached' : (isNext ? ' next' : ''))}`, m.claimed ? '✓' : String(wins));
-seg.title = `${wins}勝：${String(m.label || '')}${m.claimed ? '（受け取り済み）' : (m.reached ? '（受け取れます）' : '')}`;
+const seg = onlineArenaEl2('span', `arena-reward-seg${m.claimed && !needsRescue(m) ? ' claimed' : (m.reached ? ' reached' : (isNext ? ' next' : ''))}`, m.claimed && !needsRescue(m) ? '✓' : String(wins));
+seg.title = `${wins}勝：${String(m.label || '')}${m.claimed && !needsRescue(m) ? '（受け取り済み）' : (m.reached ? '（受け取れます）' : '')}`;
 band.append(seg);
 }
 host.append(band);
@@ -2497,16 +2512,16 @@ host.append(band);
 const grid = onlineArenaEl2('div', 'arena-rewards-grid');
 for (const m of milestones) {
 const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
-const card = onlineArenaEl2('div', `arena-reward-card${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
+const card = onlineArenaEl2('div', `arena-reward-card${m.claimed && !needsRescue(m) ? ' claimed' : (m.reached ? ' reached' : '')}`);
 const top = onlineArenaEl2('div', 'arena-reward-card-top');
-if (m.reached && !m.claimed) {
+if (m.reached && (!m.claimed || needsRescue(m))) {
 // 受け取れるカードはボタンを全幅にして目立たせる(勝利数は下の行に出す)
 top.append(makeClaimBtn(wins, 'btn arena-reward-claim-btn arena-reward-claim-btn-wide'));
 card.append(top);
 card.append(onlineArenaEl2('span', 'arena-reward-label', `${wins}勝 ${String(m.label || '')}`));
 } else {
 top.append(onlineArenaEl2('span', 'arena-reward-wins', `${wins}勝`));
-if (m.claimed) {
+if (m.claimed && !needsRescue(m)) {
 top.append(onlineArenaEl2('span', 'arena-reward-state', '✓ 済み'));
 } else {
 top.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, wins - totalWins)}勝`));
@@ -2685,10 +2700,25 @@ host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませ
 }
 }
 
+// 2026/12/25修正(周BI): 「対戦相手を探す」「もう一度対戦」の二重押しで
+// 相手取得を二重に発行し、使われない試合が作られていた。検索中の世代を
+// 覚えて二重押しを止める。キャンセル・画面を閉じる等で世代が進んだら
+// 検索し直せる(古い検索の完了は世代チェックで捨てる従来どおり)。
+let onlineArenaFindSeq: number | null = null;
 async function onlineFindArenaOpponent(): Promise<void> {
+if (onlineArenaFindSeq !== null && onlineArenaFindSeq === onlineArenaViewSeq) return;
+const seq = ++onlineArenaViewSeq;
+onlineArenaFindSeq = seq;
+try {
+await onlineFindArenaOpponentInner(seq);
+} finally {
+if (onlineArenaFindSeq === seq) onlineArenaFindSeq = null;
+}
+}
+
+async function onlineFindArenaOpponentInner(seq: number): Promise<void> {
 if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 const body = document.getElementById('arena-body');
-const seq = ++onlineArenaViewSeq;
 // 2026/12/09 追加(みんなと対戦の体験): 検索の間を作る。経過秒を見せ、
 // キャンセルでき、相手がすぐ決まっても少し待ってからVSへ進む。
 const searchStartedAt = Date.now();
@@ -3011,22 +3041,48 @@ if (typeof (window as any).startBattle === 'function') (window as any).startBatt
 // 応答喪失・通信失敗・保存失敗で、サーバー側の勝敗記録だけ残って
 // 報酬コインが恒久に消えていた（プレゼント・節目報酬と同じ控え方式）。
 const ONLINE_ARENA_RESULT_PENDING_KEY = 'kuutabi_arena_result_pending_v1';
-let onlineArenaResultPendingInFlight: Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> | null = null;
+type OnlineArenaResultReport = { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null };
+let onlineArenaResultPendingInFlight: Promise<Map<string, OnlineArenaResultReport>> | null = null;
 
-function onlineArenaResultPending(): any {
+// 2026/12/25修正(周BI): 前戦の控えを送信中に次戦が終わると、次戦の控えが
+// 前戦を上書きし、送信中の処理の結果を次戦の結果として返していたため、
+// 次戦の勝敗・報酬が送信されずに消えていた。控えは試合ごとの待ち行列に
+// し、順番に送る。1件のときは従来どおり単体形式で保存する(旧版互換)。
+function onlineArenaResultPendingList(): any[] {
 try {
 const raw = localStorage.getItem(ONLINE_ARENA_RESULT_PENDING_KEY);
-const pending = raw ? JSON.parse(raw) : null;
-return (pending && typeof pending.matchId === 'string'
-&& (pending.result === 'win' || pending.result === 'lose')) ? pending : null;
-} catch (err) { return null; }
+const parsed = raw ? JSON.parse(raw) : null;
+const list = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+return list.filter((pending: any) => pending && typeof pending.matchId === 'string'
+&& (pending.result === 'win' || pending.result === 'lose'));
+} catch (err) { return []; }
 }
 
-function onlineArenaResultSetPending(value: any): void {
+function onlineArenaResultPending(): any {
+return onlineArenaResultPendingList()[0] || null;
+}
+
+function onlineArenaResultSetPendingList(list: any[]): void {
 try {
-if (value) localStorage.setItem(ONLINE_ARENA_RESULT_PENDING_KEY, JSON.stringify(value));
-else localStorage.removeItem(ONLINE_ARENA_RESULT_PENDING_KEY);
+if (!list.length) localStorage.removeItem(ONLINE_ARENA_RESULT_PENDING_KEY);
+else if (list.length === 1) localStorage.setItem(ONLINE_ARENA_RESULT_PENDING_KEY, JSON.stringify(list[0]));
+else localStorage.setItem(ONLINE_ARENA_RESULT_PENDING_KEY, JSON.stringify(list));
 } catch (err) { /* 控えが残せなくても送信自体は進める */ }
+}
+
+/** 同じ試合の控えがあれば置き換え、無ければ待ち行列の末尾へ足す */
+function onlineArenaResultUpsertPending(pending: any): void {
+const list = onlineArenaResultPendingList();
+const idx = list.findIndex((p: any) => p.matchId === pending.matchId);
+if (idx >= 0) list[idx] = pending;
+else list.push(pending);
+onlineArenaResultSetPendingList(list);
+}
+
+/** その試合の控えだけを取り除く(他の試合の控えは残す) */
+function onlineArenaResultRemovePending(matchId: string): void {
+onlineArenaResultSetPendingList(
+onlineArenaResultPendingList().filter((p: any) => p.matchId !== matchId));
 }
 
 /** 報酬コインを付与して保存する。保存できたら控えを消して true。 */
@@ -3043,10 +3099,10 @@ if (!saved) {
 // 保存できない間は付与を戻し、控えから再付与できるようにする
 if (before !== null) w.coins = before;
 try { if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI(); } catch (err) { /* noop */ }
-onlineArenaResultSetPending({ ...pending, rewardCoins: reward });
+onlineArenaResultUpsertPending({ ...pending, rewardCoins: reward });
 return false;
 }
-onlineArenaResultSetPending(null);
+onlineArenaResultRemovePending(pending.matchId);
 return true;
 }
 
@@ -3098,32 +3154,62 @@ return { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
 }
 
-function onlineProcessArenaResultPending(): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null } | null> {
+/**
+ * 控えの待ち行列を順番に送る。送信中に次戦の控えが足されたら、その分も
+ * 続けて送る(周BI)。失敗した試合・報酬額が分からない試合で止め、その
+ * 控えは次回開いたときの再送に残す。戻り値は試合ごとの結果。
+ */
+function onlineRunArenaResultPendingQueue(): Promise<Map<string, OnlineArenaResultReport>> {
 if (onlineArenaResultPendingInFlight) return onlineArenaResultPendingInFlight;
-const pending = onlineArenaResultPending();
-if (!pending) return Promise.resolve(null);
-onlineArenaResultPendingInFlight = onlineSendArenaResultPending(pending)
-.then((report) => {
-if (report.ok && report.rewardCoins > 0) {
-showToast(`アリーナの報酬 ${report.rewardCoins}コインを受け取りました`);
+onlineArenaResultPendingInFlight = (async () => {
+const reports = new Map<string, OnlineArenaResultReport>();
+for (;;) {
+const next = onlineArenaResultPendingList()[0];
+if (!next || reports.has(next.matchId)) break;
+const report = await onlineSendArenaResultPending(next);
+reports.set(next.matchId, report);
+if (!report.ok) break;
+// 報酬額不明(409)・保存失敗で控えが残った試合は、ここで止める
+if (onlineArenaResultPendingList().some((p: any) => p.matchId === next.matchId)) break;
 }
-return report;
-})
-.finally(() => { onlineArenaResultPendingInFlight = null; });
+return reports;
+})().finally(() => { onlineArenaResultPendingInFlight = null; });
 return onlineArenaResultPendingInFlight;
 }
 
-async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
+async function onlineProcessArenaResultPending(): Promise<OnlineArenaResultReport | null> {
+const initialIds = onlineArenaResultPendingList().map((p: any) => p.matchId);
+if (!initialIds.length && !onlineArenaResultPendingInFlight) return null;
+const reports = await onlineRunArenaResultPendingQueue();
+// 開いた時点で控えにあった分だけをまとめて知らせる(次戦分は結果画面で出す)
+let rewardCoins = 0;
+let wins: number | null = null;
+let losses: number | null = null;
+let ok = true;
+for (const matchId of initialIds) {
+const report = reports.get(matchId);
+if (!report) { ok = false; continue; }
+if (!report.ok) ok = false;
+rewardCoins += report.rewardCoins;
+if (report.wins !== null) wins = report.wins;
+if (report.losses !== null) losses = report.losses;
+}
+if (rewardCoins > 0) showToast(`アリーナの報酬 ${rewardCoins}コインを受け取りました`);
+return { ok, rewardCoins, wins, losses };
+}
+
+async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<OnlineArenaResultReport> {
 if (!onlineArenaMatchId) return { ok: false, rewardCoins: 0, wins: null, losses: null };
 const pending = { matchId: onlineArenaMatchId, result, rewardCoins: null };
 onlineArenaMatchId = null;
-onlineArenaResultSetPending(pending);
-// 送信中に控え処理が割り込んで二重送信・二重付与しないよう、
-// 控え処理と同じ実行中ガードを共有する
-if (onlineArenaResultPendingInFlight) return onlineArenaResultPendingInFlight;
-onlineArenaResultPendingInFlight = onlineSendArenaResultPending(pending)
-.finally(() => { onlineArenaResultPendingInFlight = null; });
-return onlineArenaResultPendingInFlight;
+// 前戦の控えを上書きせず、待ち行列へ足してから順番に送る(周BI)
+onlineArenaResultUpsertPending(pending);
+let reports = await onlineRunArenaResultPendingQueue();
+if (!reports.has(pending.matchId)) {
+reports = await onlineRunArenaResultPendingQueue();
+}
+return reports.get(pending.matchId)
+|| { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
 
 function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }): void {

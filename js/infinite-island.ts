@@ -717,7 +717,14 @@ function showInfiniteClearLoot(): void {
   // 2026/12/16 修正(モーション点検ループ26): 700msの待ちが実時間だったため、
   // 制覇直後に縦持ち・タブ非表示にすると獲得一覧がゲート裏で開いていた。
   // 共通の保留タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
-  const show = () => (window as any).showStageClearResultModal(loot, '無限の島', undefined, 'とじる');
+  const show = () => {
+    // loop22: 感謝会話中は獲得一覧を保留する
+    if ((window as any).dialogueOpen) {
+      const retry = (window as any).scheduleHeldTimeout;
+      if (typeof retry === 'function') { retry(show, 500); return; }
+    }
+    (window as any).showStageClearResultModal(loot, '無限の島', undefined, 'とじる');
+  };
   const schedule = (window as any).scheduleHeldTimeout as
     ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
   if (typeof schedule === 'function') schedule(show, 700);
@@ -795,10 +802,11 @@ function onInfiniteBossVictory(e: any): void {
             ],
           },
         ], () => {
-          if (firstClear && typeof showToast === 'function') {
-            showToast('🌊 家具「深海の記念碑」と星5装備「しんかいのくつ」を手に入れた！');
-          }
           finishInfiniteRun('clear');
+          // loop22: 制覇と初回報酬を1本に統合(上書きで消えない)
+          if (firstClear && typeof showToast === 'function') {
+            showToast('🏆 無限の島 制覇！ 家具「深海の記念碑」と星5装備「しんかいのくつ」を手に入れた！');
+          }
           if (typeof openIslandOverlay === 'function') openIslandOverlay();
           showInfiniteClearLoot();
         });

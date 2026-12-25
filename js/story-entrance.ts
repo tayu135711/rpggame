@@ -329,6 +329,28 @@ function updateDialogueEntrance(dt: number): void {
   }
 }
 
+/**
+ * 2026/12/25修正(周AM): 場面切替(clearStageObjects)で登場演出を片付ける。
+ * 以前はモデル・入力ロック・話者解決が次の場面へ残り、以後の登場演出も
+ * 「演出中」扱いで素通りしていた。登場・会話の途中なら完了処理は通さず
+ * (フラグや贈呈は次に訪れたときにやり直せる)、会話が終わって退場中なら
+ * 完了処理を1回だけ通す(読んだ会話の報酬を失わない)。
+ */
+function cancelDialogueEntrance(): void {
+  const state = dialogueEntranceActive;
+  if (!state) return;
+  const cb = state.phase === 'out' ? state.onLeaveComplete : null;
+  const previousResolver = (state as any).previousSpeakerResolver;
+  dialogueEntranceActive = null;
+  (window as any).fieldEventLock = false;
+  if (typeof window !== 'undefined' && window.scene) window.scene.remove(state.mesh);
+  else if (typeof scene !== 'undefined' && scene) scene.remove(state.mesh);
+  disposeEntranceModel(state.mesh);
+  (window as any).getDialogueSpeakerModel = (typeof previousResolver === 'function') ? previousResolver : null;
+  if (cb) cb();
+}
+window.cancelDialogueEntrance = cancelDialogueEntrance;
+
 window.showDialogueWithEntrance = showDialogueWithEntrance;
 window.updateDialogueEntrance = updateDialogueEntrance;
 

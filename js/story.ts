@@ -526,8 +526,11 @@ function advanceDialogue(): void {
     dialogueChoiceOpen = false;
     (window as any).dialogueChoiceOpen = false;
     // 2026/12/06 追加(タケオのボイス): 会話が終わったら再生中のボイスも止める
+    // 2026/12/25 修正(周BS): 主人公の読み上げ(TTS)も同じく止める。
+    // 文字送りが終わった後も読み上げが続くため、止めないと次の場面まで残っていた。
     dialogueCurrentVoiceId = '';
     if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
+    stopDialogueSpeech();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
     // 2026/12/09 追加(実機指摘): 会話が閉じたらトーストを通常位置へ戻す
     if (typeof window.repositionToast === 'function') window.repositionToast();
@@ -547,8 +550,10 @@ function advanceDialogue(): void {
   // 2026/12/05 追加: 選択肢行に当たったら選択肢を出し、選ぶまで止まる(2026/12/07に会話ボックス内表示へ変更)
   if (isDialogueChoiceLine(line)) {
     // 2026/12/06 追加(タケオのボイス): 選択肢が出る時点で前の行のボイスは止める
+    // 2026/12/25 修正(周BS): 主人公の読み上げ(TTS)も同じく止める。
     dialogueCurrentVoiceId = '';
     if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
+    stopDialogueSpeech();
     openDialogueChoice(line as any);
     return;
   }

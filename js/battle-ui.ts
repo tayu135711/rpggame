@@ -3559,6 +3559,15 @@ function pickFoodPoisonRandomAction(fighter: Fighter): { label: string; isDefend
 }
 
 function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean; foodPoisonExempt?: boolean } = {}): void {
+  // 2026/12/25修正(周BU): 同じキャラの行動を1ラウンドに2件積まない。
+  // とくぎ対象選択の「えらぶ」を二重押しすると、閉じたパネルの残留
+  // ボタンから同じキャラがもう1件積まれ、nextActor が次のキャラを
+  // 飛ばしてその番を奪っていた(周BO道具確定の同系統)。消費済みの
+  // 道具・フォーク回数は refund で返す。
+  if (queuedFighters.includes(fighter)) {
+    if (opts.refund) opts.refund();
+    return;
+  }
   // 食中毒中: プレイヤーが選んだコマンドを実行時にランダム化する。
   // アイテム(薬)は逃げ道なので対象外。自動行動(ゲスト・こんらん等)も対象外。
   // ランダム化した行動は auto 扱いにして「もどる」で引き直せないようにする。
@@ -3623,6 +3632,41 @@ if (btnCmdBack) {
   btnCmdBack.addEventListener('click', () => {
     undoLastQueuedAction();
   });
+}
+
+// 2026/12/25修正(周BU): 決定キー(Enter)長押しの keydown repeat で
+// 戦闘ボタンが繰り返し起動し、全員分のコマンドが勝手に入らないよう
+// 戦闘画面のボタンだけ repeat を止める(移動キー等の長押しは対象外)。
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (!event.repeat || !battleState) return;
+    const target = event.target as HTMLElement | null;
+    if (target && target.tagName === 'BUTTON'
+        && typeof target.closest === 'function' && target.closest('#battle-overlay')) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+  // 2026/12/25修正(周BU): コマンド確定直後はボタンが次のキャラ用に
+  // すぐ有効化されるため、二重押しの2回目(detail>=2)が次のキャラの
+  // 同じコマンドになっていた。コマンド列ととくぎ/アイテムパネルの
+  // ボタンだけ2回目を止める。間を置いた通常の連打(detail=1)や
+  // 別ボタンの素早い選択は妨げない。
+  document.addEventListener('click', (event: MouseEvent) => {
+    if (event.detail < 2 || !battleState) return;
+    const target = event.target as HTMLElement | null;
+    const button = target && typeof target.closest === 'function'
+      ? target.closest('button') as HTMLElement | null : null;
+    if (!button) return;
+    const commandIds = ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-capture',
+      'btn-magic-fork', 'btn-all-out', 'btn-item', 'btn-run', 'btn-cmd-back'];
+    const inPanel = typeof button.closest === 'function'
+      && !!(button.closest('#skill-panel') || button.closest('#item-panel'));
+    if (commandIds.includes(button.id) || inPanel) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
 }
 
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */

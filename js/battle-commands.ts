@@ -939,6 +939,10 @@ if (btnSkill) {
 if (btnSkillUse) {
   btnSkillUse.addEventListener('click', () => {
     if (!battleState || !activeFighter || btnSkillUse.disabled) return;
+    // 2026/12/25修正(周BU): とくぎパネルが開いている間だけ確定できる。
+    // 二重押し・残留ボタンのEnter連打で、次のキャラのとくぎまで
+    // 勝手に確定していた(周BO道具確定の同系統)。
+    if (skillPanel && skillPanel.style.display !== 'flex') return;
     const fighter = activeFighter;
     const skill = skillPanelSkillOverride || getFighterSkillInfo(fighter);
     if (!skill) return;
@@ -1005,6 +1009,11 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
     }).join('') + '<button class="btn" id="btn-skill-target-back">もどる</button>';
     itemPanelList.querySelectorAll('button[data-skill-target]').forEach((btn: Element) => {
       btn.addEventListener('click', () => {
+        // 2026/12/25修正(周BU): 対象選択パネルが開いていて、選ぶ番の
+        // キャラがそのままのときだけ確定できる。二重押しで同じキャラの
+        // 行動が2件積まれ、次のキャラの番を飛ばしていた(周BO同系統)。
+        if (itemPanel && itemPanel.style.display !== 'flex') return;
+        if (!battleState || activeFighter !== fighter) return;
         if (itemPanel) itemPanel.style.display = 'none';
         skillPanelSkillOverride = null;
         const chosen = candidates[Number((btn as HTMLElement).dataset.skillTarget)];

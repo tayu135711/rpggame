@@ -1500,6 +1500,8 @@ function addOutline(mesh: any, color = 0x3a2e1a, scale = 1.06) {
   outline.scale.copy(mesh.scale).multiplyScalar(scale);
   outline.position.copy(mesh.position);
   outline.rotation.copy(mesh.rotation);
+  outline.name = 'character-outline'; // loop19: 二重輪郭・本体箱混入防止
+  outline.userData.characterOutline = true;
   return outline;
 }
 

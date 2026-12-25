@@ -176,6 +176,7 @@ function restoreBossRushSaveState(raw: any): void {
   // 合図。置き換え前の連戦を残すと、旧連戦の勝利で新セーブへ節目・
   // 制覇報酬が入っていた。連戦と島シーンの待ちをここで落とす。
   bossRushRun = { active: false, fightIndex: 0, wins: 0 };
+  bossRushRunGen++;
   bossRushScenePending = false;
   updateBossRushIndicator();
 }
@@ -202,6 +203,11 @@ interface BossRushRunState {
   wins: number;
 }
 let bossRushRun: BossRushRunState = { active: false, fightIndex: 0, wins: 0 };
+// 2026/12/26修正(周CC): 挑戦の世代。勝利後の結果表示・次戦出現の待ち中に
+// 中断・セーブ置き換え・新しい挑戦が始まると、旧挑戦の処理が新しい場面へ
+// 漏れていた(次戦が新挑戦へ出現・旧制覇の島帰還/獲得一覧)。待ち処理は
+// 開始時の世代と一致するときだけ進める(周BB無限の島の横展開)。
+let bossRushRunGen = 0;
 
 function isBossRushBattleActive(): boolean {
   return bossRushRun.active;
@@ -329,6 +335,7 @@ function spawnBossRushFight(fightIndex: number): void {
 function beginBossRushRun(): void {
   // 2026/12/25修正(周AF): 挑戦中の再開始で連勝・獲得台帳を初期化しない
   if (!isBossRushUnlocked() || bossRushRun.active) return;
+  bossRushRunGen++;
   bossRushRun = { active: true, fightIndex: 0, wins: 0 };
   // 2026/12/11 追加(獲得台帳): 20連戦中の獲得も制覇時に一覧で出す
   if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') (window as any).beginStageRunLedger({ kind: 'bossRush', stageNo: null, label: 'ボスラッシュ20連戦' });
@@ -372,6 +379,7 @@ function finishBossRushRun(reason: 'clear' | 'wipe' | 'interrupt'): void {
   const wins = bossRushRun.wins;
   if (wins > bossRushRecord.bestStreak) bossRushRecord.bestStreak = wins;
   bossRushRun = { active: false, fightIndex: 0, wins: 0 };
+  bossRushRunGen++;
   // 制覇以外では獲得一覧を出さない
   if (reason !== 'clear' && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
   updateBossRushIndicator();
@@ -404,9 +412,14 @@ function onBossRushVictory(e: any): void {
   const clearedNow = wins >= BOSS_RUSH_TOTAL_FIGHTS;
   const firstClear = clearedNow ? bossRushGrantClearRewards() : false;
   saveBossRushRecord();
+  const runGen = bossRushRunGen;
 
   showPostBattlePopups(() => {
     endBattle();
+    // 2026/12/26修正(周CC): 結果表示中に挑戦が終わっていたら(島帰還・
+    // セーブ置き換え・新しい挑戦)、旧挑戦の節目/制覇案内・島帰還・
+    // 獲得一覧を新しい場面へ出さない。報酬は勝利時点で付与済み。
+    if (runGen !== bossRushRunGen) return;
     if (!clearedNow && milestoneCoins > 0 && typeof showToast === 'function') {
       showToast(`🎉 ${wins}連勝！ 節目ボーナス ${milestoneCoins}コイン`);
     }
@@ -424,7 +437,10 @@ function onBossRushVictory(e: any): void {
         // 制覇直後に縦持ち・タブ非表示にすると獲得一覧がゲート裏で開いていた
         // (無限の島の同型はループ26で保留化済みの横展開漏れ)。共通の保留
         // タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
+        const genAfterFinish = bossRushRunGen;
         const showLoot = () => {
+          // 周CC: 待ち中に新しい挑戦・セーブ置き換えが始まっていたら出さない
+          if (genAfterFinish !== bossRushRunGen || bossRushRun.active) return;
           // loop21: 感謝会話中は獲得一覧を保留する
           if ((window as any).dialogueOpen) { const retry = (window as any).scheduleHeldTimeout; if (typeof retry === 'function') retry(showLoot, 500); else showLoot(); return; }
           (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる');
@@ -441,7 +457,7 @@ function onBossRushVictory(e: any): void {
     // 縦持ち・タブ非表示の裏で次の戦いが始まり案内トーストが消費されて
     // いた。共通の保留タイマーで待つ(待ち時間・出現内容は不変)。
     const spawnNext = () => {
-      if (!bossRushRun.active) return;
+      if (!bossRushRun.active || runGen !== bossRushRunGen) return;
       if (typeof showToast === 'function') showToast(`⚔️ ${wins + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS}`);
       spawnBossRushFight(wins);
     };

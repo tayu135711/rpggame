@@ -2263,18 +2263,47 @@ return `${mm}/${dd} ${hh}:${mi}`;
 // セーブ側の記録(claimedArenaRewardMilestones)と同時に確定させる。
 const ONLINE_ARENA_REWARD_PENDING_KEY = 'kuutabi_arena_reward_pending_v1';
 
-function onlineArenaRewardPending(): any {
+// 2026/12/26修正(周CC): 控えは節目ごとの待ち行列にする。以前は1件だけで、
+// 付与に失敗した節目の控えが次の節目の受け取りで上書きされ、解決時に
+// まとめて消えていた(結果控え周BIの横展開漏れ)。1件のときは従来どおり
+// 単体形式で保存する(旧版互換)。
+function onlineArenaRewardPendingList(): any[] {
 try {
 const raw = localStorage.getItem(ONLINE_ARENA_REWARD_PENDING_KEY);
-return raw ? JSON.parse(raw) : null;
-} catch (err) { return null; }
+const parsed = raw ? JSON.parse(raw) : null;
+const list = Array.isArray(parsed) ? parsed : (parsed ? [parsed] : []);
+return list.filter((pending: any) => pending
+&& Math.floor(Number(pending.milestoneWins) || 0) > 0);
+} catch (err) { return []; }
 }
 
-function onlineArenaRewardSetPending(value: any): void {
+function onlineArenaRewardPending(): any {
+return onlineArenaRewardPendingList()[0] || null;
+}
+
+function onlineArenaRewardSetPendingList(list: any[]): void {
 try {
-if (value) localStorage.setItem(ONLINE_ARENA_REWARD_PENDING_KEY, JSON.stringify(value));
-else localStorage.removeItem(ONLINE_ARENA_REWARD_PENDING_KEY);
+if (!list.length) localStorage.removeItem(ONLINE_ARENA_REWARD_PENDING_KEY);
+else if (list.length === 1) localStorage.setItem(ONLINE_ARENA_REWARD_PENDING_KEY, JSON.stringify(list[0]));
+else localStorage.setItem(ONLINE_ARENA_REWARD_PENDING_KEY, JSON.stringify(list));
 } catch (err) { /* 控えが残せなくても付与自体は進める */ }
+}
+
+/** value があればその節目の控えを足す/置き換える。null なら指定節目だけ取り除く(指定なしは全消し) */
+function onlineArenaRewardSetPending(value: any, removeMilestoneWins?: number): void {
+if (value) {
+const wins = Math.floor(Number(value.milestoneWins) || 0);
+const list = onlineArenaRewardPendingList();
+const idx = list.findIndex((pending: any) => Math.floor(Number(pending.milestoneWins) || 0) === wins);
+if (idx >= 0) list[idx] = value;
+else list.push(value);
+onlineArenaRewardSetPendingList(list);
+} else if (typeof removeMilestoneWins === 'number') {
+onlineArenaRewardSetPendingList(onlineArenaRewardPendingList()
+.filter((pending: any) => Math.floor(Number(pending.milestoneWins) || 0) !== removeMilestoneWins));
+} else {
+onlineArenaRewardSetPendingList([]);
+}
 }
 
 /** 星5装備を1品付与する。未所持プールから選び、全種所持済みならコイン5000に置換する */
@@ -2413,12 +2442,15 @@ return milestoneWins > 0 && claimedArenaRewardMilestones.has(milestoneWins);
 
 /** 控えが残っていれば付与を完了させる(受け取り直後の離脱対策) */
 function onlineProcessArenaRewardPending(): void {
-const pending = onlineArenaRewardPending();
-if (!pending) return;
+// 周CC: 控えが複数節目分あるときは全部回す(1件の失敗で他を止めない)
+for (const pending of onlineArenaRewardPendingList()) {
 const granted = onlineApplyArenaReward(pending);
-if (onlineArenaRewardPendingResolved(pending, granted)) onlineArenaRewardSetPending(null);
+if (onlineArenaRewardPendingResolved(pending, granted)) {
+onlineArenaRewardSetPending(null, Math.floor(Number(pending.milestoneWins) || 0));
+}
 if (granted && typeof (window as any).showToast === 'function') {
 (window as any).showToast(`勝利のごほうびを受け取りました：${granted}`);
+}
 }
 }
 
@@ -2453,7 +2485,8 @@ return;
 onlineArenaRewardSetPending(result.body);
 const granted = onlineApplyArenaReward(result.body);
 // 2026/12/10 修正(QA回帰確認): 付与できなかった中身は控えに残す(報酬を消さない)
-if (onlineArenaRewardPendingResolved(result.body, granted)) onlineArenaRewardSetPending(null);
+// 周CC: 消すのはこの節目の控えだけ(他節目の未付与控えを消さない)
+if (onlineArenaRewardPendingResolved(result.body, granted)) onlineArenaRewardSetPending(null, milestoneWins);
 if (typeof (window as any).showToast === 'function') {
 (window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。渡せるようになったらお渡しします。');
 }

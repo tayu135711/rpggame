@@ -1003,7 +1003,14 @@ function cineBounds(objects: any[]): any {
     const shield = o && o.userData ? o.userData.defendFrontShield : null;
     if (shield && shield.visible !== false) { shield.visible = false; hiddenShields.push(shield); }
   });
-  objects.forEach((o: any) => { if (o) box.expandByObject(o); });
+  // loop15: 構図は本体箱で測る(bind箱・武器・影・粒で距離がずれていた)
+  objects.forEach((o: any) => {
+    if (!o) return;
+    if (typeof (window as any).modelBodyWorldBox === 'function') {
+      try { box.union((window as any).modelBodyWorldBox(o)); return; } catch (e) {}
+    }
+    box.expandByObject(o);
+  });
   hiddenShields.forEach((shield: any) => { shield.visible = true; });
   return box;
 }

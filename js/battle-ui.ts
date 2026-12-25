@@ -621,10 +621,31 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
   return 'normal';
 }
 
+/**
+ * 2026/12/25修正(周BC): 勝敗が決まった後(敵が全員いなくなった後)と
+ * 会話表示中はリタイアを受け付けない。ボス勝利・イベントフィナーレの
+ * 会話中でも左上の戦闘メニューからリタイアできてしまい、
+ * 103/104では報酬・クリア回数が保存済みのまま加入保留の「精」だけが
+ * discardPendingRecruits で捨てられ、加入記録だけが保存されて
+ * 永久に入手不能になっていた。101/102/105ではリタイア後に会話の
+ * 続きで報酬とクリア処理が走り「報酬なし」の約束と食い違っていた。
+ * 協力は離脱の仕組みが別(残りの戦闘を続ける)ため対象外にする。
+ */
+function battleRetireBlockedByDecidedOutcome(kind: string): boolean {
+  if (kind === 'coop') return false;
+  if ((window as any).dialogueOpen) return true;
+  return !!battleState && Array.isArray(battleState.enemies) && battleState.enemies.length === 0;
+}
+(window as any).battleRetireBlockedByDecidedOutcome = battleRetireBlockedByDecidedOutcome;
+
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
   const kind = battleRetireKind();
   if (!kind) return;
+  if (battleRetireBlockedByDecidedOutcome(kind)) {
+    if (typeof window.showToast === 'function') window.showToast('いまは リタイアできないよ。会話と決着が終わるまで待ってね');
+    return;
+  }
   // 2026/12/17 修正(夜間点検): コマンド欄のリタイアはコマンド選択中だけ
   // 押せるが、戦闘メニュー経由はラウンド実行中でも確認が開き、そのまま
   // 戦闘を畳めてしまった(実行中の非同期・返却処理と競合する)。
@@ -662,6 +683,8 @@ window.resetBattleRetireState = () => { battleRetireInProgress = false; };
 
 function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal'): void {
   if (battleRetireInProgress) return;
+  // 周BC: 確認表示中に勝敗が決まった/会話が始まった場合も実行しない
+  if (battleRetireBlockedByDecidedOutcome(kind)) return;
   // 確認表示中にラウンド実行へ入っていた場合も、協力以外は実行しない
   if (kind !== 'coop' && (window as any).isBattleResolving) return;
   // 2026/12/15 修正(第3周): 確認ダイアログ表示中にアリーナの勝敗が確定したら、

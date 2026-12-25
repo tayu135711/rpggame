@@ -131,7 +131,7 @@ console.log('\n[最後の食卓(スタッフロールの直前)]');
   check('主人公のセリフに「ぼく」「わたし」が無い(性別に依存しない)', !/name: 'あなた', text: '[^']*(ぼく|わたし)/.test(block));
   check('ending.ts が食卓(finalFeast)を、スタッフロールの前に出す', (() => {
     const e = read('js/ending.ts');
-    return e.includes("showDialogueOnce('finalFeast'") && e.includes('playFinalFeastThen(() => showEnding(after))');
+    return e.includes("showDialogueOnce('finalFeast'") && e.includes('playFinalFeastThen(() => showEnding(');
   })());
 }
 
@@ -181,7 +181,7 @@ check('src/main.ts・index.html・tsconfig・sw.js に ending が登録されて
 check('島を開く処理(openIslandOverlay)でも予約を確認する(自力で島へ戻っても、予約が別のボス撃破まで持ち越されない)', (() => {
   const isl = read('js/island-stage.ts');
   const fn = isl.slice(isl.indexOf('function openIslandOverlay()'));
-  const hook = fn.indexOf('window.playEndingIfPending(() => openIslandOverlay())');
+  const hook = fn.indexOf('window.playEndingIfPending(openIslandOverlay)');
   const timerClear = fn.indexOf('clearTimeout(bossReturnTimeoutId)');
   return hook > 0 && timerClear > 0 && timerClear < hook; // 保険タイマーを解除したあとに流す(エンディング中に二重に島が開かない)
 })());

@@ -4702,6 +4702,8 @@ function returnToIslandAfterBoss(): void {
   };
   // 2026/11/20 追加: ステージ16を最後までクリアした初回だけ、島へ戻る前にエンディング(スタッフロール)を流す。
   // 流している間も、閉じたあとに必ず openIsland が呼ばれる(ending.ts)。
+  (openIsland as any).__endingDedupeKey = 'island-return';
+  (openIsland as any).__endingDedupePriority = 2;
   if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(openIsland)) return;
   // 2026/12/13 変更(ユーザー指示): 金の宝箱を開けたらステージクリア画面を出してから島に戻る
   const pending = (window as any).pendingStageClearCelebration;

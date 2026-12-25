@@ -4259,11 +4259,15 @@ function poseStagePreviewBoss(model: any): void {
       for (let ms = 0; ms <= 420; ms += 60) (window as any).updateFoodMonsterMixer(model, ms);
       delete ud.atkAnim;
     } else {
+      // 2026/12/25 実機指摘: ジンジャーブレッド将軍は待機クリップ0.6秒時点で
+      // 頭だけ横を向き、顔が見えなかった。構えは進めたまま頭だけ正面へ戻す。
+      const isGinger = ud.foodMonsterKey === 'gingerbreadMan';
       const mixers = [ud.foodMixer, ud.dragonMixer, ud.golemMixer, ud.behemothMixer];
       mixers.forEach((mixer: any) => {
         if (mixer && typeof mixer.update === 'function') {
           // 戦闘の待機が始まって少し経った姿勢で撮る
-          for (let i = 0; i < 10; i++) mixer.update(0.06);
+          // ジンジャーは骨名が無く頭だけ戻せないため、顔が正面の早い時点で撮る
+          for (let i = 0; i < (isGinger ? 6 : 10); i++) mixer.update(0.06);
         }
       });
       if (ud.armL && ud.armR) {
@@ -5174,15 +5178,16 @@ if (btnSailDepartEl) {
 }
 
 /**
- * 最終章(ステージ14〜17)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
- * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。ステージ14〜17を足す前に
+ * 終盤ステージ(12〜17)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
+ * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。次ステージを足す前に
  * 前のステージをクリア済みのセーブでは、その瞬間がもう過ぎているため、何もしないと次が開かないままになる。
- * 何度呼んでも安全。(2026/11/20 追加、2026/12/04(eb) ステージ17まで拡張)
+ * 何度呼んでも安全。(2026/11/20 追加、2026/12/04(eb) ステージ17まで拡張、
+ * 2026/12/25 周AFでステージ11・12クリア済みセーブも対象に拡張)
  */
 function reconcileLateStageUnlocks(): void {
   if (typeof STAGES === 'undefined' || typeof openedChestIds === 'undefined') return;
   let newlyUnlocked = false;
-  for (let no = 13; no <= 16; no++) {
+  for (let no = 11; no <= 16; no++) {
     if (!openedChestIds.has(`stage-cleared:${no}`)) continue;
     const next = STAGES.find(s => s.no === no + 1);
     if (next && !next.unlocked) { next.unlocked = true; newlyUnlocked = true; }

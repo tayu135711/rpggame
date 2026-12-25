@@ -1001,6 +1001,48 @@ function equipmentBodyLocalBox(model: any): any {
 // 2026/12/24: フィールドボス・祭壇の寸法測定でも本体だけを測れるよう公開する。
 if (typeof window !== 'undefined') (window as any).equipmentBodyLocalBox = equipmentBodyLocalBox;
 
+/** loop15: 本体だけのワールド座標箱。カメラ構図・演出位置用。
+ *  武器・接地影・輪郭・足元輪・装備・状態文法の粒・桜オーラ・頭上
+ *  アイコン・非表示部品を含めない。measuredSize は実寸合成箱を使う。
+ *  戻り値は毎回新しい Box3(呼び出し側が書き換えてよい)。 */
+function modelBodyWorldBox(model: any): any {
+  const measured = model && model.userData && model.userData.measuredSize;
+  if (measured) {
+    model.updateWorldMatrix?.(true, true);
+    const cx = measured.centerX || 0;
+    const cz = measured.centerZ || 0;
+    const local = new THREE.Box3(
+      new THREE.Vector3(cx - measured.width / 2, measured.bottom, cz - measured.depth / 2),
+      new THREE.Vector3(cx + measured.width / 2, measured.bottom + measured.height, cz + measured.depth / 2));
+    return local.applyMatrix4(model.matrixWorld);
+  }
+  model.updateMatrixWorld?.(true);
+  const box = new THREE.Box3();
+  const tmp = new THREE.Box3();
+  let found = false;
+  const weaponRoot = model.userData?.weaponMesh;
+  model.traverse((obj: any) => {
+    if (!obj || !obj.isMesh || !obj.geometry) return;
+    for (let cur = obj; cur; cur = cur.parent) {
+      if (cur.visible === false) return;
+      if (weaponRoot && cur === weaponRoot) return;
+      const u = cur.userData || {};
+      if (u.equipmentSlot || u.equipmentAura || u.isGroundShadow || u.characterOutline
+        || u.isFootAuraRing || u.statusGrammarVisual || u.isSakuramochiBuffAura
+        || u.statusOverheadIcon) return;
+      if (cur.name === 'character-contact-shadow' || cur.name === 'character-accent-ring'
+        || cur.name === 'drawn-ally-shadow' || cur.name === 'foot-aura-ring') return;
+      if (cur === model) break;
+    }
+    tmp.setFromObject(obj);
+    if (!Number.isFinite(tmp.min.x) || !Number.isFinite(tmp.max.x)) return;
+    if (!found) { box.copy(tmp); found = true; } else box.union(tmp);
+  });
+  if (!found) box.setFromObject(model);
+  return box;
+}
+if (typeof window !== 'undefined') (window as any).modelBodyWorldBox = modelBodyWorldBox;
+
 /**
  * モデルの中から「頭(帽子を乗せるべき場所)」の実際のてっぺんを推定する。
  * 2026/09/29 追加: 以前は単純にモデル全体のバウンディングボックス上端(box.max.y)を

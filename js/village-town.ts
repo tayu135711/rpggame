@@ -1570,9 +1570,11 @@ function vtRenderShop(msg: string = ''): void {
     const can = !sold && !w.locked && !atCap && (coins >= w.price || creditRoom > 0);
     const btnStyle = 'border:0;border-radius:8px;padding:10px 12px;font-weight:700;background:#ffd447;color:#2a1f33;min-width:92px;min-height:44px;'
       + (can ? 'cursor:pointer;' : 'opacity:.4;cursor:default;');
+    // 2026/12/25修正(周AI): 99こ所持とツケ上限が重なったら、ボタンの
+    // 「上限99こまで」と理由をそろえる(説明だけツケ上限と言わない)
     const desc = creditRoom > 0 ? `${w.desc}（ツケあと${creditRoom}こ）`
-      : creditExhausted ? `${w.desc}（ツケ上限）`
-      : atCap ? `${w.desc}（99こまで）` : w.desc;
+      : atCap ? `${w.desc}（99こまで）`
+      : creditExhausted ? `${w.desc}（ツケ上限）` : w.desc;
     return `<div style="display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.14);">`
       + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${desc}</div></div>`
       + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : atCap ? `上限99こまで（あと${Math.max(0, 99 - (stock ? stock.current : 99))}こ）` : creditRoom > 0 ? `${w.price} コイン（ツケ）` : creditExhausted ? `${w.price} コイン（ツケ上限）` : coins < w.price ? `${w.price} コイン（コイン不足）` : `${w.price} コイン`}</button></div>`;
@@ -1640,7 +1642,9 @@ function vtBuy(key: string): void {
     && typeof (window as any).potionCreditRoom === 'function'
     && (window as any).potionCreditRoom(consumables.potion) > 0;
   const stockNow = vtWareStock(w);
-  if (stockNow && stockNow.current + stockNow.gain > 99) { vtRenderShop('もう99こ持っているよ！'); return; }
+  // 2026/12/25修正(周AI): 5こセットは96こでも買えないが「もう99こ」は嘘になる。
+  // ボタン表示と同じく上限までの残り個数で伝える(価格・判定は不変)。
+  if (stockNow && stockNow.current + stockNow.gain > 99) { vtRenderShop(`上限99こまで（あと${Math.max(0, 99 - stockNow.current)}こ）だよ！`); return; }
   if (coins < w.price && !canCredit()) {
     vtRenderShop(w.key === 'potion' ? 'ツケの上限に 達しているよ！' : 'コインが たりないみたいだね……');
     return;

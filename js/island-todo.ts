@@ -560,6 +560,9 @@ todoModal?.addEventListener('click', (event) => {
 });
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (todoModal?.style.display !== 'flex') return;
+  // 2026/12/26修正(周BZ): 実習オーバーレイ表示中は背後のやること帳を
+  // Escape/Xで閉じない(あそびかたと同じ)。
+  if (document.querySelector('.fridge-practice-overlay')) return;
   const key = event.key.toLowerCase();
   if (key !== 'escape' && key !== 'x') return;
   event.preventDefault();

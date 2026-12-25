@@ -4068,6 +4068,13 @@ function cancelDiamondConfirmPrompt(): void {
 function cancelBattleOverlays(): void {
   cancelDiamondConfirmPrompt();
   if (finisherDrawAbort) finisherDrawAbort();
+  // 2026/12/26修正(周BZ): 捕獲実習を表示したまま戦闘が終わる経路でも、
+  // 実習を次の場面へ残さない。済み・捕獲回数を消費しないキャンセルで閉じる。
+  const practiceOverlay = document.querySelector('.fridge-practice-overlay') as any;
+  if (practiceOverlay) {
+    if (typeof practiceOverlay.__practiceCancel === 'function') practiceOverlay.__practiceCancel();
+    else practiceOverlay.remove();
+  }
 }
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!diamondConfirmResolve || diamondConfirmPanelEl?.style.display !== 'block') return;

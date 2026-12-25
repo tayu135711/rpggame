@@ -819,15 +819,10 @@ const _iconCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
  * (制限側の軸が枠の約89%を占める)で切れずに写るようにする。
  */
 function frameIconCamera(model: any): { center: any; dist: number } {
-  const box = new THREE.Box3().setFromObject(model);
+  // loop20: 本体だけの箱で測る(装備・影・輪郭で画角がずれない)
+  const box = (typeof equipmentBodyLocalBox === 'function') ? equipmentBodyLocalBox(model) : new THREE.Box3().setFromObject(model);
   const size = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
-  // 2026/12/20: 素材ボスは実測寸法を優先(アイコンで小さく/中心がずれる)
-  const measuredIcon = model.userData && model.userData.measuredSize;
-  if (measuredIcon) {
-    size.set(measuredIcon.width, measuredIcon.height, measuredIcon.depth);
-    center.set(measuredIcon.centerX || 0, measuredIcon.bottom + measuredIcon.height / 2, 0);
-  }
   const tanHalf = Math.tan(THREE.MathUtils.degToRad(_iconCamera.fov / 2));
   const halfW = Math.max(size.x, size.z, 0.4) / 2;
   const halfH = Math.max(size.y, 0.4) / 2;
@@ -1077,14 +1072,10 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
   _portraitScene.add(model);
 
-  const box    = new THREE.Box3().setFromObject(model);
+  // loop20: 本体だけの箱で測る
+  const box    = (typeof equipmentBodyLocalBox === 'function') ? equipmentBodyLocalBox(model) : new THREE.Box3().setFromObject(model);
   const size   = new THREE.Vector3(); box.getSize(size);
   const center = new THREE.Vector3(); box.getCenter(center);
-  const measuredPortrait = model.userData && model.userData.measuredSize;
-  if (measuredPortrait) {
-    size.set(measuredPortrait.width, measuredPortrait.height, measuredPortrait.depth);
-    center.set(measuredPortrait.centerX || 0, measuredPortrait.bottom + measuredPortrait.height / 2, 0);
-  }
   // 2026/11/18 修正: 以前はモデル最大寸法の0.7倍×2の距離から撮っていたため、縦画角28°・縦長(192x320)の枠では
   // モデルの約4割しか写らず、横に広い仲間(毒きのこ・大福おばけ等)が見切れていた。
   // 縦・横それぞれの画角から「全身が必ず収まる距離」を計算して撮影する。
@@ -1230,10 +1221,10 @@ function captureGroupPhotoUrl(fighters: Fighter[]): string {
     for (const fighter of list) {
       const model = buildFighterPhotoModel(fighter);
       if (!model) continue;
-      const box = new THREE.Box3().setFromObject(model);
+      // loop20: 本体だけの箱で測る(実測・手組みで基準をそろえる)
+      const box = (typeof equipmentBodyLocalBox === 'function') ? equipmentBodyLocalBox(model) : new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3(); box.getSize(size);
       const measuredPhoto = model.userData && model.userData.measuredSize;
-      if (measuredPhoto) size.set(measuredPhoto.width, measuredPhoto.height, measuredPhoto.depth);
       const targetH = fighter.isTrainer ? 1.75 : 1.55;
       const s = size.y > 0.01 ? targetH / size.y : 1;
       model.scale.set(s, s, s);

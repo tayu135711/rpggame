@@ -448,7 +448,10 @@ async function executeAllOutAttack(
     latestMotionEndAt = Math.max(latestMotionEndAt, motionStartAt + motionTiming.durationMs);
     battleActionVariant = 'wide';
     await wait(motionTiming.strikeDelayMs);
-    if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; (window as any).isAllOutAttackInProgress = false; return; }
+    if (!battleState) {
+      if (typeof window.removeKenneyAllOutProp === 'function') window.removeKenneyAllOutProp(model, kenneyProp); // loop18
+      battleActionVariant = 'default'; battleCameraActionLocked = false; (window as any).isAllOutAttackInProgress = false; return;
+    }
     if (typeof window.removeKenneyAllOutProp === 'function') {
       window.removeKenneyAllOutProp(model, kenneyProp);
     }

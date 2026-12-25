@@ -634,6 +634,12 @@ function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | n
 function battleRetireBlockedByDecidedOutcome(kind: string): boolean {
   if (kind === 'coop') return false;
   if ((window as any).dialogueOpen) return true;
+  // 2026/12/25修正(周BK): ボス登場演出(登場→叫び→会話→登場カード→
+  // 開始のほえ)の途中もリタイアを受け付けない。従来は会話中だけ塞いで
+  // いたため、登場カード中にリタイアするとカードが島/フィールドに残り、
+  // カード終了後のほえ・ローディングが戦闘外で走っていた。登場演出が
+  // 終わって最初のラウンドが始まれば従来どおりリタイアできる。
+  if ((window as any).bossIntroSequenceActive) return true;
   return !!battleState && Array.isArray(battleState.enemies) && battleState.enemies.length === 0;
 }
 (window as any).battleRetireBlockedByDecidedOutcome = battleRetireBlockedByDecidedOutcome;
@@ -2405,6 +2411,7 @@ function startBattle(enemy: BattleEnemy): void {
   // 2026/12/08 追加(協力戦闘統合): 協力ボスはストーリーのボスではないので、
   // ステージのボス導入会話・登場演出には入れず、そのまま戦闘画面へ進む。
   if (enemy.isBoss && !(enemy as any).isCoopBattle && typeof window.getBossIntroLines === 'function') {
+    (window as any).bossIntroSequenceActive = true; // 周BK: 登場演出中のリタイア防止
     const stageNo = currentStageNo ?? 1;
     // 2026/12/03 追加: ステージ10のEXボスは導入セリフが無い(getBossIntroLines(10) は null)ので、
     // EXボス共通の短い一行を使う。EXボスごとに初回のみ表示する(フラグは exIdx ごと)。
@@ -2478,11 +2485,13 @@ function startBattle(enemy: BattleEnemy): void {
           return { name, title: text.title, quote: text.quote, iconUrl };
         })();
         const showCardThen = (next: () => void) => {
-          if (!bossCardText) { next(); return; }
+          // 周BK: カード表示中に戦闘が終わっていたら、ほえ・ラウンド開始へ進まない
+          const guardedNext = () => { if (battleState) next(); };
+          if (!bossCardText) { guardedNext(); return; }
           const firstTime = !alreadySeen
             || (window as any).__bossCardFirstTimeStage === stageNo;
           (window as any).__bossCardFirstTimeStage = null;
-          showBossIntroCard(bossCardText, { short: !firstTime }, next);
+          showBossIntroCard(bossCardText, { short: !firstTime }, guardedNext);
         };
         // (3)終わり: 会話が終わったらカメラを戻して戦闘開始。
         const finishIntro = () => {
@@ -3163,7 +3172,11 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   //  いないのは同行設定と矛盾していた。stage1BossVictoryで離脱するので、そのフラグが立つまでを対象にする)
   // 2026/08/14 追加: 既に(釣りで)恒久的な仲間になっている場合は、party側に本人がいるので
   // ゲスト枠には出さない(二重に出てしまうのを防止)
-  const takeoAlreadyPermanent = typeof takeoRecruited !== 'undefined' && takeoRecruited;
+  // 2026/12/25修正(周BO): 加入フラグだけ欠けた旧セーブでは、パーティ/ボックスに
+  // いる正式加入タケオとゲストが重なっていた。桜餅(周AO)と同じく実在も見る。
+  const takeoAlreadyPermanent = (typeof takeoRecruited !== 'undefined' && takeoRecruited)
+    || (typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isTakeoAlly))
+    || (typeof window.box !== 'undefined' && Array.isArray(window.box) && window.box.some((f: Fighter) => f.isTakeoAlly));
   const takeoStillTaggingAlongStage1 = currentStageNo === 1 && !takeoAlreadyPermanent &&
     !(typeof window.storyFlags !== 'undefined' && window.storyFlags.seenBossVictory_stage1);
   // 2026/10/20 修正: ストーリー上タケオがいない時にも参戦していた。
@@ -3201,7 +3214,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // (recruitSweetPotatoPermanently の二重加入防止と同じ数え方)。
   const sweetPotatoAlreadyPermanent = (typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly))
     || (typeof window.box !== 'undefined' && Array.isArray(window.box) && window.box.some((f: Fighter) => f.isSweetPotatoAlly));
-  if (!isMukimukiChallenge && currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
+  // 2026/12/25修正(周BO): タケオと同じく、ボスラッシュ・協力・アリーナ・
+  // 無限の島では桜餅ゲストも出さない(ボスラッシュは originStage=13 になり得る)。
+  if (!isMukimukiChallenge && !guestExcludedBattle && currentStageNo === 13 && !sweetPotatoAlreadyPermanent && typeof window.buildSweetPotatoGuestFighter === 'function') {
     sweetPotatoGuestActive = true;
     sweetPotatoFighter = window.buildSweetPotatoGuestFighter();
     if (typeof window.markMonsterDiscovered === 'function') window.markMonsterDiscovered('桜餅');
@@ -3500,8 +3515,8 @@ function battlePresentationGuard(label: string, fn: () => void): void {
  * ゲームオーバーになるでいこう」): 期限切れを食べて食中毒が発動している間、
  * プレイヤーが選んだコマンドは実行内容がランダムになる(こうげき/とくぎ/
  * ぼうぎょから等確率、対象もランダム)。コマンド選択自体はプレイヤーが
- * 行うためオートバトルにはしない。2026/12/25 kani判断で逃げ道は廃止し、
- * どうぐもランダム化、にげる・リタイア・総攻撃は使用不可、ため発動も乱れる。協力・アリーナ・PvPは食中毒がステージ
+ * 行うためオートバトルにはしない。薬(アイテム)・にげる・リタイアは
+ * 逃げ道としてランダム化しない。協力・アリーナ・PvPは食中毒がステージ
  * 限定で持ち込まれないため対象外(オンラインの公平を守る)。
  */
 function isFoodPoisonBattleActive(): boolean {
@@ -3549,8 +3564,17 @@ function pickFoodPoisonRandomAction(fighter: Fighter): { label: string; isDefend
 }
 
 function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean } = {}): void {
+  // 2026/12/25修正(周BU): 同じキャラの行動を1ラウンドに2件積まない。
+  // とくぎ対象選択の「えらぶ」を二重押しすると、閉じたパネルの残留
+  // ボタンから同じキャラがもう1件積まれ、nextActor が次のキャラを
+  // 飛ばしてその番を奪っていた(周BO道具確定の同系統)。消費済みの
+  // 道具・フォーク回数は refund で返す。
+  if (queuedFighters.includes(fighter)) {
+    if (opts.refund) opts.refund();
+    return;
+  }
   // 食中毒中: プレイヤーが選んだコマンドを実行時にランダム化する。
-  // どうぐも対象(消費分は返る)。自動行動(ゲスト・こんらん等)は対象外。
+  // アイテム(薬)は逃げ道なので対象外。自動行動(ゲスト・こんらん等)も対象外。
   // ランダム化した行動は auto 扱いにして「もどる」で引き直せないようにする。
   if (isFoodPoisonBattleActive() && !opts.auto && !fighter.isGuestNPC) {
     if (opts.refund) opts.refund(); // フォーク等の使用回数は消費しない
@@ -3615,9 +3639,45 @@ if (btnCmdBack) {
   });
 }
 
+// 2026/12/25修正(周BU): 決定キー(Enter)長押しの keydown repeat で
+// 戦闘ボタンが繰り返し起動し、全員分のコマンドが勝手に入らないよう
+// 戦闘画面のボタンだけ repeat を止める(移動キー等の長押しは対象外)。
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (!event.repeat || !battleState) return;
+    const target = event.target as HTMLElement | null;
+    if (target && target.tagName === 'BUTTON'
+        && typeof target.closest === 'function' && target.closest('#battle-overlay')) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+  // 2026/12/25修正(周BU): コマンド確定直後はボタンが次のキャラ用に
+  // すぐ有効化されるため、二重押しの2回目(detail>=2)が次のキャラの
+  // 同じコマンドになっていた。コマンド列ととくぎ/アイテムパネルの
+  // ボタンだけ2回目を止める。間を置いた通常の連打(detail=1)や
+  // 別ボタンの素早い選択は妨げない。
+  document.addEventListener('click', (event: MouseEvent) => {
+    if (event.detail < 2 || !battleState) return;
+    const target = event.target as HTMLElement | null;
+    const button = target && typeof target.closest === 'function'
+      ? target.closest('button') as HTMLElement | null : null;
+    if (!button) return;
+    const commandIds = ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-capture',
+      'btn-magic-fork', 'btn-all-out', 'btn-item', 'btn-run', 'btn-cmd-back'];
+    const inPanel = typeof button.closest === 'function'
+      && !!(button.closest('#skill-panel') || button.closest('#item-panel'));
+    if (commandIds.includes(button.id) || inPanel) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
+}
+
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
 function startRound(): void {
   if (!battleState) return;
+  (window as any).bossIntroSequenceActive = false; // 周BK: 登場演出が終わりコマンド選択へ入った
   if (arenaBattleHalted && isArenaBattle()) return; // 結果確定後は次ラウンドを始めない
   // 2026/12/04 追加(海賊ステージ作り替え): 船長戦の開幕斉射(演出のみ)は最初のラウンドで一度だけ。
   if (captainBarragePending) {
@@ -3844,7 +3904,6 @@ function nextActor(): void {
   // ため中の表示 (構え・光) はモーション担当の表示フック (setChargeGlow) へ委ねる。
   if (f.chargingSkill && isFoodPoisonBattleActive() && !isCoopBattle()) {
     // 2026/12/25 変更(kani判断): ためた技の発動も逃げ道にしない。
-    // ためは乱れて消え、その味方のコマンドはランダム化される。
     f.chargingSkill = null; f.chargeTargetRef = null;
     log(`<span style="color:var(--red); font-weight:bold;">食中毒で ${escapeHtml(f.name)} の ためが 乱れた！</span>`);
     setActionButtons(false);
@@ -4022,6 +4081,13 @@ function cancelDiamondConfirmPrompt(): void {
 function cancelBattleOverlays(): void {
   cancelDiamondConfirmPrompt();
   if (finisherDrawAbort) finisherDrawAbort();
+  // 2026/12/26修正(周BZ): 捕獲実習を表示したまま戦闘が終わる経路でも、
+  // 実習を次の場面へ残さない。済み・捕獲回数を消費しないキャンセルで閉じる。
+  const practiceOverlay = document.querySelector('.fridge-practice-overlay') as any;
+  if (practiceOverlay) {
+    if (typeof practiceOverlay.__practiceCancel === 'function') practiceOverlay.__practiceCancel();
+    else practiceOverlay.remove();
+  }
 }
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!diamondConfirmResolve || diamondConfirmPanelEl?.style.display !== 'block') return;
@@ -4055,6 +4121,21 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 
 function endBattle(): void {
   if (typeof window.hideBossSpeech === 'function') window.hideBossSpeech(); // 2026/10/23 追加: ボスのセリフが次の戦闘に残らないように
+  // 2026/12/25修正(周BK): 登場カード・ボス会話の窓形・話者カメラの
+  // フック・船長開幕斉射の予約・クリア表示待ちを戦闘終了で必ず片付ける。
+  // 従来は登場カード中に戦闘が終わるとカードが画面に残り、終了後の
+  // コールバックでほえとローディングが戦闘外に走り、斉射の予約は
+  // 次の戦闘の最初のラウンドで誤発火し得た。クリア記録自体は
+  // 勝利確定時に保存済みで、ここで消えるのは表示待ちだけ。
+  (window as any).bossIntroSequenceActive = false;
+  hideBossIntroCard();
+  captainBarragePending = false;
+  (window as any).onDialogueLineShown = undefined;
+  const bossTalkBox = document.getElementById('dialogue-box');
+  if (bossTalkBox) bossTalkBox.classList.remove('boss-talk');
+  if (typeof (window as any).discardPendingStageClearPresentation === 'function') {
+    (window as any).discardPendingStageClearPresentation();
+  }
   // 2026/12/08 追加(協力戦闘統合): リタイア等で協力戦闘が外から終わったとき、
   // 協力セッション(接続・タイマー・表示用パーティ)を片付ける。
   // 協力側の正規の終了(coopExitBattleScreen)は coopBattleExiting を立ててから呼ぶ。

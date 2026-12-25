@@ -124,7 +124,6 @@ function canJoinAllOut(f: Fighter | null | undefined): boolean {
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
   // 2026/12/25 変更(kani判断「食中毒は捨てる」): 食中毒中は総攻撃も使えない。
-  // 味方は個別コマンドを選び、それぞれランダム化される。
   if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
     if (typeof window.showToast === 'function') window.showToast('食中毒中は 総攻撃が まとまらない！');
     return false;
@@ -945,6 +944,10 @@ if (btnSkill) {
 if (btnSkillUse) {
   btnSkillUse.addEventListener('click', () => {
     if (!battleState || !activeFighter || btnSkillUse.disabled) return;
+    // 2026/12/25修正(周BU): とくぎパネルが開いている間だけ確定できる。
+    // 二重押し・残留ボタンのEnter連打で、次のキャラのとくぎまで
+    // 勝手に確定していた(周BO道具確定の同系統)。
+    if (skillPanel && skillPanel.style.display !== 'flex') return;
     const fighter = activeFighter;
     const skill = skillPanelSkillOverride || getFighterSkillInfo(fighter);
     if (!skill) return;
@@ -1011,6 +1014,11 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
     }).join('') + '<button class="btn" id="btn-skill-target-back">もどる</button>';
     itemPanelList.querySelectorAll('button[data-skill-target]').forEach((btn: Element) => {
       btn.addEventListener('click', () => {
+        // 2026/12/25修正(周BU): 対象選択パネルが開いていて、選ぶ番の
+        // キャラがそのままのときだけ確定できる。二重押しで同じキャラの
+        // 行動が2件積まれ、次のキャラの番を飛ばしていた(周BO同系統)。
+        if (itemPanel && itemPanel.style.display !== 'flex') return;
+        if (!battleState || activeFighter !== fighter) return;
         if (itemPanel) itemPanel.style.display = 'none';
         skillPanelSkillOverride = null;
         const chosen = candidates[Number((btn as HTMLElement).dataset.skillTarget)];
@@ -3275,9 +3283,31 @@ function showStageClearBanner(): void {
 }
 window.showStageClearBanner = showStageClearBanner;
 
-/** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
-function unlockNextStageAndSave(): void {
-  showStageClearBanner();
+/**
+ * 2026/12/25修正(周BK): ステージクリアの「記録の確定」と「表示」を分ける。
+ * 従来は勝利会話→倒れる演出→フィナーレが全部終わってからクリア記録・
+ * 次ステージ解放・初回報酬(ダイヤ/証)を付けていたため、会話中に
+ * 再読み込み/離脱すると、離脱時オートセーブに経験値・コイン・撃破記録
+ * だけが残り、クリア記録と解放が消えたままボス再戦になっていた
+ * (経験値・コイン・撃破回数は再戦で二重に増え、初回クリア前なのに
+ * 捕獲ロックだけ解けていた)。記録は勝利確定時点で保存し、バナー・
+ * BGM・解放通知の表示は従来どおり会話のあとに出す。数値・報酬量・
+ * 解放条件・セーブ形式は変えない。
+ */
+interface StageClearPresentation {
+  stageNo: number | null;
+  isFirstClearRecord: boolean;
+  nextStageNo: number | null;
+  versusJustUnlocked: boolean;
+  islandRadiusBeforeUnlock: number | null;
+}
+let pendingStageClearPresentation: StageClearPresentation | null = null;
+
+/** クリア記録・初回報酬・次ステージ解放を確定して保存する(表示はしない) */
+function commitStageClearRecords(): void {
+  // 同じ勝利で重なって呼ばれても二重に付けない。表示側(presentStageClear)が
+  // 消費するか、戦闘終了で破棄されるまで次の確定は受け付けない。
+  if (pendingStageClearPresentation) return;
   // 2026/10/01 追加: 「このステージのボスを倒したことがあるか」の記録(村が変わる条件。village-town.tsのvtIsCleared)。
   // 開封済み宝箱IDと同じセーブ項目に乗るので、リロードしても残る。次のステージが無いステージ13でも判定できる。
   // 2026/12/08 修正(夜間監査): 初回クリア報酬(ダイヤ+1・証+1)は「次ステージの新規解放時」
@@ -3291,7 +3321,6 @@ function unlockNextStageAndSave(): void {
       window.diamonds += 1;
       if (typeof window !== 'undefined' && typeof (window as any).recordStageRunDiamonds === 'function') (window as any).recordStageRunDiamonds(1);
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-      if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
     }
     if (typeof window.stageProofs !== 'undefined') {
       window.stageProofs += 1;
@@ -3299,9 +3328,6 @@ function unlockNextStageAndSave(): void {
       if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
     }
   }
-  // loop16: 結果画面を閉じた後の endBattle で倒したボスの曲へ戻さない
-  (window as any).__bossVictoryBgmHold = true;
-  if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
   const stages: StageDef[] = window.STAGES || [];
   const currentNo = currentStageNo ?? 1;
   const nextStage = stages.find(st => st.no === currentNo + 1);
@@ -3319,6 +3345,41 @@ function unlockNextStageAndSave(): void {
       && window.markVersusUnlockNotified();
     // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
     if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
+    pendingStageClearPresentation = {
+      stageNo: currentStageNo ?? null,
+      isFirstClearRecord,
+      nextStageNo: nextStage.no,
+      versusJustUnlocked: !!versusJustUnlocked,
+      islandRadiusBeforeUnlock,
+    };
+  } else {
+    pendingStageClearPresentation = {
+      stageNo: currentStageNo ?? null,
+      isFirstClearRecord,
+      nextStageNo: null,
+      versusJustUnlocked: false,
+      islandRadiusBeforeUnlock: null,
+    };
+  }
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+}
+
+/** 確定済みクリアの表示(バナー・BGM・解放通知)。従来のタイミングで呼ぶ */
+function presentStageClear(): void {
+  const pending = pendingStageClearPresentation;
+  pendingStageClearPresentation = null;
+  showStageClearBanner();
+  if (pending && pending.isFirstClearRecord && typeof window.diamonds !== 'undefined'
+    && typeof window.showToast === 'function') {
+    window.showToast('はじめてクリア！ ダイヤ+1');
+  }
+  // loop16: 結果画面を閉じた後の endBattle で倒したボスの曲へ戻さない
+  (window as any).__bossVictoryBgmHold = true;
+  if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
+  const nextStage = pending && pending.nextStageNo !== null ? { no: pending.nextStageNo } : null;
+  const versusJustUnlocked = !!(pending && pending.versusJustUnlocked);
+  const islandRadiusBeforeUnlock = pending ? pending.islandRadiusBeforeUnlock : null;
+  if (nextStage) {
     // loop36: 解放トースト群の開始遅延1400msが実時間で、縦持ちゲート裏で
     // トーストが消費され横復帰時に読めなかった(仲間加入トーストloop35と同じ)。
     const unlockHeld = (window as any).portraitHeldTimeout;
@@ -3380,8 +3441,19 @@ function unlockNextStageAndSave(): void {
       }
     }, 1400);
   }
-  if (typeof window.saveGame === 'function') window.saveGame(false);
 }
+
+/** ステージクリア共通処理 (次ステージ解放 + オートセーブ)。撃破・捕獲どちらからも呼ばれる */
+function unlockNextStageAndSave(): void {
+  commitStageClearRecords();
+  presentStageClear();
+}
+
+// 戦闘がクリア表示まで進まずに終わったら、表示待ちだけ破棄する(記録は保存済み)。
+// 残すと次の勝利の確定が「同じ勝利の二重呼び出し」と誤判定されてしまう。
+(window as any).discardPendingStageClearPresentation = () => {
+  pendingStageClearPresentation = null;
+};
 
 /**
  * 敵を1体、戦闘から取り除く共通処理 (倒された/捕獲された 両方から呼ばれる)。
@@ -3634,6 +3706,45 @@ function runBossVictorySequence(captured: boolean): void {
     (window as any).releaseBossDefeatFall(next);
   };
 
+  // 2026/12/25修正(周BK): 勝利が確定した時点で、クリア記録・次ステージ
+  // 解放・初回報酬・加入(タケオ/桜餅)・ステージ5の修行経験値と魔法の
+  // フォーク・裏ボス撃破フラグを確定して保存する。従来は勝利会話→
+  // 倒れる演出→フィナーレのあとに付けていたため、会話中に再読み込み
+  // すると経験値・コイン・撃破記録だけが離脱時オートセーブに残り、
+  // クリアと加入が消えたまま再戦になっていた(報酬の二重増え・捕獲
+  // ロックだけ先に解ける)。宝箱・ゲート・バナー・BGM・帰還予約の
+  // 表示と配置は従来どおり finishClear で行う。数値・報酬量は不変。
+  let victoryRecordsCommitted = false;
+  const commitVictoryRecords = () => {
+    if (victoryRecordsCommitted) return;
+    victoryRecordsCommitted = true;
+    commitStageClearRecords();
+    if (currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
+        && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
+      takeoRecruited = true;
+      window.recruitTakeoPermanently();
+    }
+    if (currentStageNo === 13 && typeof window.recruitSweetPotatoPermanently === 'function'
+        && !(typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly))) {
+      window.recruitSweetPotatoPermanently();
+      if (typeof window.storyFlags !== 'undefined') window.storyFlags.sweetPotatoJoined = true;
+    }
+    if (currentStageNo === 5 && typeof window.gainExp === 'function' && typeof window.getPlayerFighters === 'function') {
+      const TRAINING_BONUS_EXP = 200;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunExp === 'function') (window as any).recordStageRunExp(TRAINING_BONUS_EXP);
+      window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
+      if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
+    }
+    if ((window as any).golemBossActive === true && typeof window.storyFlags !== 'undefined') {
+      window.storyFlags.stoneGolemDefeated = true;
+    }
+    if ((window as any).dragonBossActive === true && typeof window.storyFlags !== 'undefined') {
+      window.storyFlags.dragonKingDefeated = true;
+    }
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  };
+  commitVictoryRecords();
+
   // 2026/12/04 変更(eb): 旧ステージ16連戦(龍→菌王3段階)は廃止。ステージ16は龍のひげ飴の精だけ、
   // 菌王はステージ17で「1体の3形態変化」として戦う。ステージ17の決着時だけ proceed 内で
   // フィナーレ会話と麹の精の加入を挟んでから通常のクリア処理へ進む。
@@ -3673,13 +3784,13 @@ function runBossVictorySequence(captured: boolean): void {
   };
 
   const finishClear = () => {
-    if (currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
+    if (!victoryRecordsCommitted && currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
         && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
       takeoRecruited = true;
       window.recruitTakeoPermanently();
       if (typeof window.saveGame === 'function') window.saveGame(false);
     }
-    if (currentStageNo === 13 && typeof window.recruitSweetPotatoPermanently === 'function'
+    if (!victoryRecordsCommitted && currentStageNo === 13 && typeof window.recruitSweetPotatoPermanently === 'function'
         && !(typeof window.party !== 'undefined' && window.party.some((f: Fighter) => f.isSweetPotatoAlly))) {
       window.recruitSweetPotatoPermanently();
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.sweetPotatoJoined = true;
@@ -3687,13 +3798,17 @@ function runBossVictorySequence(captured: boolean): void {
     }
     if (currentStageNo === 5 && typeof window.gainExp === 'function' && typeof window.getPlayerFighters === 'function') {
       const TRAINING_BONUS_EXP = 200;
-      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunExp === 'function') (window as any).recordStageRunExp(TRAINING_BONUS_EXP);
-      window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
+      // 周BK: 経験値と魔法のフォークのフラグは勝利確定時(commitVictoryRecords)に
+      // 確定済み。ここでは案内だけを従来のタイミングで出す(二重付与しない)。
+      if (!victoryRecordsCommitted) {
+        if (typeof window !== 'undefined' && typeof (window as any).recordStageRunExp === 'function') (window as any).recordStageRunExp(TRAINING_BONUS_EXP);
+        window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
+        // 2026/09/11 追加: 海の精霊からもらう「魔法のフォーク」。マロンライダー撃破時の
+        // とどめミニゲーム(showFinisherDrawMinigame)を解放するフラグ。
+        if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
+      }
       log(`しゅぎょうの せいかで、けいけんち+${TRAINING_BONUS_EXP}を みんなが えた！`);
       if (typeof window.showToast === 'function') window.showToast('しゅぎょうの せいかで、ぐっと つよくなった気がする！');
-      // 2026/09/11 追加: 海の精霊からもらう「魔法のフォーク」。マロンライダー撃破時の
-      // とどめミニゲーム(showFinisherDrawMinigame)を解放するフラグ。
-      if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
     }
     let chestSpawned = false;
     // 2026/12/13追加(裏ボス): ゴーレム/龍の撃破記録と専用宝箱ID。
@@ -4195,7 +4310,10 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
   captureBlocked = captureBlocked || !!((e as any).isTrainerBattle || (e as any).isArenaBattle);
   // loop16: 協力・ムキムキマン挑戦も防御的に捕獲不可へ含める
-  captureBlocked = captureBlocked || (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) || !!(e as any).isMukimukiChallenge;
+  // 周BJ: 全体判定に加え対象自身の協力フラグでも塞ぐ(戦闘終了後に
+  // 予約済み行動が実行され全体判定が外れていても協力相手を捕獲しない)
+  captureBlocked = captureBlocked || !!(e as any).isCoopBattle
+    || (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) || !!(e as any).isMukimukiChallenge;
   if (captureBlocked) {
     // 流れて捕獲できない相手に当たったときは理由を表示する。捕獲回数は減らさず、
     // 別の捕獲可能な敵への自動振り替えもしない。
@@ -4671,6 +4789,12 @@ function openItemTargetSelect(kind: string): void {
 /** 対象の味方が決まったら、実際にアイテムを消費して行動をキューに入れる */
 function confirmItemTarget(kind: string, target: Fighter): void {
   if (!target || !battleState || !activeFighter) return;
+  // 周BO: アリーナではアイテムを使えない(btnItemの無効化と二重に守る)
+  if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
+  // 2026/12/25修正(周BO): アイテムパネルが開いている間だけ確定できる。
+  // 二重押し・残留ボタンのEnter連打で2個消費し、次のキャラの行動まで
+  // 道具で奪っていた(1回目でパネルは閉じ、activeFighterは次へ進む)。
+  if (itemPanel && itemPanel.style.display !== 'flex') return;
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   const potionTier = POTION_TIERS.find(t => t.key === kind);
@@ -4679,33 +4803,37 @@ function confirmItemTarget(kind: string, target: Fighter): void {
     consumables[potionTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performPotionHeal(target, potionTier, actor),
-      { refund: () => { consumables[potionTier.key]++; } }); // どうぐも食中毒ではランダム化され、消費分は返る
+      { refund: () => { consumables[potionTier.key]++; } })
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
     const actor = activeFighter;
     queueAction(actor, () => performMpPotionHeal(target, actor),
-      { refund: () => { consumables.mpPotion++; } });
+      { refund: () => { consumables.mpPotion++; } })
   } else {
     const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
     if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
     consumables[reviveTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performReviveHeal(target, reviveTier, actor),
-      { refund: () => { consumables[reviveTier.key]++; } });
+      { refund: () => { consumables[reviveTier.key]++; } })
   }
 }
 
 /** 完全な復活の薬は対象を選ばず、パーティ全員に効く */
 function confirmFullRevivePotion(): void {
   if (!battleState || !activeFighter) return;
+  // 周BO: アリーナではアイテムを使えない(btnItemの無効化と二重に守る)
+  if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
+  // 2026/12/25修正(周BO): confirmItemTargetと同じ二重押し防止
+  if (itemPanel && itemPanel.style.display !== 'flex') return;
   if (consumableCount('fullRevivePotion') <= 0) return;
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   consumables.fullRevivePotion--;
   const actor = activeFighter;
   queueAction(actor, () => performFullRevivePotion(actor),
-    { refund: () => { consumables.fullRevivePotion++; } });
+    { refund: () => { consumables.fullRevivePotion++; } })
 }
 window.confirmFullRevivePotion = confirmFullRevivePotion;
 
@@ -5076,6 +5204,15 @@ if (btnRun) {
 
     if (Math.random() < runChance) {
       log('うまく にげきれた！');
+      // 2026/12/26 修正(周CG): 逃走も決着の一種。勝利/捕獲/全滅/リタイアと
+      // 同じく決着戻しで常駐表示(ため光・構え盾・状態文法・頭上アイコン・
+      // 防御盾・桜餅オーラ・対象拡大)を消し、再適用を止める。従来は逃走だけ
+      // 呼ばず、走り去る味方にため光・構え盾が付き、敵の状態表示・対象拡大・
+      // HPゲージ/対象行も逃走モーション中ずっと残っていた。本体モーションは
+      // 保持し(settle(true))、逃走モーションはこの後に付ける。成功率・
+      // モーション長・数値は不変。
+      if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses(true);
+      updateHpBar(); // 決着済みの印で敵HPゲージ・対象行をその場で隠す(周Wのガード)
       // 2026/09/24 修正: 逃げるときに味方だけ映して逃げるモーションを追加
       if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
       battleActionVariant = 'wide';

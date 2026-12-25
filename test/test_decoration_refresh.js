@@ -214,7 +214,7 @@ check('後半(13〜16)は☆4・☆5の合計が36%ある (☆5は4%で不変)',
 check('段階が進むほど☆1の割合が下がり、☆4・☆5の割合が上がる',
   tiers.every((t, i) => i === 0 || (t.weights[0] < tiers[i - 1].weights[0] && t.weights[3] + t.weights[4] > tiers[i - 1].weights[3] + tiers[i - 1].weights[4])));
 check('ブロンズは☆2・銀は序盤☆2/ステージ5以降☆3の上限 (2026/12/09 段階分け)',
-  maze.includes("(currentStageNo >= 100 || currentStageNo >= 5)) ? 3 : 2") && maze.includes("rollRarityCapped(chestRarity === 'silver' ? silverCap : 2)"));
+  maze.includes("(chestStageNo >= 100 || chestStageNo >= 5)) ? 3 : 2") && maze.includes("rollRarityCapped(chestRarity === 'silver' ? silverCap : 2)"));
 {
   const rollFn = loadActualFunction('js/config.ts', 'rollGoldenChestRarity', {
     GOLDEN_CHEST_RARITY_TIERS: tiers,
@@ -232,7 +232,7 @@ check('ブロンズは☆2・銀は序盤☆2/ステージ5以降☆3の上限 (
   check('イベントステージ(101)は13〜16段と同じ扱い', (eventCounts[3] + eventCounts[4]) / 2000 > 0.2, `stage101: ${eventCounts.join('/')}`);
 }
 check('金の宝箱が rollGoldenChestRarity(ステージ番号) を使う',
-  maze.includes('rollGoldenChestRarity(currentStageNo)'));
+  maze.includes('rollGoldenChestRarity(chestStageNo)'));
 check('段階表の対象外の抽選(rollRarity本体)は変わらない',
   config.includes('function rollRarity(): Rarity') && config.includes('const RARITY_WEIGHTS = [40, 30, 18, 9, 3]'));
 

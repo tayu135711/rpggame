@@ -345,7 +345,7 @@ console.log('--- 4) ログインボーナス・日付ロジックの端境 ---')
   check('日付は Intl + Asia/Tokyo で統一されている', /timeZone: 'Asia\/Tokyo'/.test(src)
     && /new Intl\.DateTimeFormat\('sv-SE'/.test(src));
   check('日またぎ: 受け取り日より今日が進んでいれば開く(単調ガード)', /if \(isLoginBonusClaimedForToday\(\)\) return;/.test(src) && /getLoginBonusDate\(\) <= loginBonusLastDate/.test(src));
-  check('「あとで」で閉じた日はその日はもう出さない', /loginBonusDismissedDate = getLoginBonusDate\(\);/.test(src)
+  check('「あとで」で閉じた日はその日はもう出さない', /loginBonusDismissedDate = loginBonusOpenedDate \|\| getLoginBonusDate\(\);/.test(src)
     && /if \(loginBonusDismissedDate === getLoginBonusDate\(\)\) return;/.test(src));
   // 2026/12/04 周期制: 「それ以上出ない」ではなく、周期の上限を超えた受け取りを止めるガード。
   check('周期の上限を超えては受け取れない', /loginBonusClaimedDays >= LOGIN_BONUS_REWARDS\.length\) return;/.test(src));

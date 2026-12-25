@@ -970,9 +970,10 @@ function equipmentBodyLocalBox(model: any): any {
   const measuredEquip = model && model.userData && model.userData.measuredSize;
   if (measuredEquip) {
     const cx = measuredEquip.centerX || 0;
+    const cz = measuredEquip.centerZ || 0; // loop17: ワールド版とそろえる
     return new THREE.Box3(
-      new THREE.Vector3(cx - measuredEquip.width / 2, measuredEquip.bottom, -measuredEquip.depth / 2),
-      new THREE.Vector3(cx + measuredEquip.width / 2, measuredEquip.bottom + measuredEquip.height, measuredEquip.depth / 2));
+      new THREE.Vector3(cx - measuredEquip.width / 2, measuredEquip.bottom, cz - measuredEquip.depth / 2),
+      new THREE.Vector3(cx + measuredEquip.width / 2, measuredEquip.bottom + measuredEquip.height, cz + measuredEquip.depth / 2));
   }
   model.updateMatrixWorld?.(true);
   const box = new THREE.Box3();
@@ -984,7 +985,9 @@ function equipmentBodyLocalBox(model: any): any {
     for (let cur = obj; cur; cur = cur.parent) {
       if (weaponRoot && cur === weaponRoot) return;
       const u = cur.userData || {};
-      if (u.equipmentSlot || u.equipmentAura || u.isGroundShadow || u.characterOutline || u.isFootAuraRing) return; // loop14: 足元輪も本体に含めない
+      if (cur.visible === false) return; // loop17: 非表示部品で箱を膨らませない
+      if (u.equipmentSlot || u.equipmentAura || u.isGroundShadow || u.characterOutline || u.isFootAuraRing
+        || u.statusGrammarVisual || u.isSakuramochiBuffAura || u.statusOverheadIcon) return;
       if (cur.name === 'character-contact-shadow' || cur.name === 'character-accent-ring' || cur.name === 'drawn-ally-shadow' || cur.name === 'foot-aura-ring') return;
       if (cur === model) break;
     }

@@ -170,8 +170,9 @@ function loadBossRush() {
 }
 
 // ---- 4) 結果表示中に挑戦が終わったら階段を出さない / 5) 入場時の仲間の向き ----
+// 周CC: 世代ガードへ一般化(制覇会話・島帰還・獲得一覧も同じ守り)
 check('中ボス勝利後の階段は挑戦継続中だけ出す',
-  infiniteSrc.includes('if (!infiniteRun.active || infiniteRun.floor !== floor) return;'));
+  infiniteSrc.includes('if (runGen !== infiniteRunGen) return;'));
 check('階層入場で仲間の傾きと向きを待機へそろえる',
   /fieldPartyModels\.forEach\(\(m, i\) => \{[\s\S]{0,300}m\.rotation\.x = 0;[\s\S]{0,120}m\.rotation\.y = 0;/.test(infiniteSrc));
 check('挑戦終了で階段位置と帰還門案内の残りを落とす',

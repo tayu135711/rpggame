@@ -118,6 +118,7 @@ function restoreInfiniteSaveState(raw: any): void {
   // ボス勝利で新セーブへ節目・制覇報酬が入り、開始ガードも塞がれていた。
   // 挑戦・帰還の門・階段位置・島シーンの待ちをここで落とす(記録は不変)。
   infiniteRun = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
+  infiniteRunGen++;
   infiniteReturnGates = [];
   infiniteBossStairsPos = null;
   infiniteGateGuideNear = false;
@@ -307,6 +308,11 @@ interface InfiniteRunState {
   bossDefeated: boolean;
 }
 let infiniteRun: InfiniteRunState = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
+// 2026/12/26修正(周CC): 挑戦の世代。ボスラッシュと同系統で、勝利後の
+// 結果表示待ち中に中断・セーブ置き換え・新しい挑戦が始まると、旧挑戦の
+// 制覇会話・島帰還・獲得一覧が新しい場面へ漏れていた(周BBは非制覇の
+// 階段だけ守っていた)。待ち処理は開始時の世代と一致するときだけ進める。
+let infiniteRunGen = 0;
 let infiniteReturnGates: Array<{ x: number; z: number; mesh: any }> = [];
 // ボス階で撃破後に下りの階段を出す場所(ゴールセルの中心)。
 // 2026/12/16 修正(ステージ13〜17点検): 以前はボスが倒れた場所に出していたため、
@@ -679,6 +685,7 @@ function beginInfiniteIslandRun(startFloor: number): void {
       if (id.startsWith('infinite-')) openedChestIds.delete(id);
     }
   }
+  infiniteRunGen++;
   infiniteRun = { active: true, floor, runSeed: infiniteRecord.runSeedCounter, startFloor: floor, bossDefeated: false };
   // 2026/12/11 追加(獲得台帳): 潜行中の獲得も制覇時に一覧で出す
   if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') (window as any).beginStageRunLedger({ kind: 'infinite', stageNo: null, label: '無限の島' });
@@ -737,6 +744,8 @@ function showInfiniteClearLoot(): void {
   // 制覇直後に縦持ち・タブ非表示にすると獲得一覧がゲート裏で開いていた。
   // 共通の保留タイマーで残り時間を保持する(待ち時間・一覧の中身は不変)。
   const show = () => {
+    // 周CC: 待ち中に新しい挑戦が始まっていたら獲得一覧を重ねない
+    if (infiniteRun.active) return;
     // loop22: 感謝会話中は獲得一覧を保留する
     if ((window as any).dialogueOpen) {
       const retry = (window as any).scheduleHeldTimeout;
@@ -755,6 +764,7 @@ function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): v
   if (!infiniteRun.active) return;
   const reached = infiniteRun.floor;
   infiniteRun = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
+  infiniteRunGen++;
   // 制覇以外では獲得一覧を出さない
   if (reason !== 'clear' && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
   infiniteReturnGates = [];
@@ -791,9 +801,15 @@ function onInfiniteBossVictory(e: any): void {
   const clearedNow = floor >= INFINITE_TOTAL_FLOORS;
   const firstClear = clearedNow ? infiniteGrantClearRewards() : false;
   saveInfiniteRecord();
+  const runGen = infiniteRunGen;
 
   showPostBattlePopups(() => {
     endBattle();
+    // 2026/12/26修正(周CC): 結果表示中に挑戦が終わっていたら(島帰還・
+    // セーブ置き換え・新しい挑戦)、旧挑戦の節目案内・制覇会話・島帰還・
+    // 獲得一覧・下りの階段を新しい場面へ出さない(周BBの階段ガードを
+    // 制覇側へ横展開)。節目・制覇報酬は勝利時点で付与済みのため消失しない。
+    if (runGen !== infiniteRunGen) return;
     if (milestone.coins > 0 && typeof showToast === 'function') {
       const m = INFINITE_MILESTONES[floor]!;
       showToast(`🎉 ${floor}F突破！ 節目ボーナス ${milestone.coins}コインと道具をもらった`);
@@ -824,6 +840,8 @@ function onInfiniteBossVictory(e: any): void {
             ],
           },
         ], () => {
+          // 周CC: 会話中にセーブ置き換え等で世代が変わっていたら締め直さない
+          if (runGen !== infiniteRunGen) return;
           finishInfiniteRun('clear');
           // loop22: 制覇と初回報酬を1本に統合(上書きで消えない)
           if (firstClear && typeof showToast === 'function') {
@@ -839,10 +857,6 @@ function onInfiniteBossVictory(e: any): void {
       }
       return;
     }
-    // 2026/12/25修正(周BB): 結果表示中に挑戦が終わっていたら(島帰還・
-    // セーブ置き換え)、島側の場面へ下りの階段を出さない。節目報酬は
-    // 勝利時点で付与済みのため、ここで止めても消失しない。
-    if (!infiniteRun.active || infiniteRun.floor !== floor) return;
     // 下りの階段を出す (ゴールセルの中心。倒れた場所が壁際でも登れる)
     const goalX = infiniteBossStairsPos ? infiniteBossStairsPos.x
       : (e && e.mesh ? e.mesh.position.x : 0);

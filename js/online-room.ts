@@ -1060,7 +1060,7 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
 // 2026/12/11 修正(夜間点検): 通常戦闘のバッジ (バフ=青・丸・▲ / デバフ=赤・角・▼、
 // 残りターンは「あと○」) と見分け方をそろえる。以前は文字の羅列だけで、
 // 数字が効果量にも見えていた。
-type PvpStatusBadge = { label: string; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; turns: number | null };
+type PvpStatusBadge = { label: string; kind: 'buff' | 'debuff' | 'neutral'; dir?: 'up' | 'down'; turns: number | null };
 function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
   const badges: PvpStatusBadge[] = [];
   if (fighter.defending) badges.push({ label: 'ぼうぎょ中', kind: 'buff', turns: null });
@@ -1073,7 +1073,7 @@ function pvpStatusBadges(fighter: PvpFighter): PvpStatusBadge[] {
   if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) >= 1) badges.push({ label: '速', kind: 'buff', dir: 'up', turns: fighter.spdBuffTurns! });
   if ((fighter.critBuffTurns || 0) > 0) badges.push({ label: '会心', kind: 'buff', dir: 'up', turns: fighter.critBuffTurns! });
   if ((fighter.atkDebuffTurns || 0) > 0) badges.push({ label: '攻', kind: 'debuff', dir: 'down', turns: fighter.atkDebuffTurns! });
-  if ((fighter.tauntTurns || 0) > 0) badges.push({ label: '挑発中', kind: 'buff', turns: fighter.tauntTurns! });
+  if ((fighter.tauntTurns || 0) > 0) badges.push({ label: '挑発中', kind: 'neutral', turns: fighter.tauntTurns! }); // 周AU: 通常戦闘・状態文法と同じ中立(狙われやすさは有利不利どちらでもない)
   if (fighter.bound || (fighter.boundTurns || 0) > 0) badges.push({ label: '足止め', kind: 'debuff', turns: (fighter.boundTurns || 0) > 1 ? fighter.boundTurns! : null });
   if ((fighter.confuseTurns || 0) > 0) badges.push({ label: 'こんらん', kind: 'debuff', turns: fighter.confuseTurns! });
   if ((fighter.angerTurns || 0) > 0) badges.push({ label: 'おこり', kind: 'debuff', turns: fighter.angerTurns! });
@@ -1097,7 +1097,7 @@ function pvpRenderStatusBadges(container: HTMLElement, badges: PvpStatusBadge[],
     const span = document.createElement('span');
     span.className = `status-badge status-badge-${b.kind}`;
     span.dataset.kind = b.kind;
-    span.style.setProperty('--badge-color', `var(${b.kind === 'buff' ? '--blue' : '--red'})`);
+    span.style.setProperty('--badge-color', `var(${b.kind === 'buff' ? '--blue' : b.kind === 'neutral' ? '--white' : '--red'})`); // 周AU: 中立は通常戦闘と同じ白
     const detail = `${b.label}${b.dir ? (b.dir === 'up' ? 'アップ' : 'ダウン') : ''}${b.turns != null ? `・のこり${b.turns}ターン` : ''}`;
     span.title = detail;
     span.setAttribute('aria-label', detail);

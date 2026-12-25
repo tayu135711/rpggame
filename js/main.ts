@@ -4801,6 +4801,7 @@ function closeTitleScreen() {
  */
 function reopenTitleScreen(): void {
   titleScreenOpen = true;
+  titleTransitionStarted = false; // 周AT: タイトルへ戻ったら遷移の再入防止を解く
   if (titleScreenEl) {
     titleScreenEl.style.display = '';
     // loop46島: 島から戻る瞬間にタイトルが二値で出ていたため、
@@ -4872,6 +4873,17 @@ document.getElementById('btn-return-title')?.addEventListener('click', () => {
    入口(src/main.ts)が無い環境(単体テスト等)では従来どおり即続行する。
 --------------------------------------------------------- */
 let fullGameScriptsWaitPending = false;
+// 2026/12/25修正(周AT): タイトル遷移の再入防止。従来は「つづきから」の
+// 読み込み中・「はじめから」の確認/見た目選択中に、キーボードで後ろの
+// もう一方のボタンを押せてしまい、島へ入った後にセーブ消去と見た目選択が
+// 重なる等の状態遷移の競合が起き得た。遷移が始まったらタイトルへ
+// 戻るまで両ボタンを止める(読み込み失敗でタイトルに留まる場合は解く)。
+let titleTransitionStarted = false;
+function titleTransitionBlocked(): boolean {
+  return !titleScreenOpen || titleTransitionStarted || fullGameScriptsWaitPending
+    || isLoadingOverlayVisible() || !!window.confirmDialogOpen
+    || !!document.getElementById('appearance-modal')?.classList.contains('show');
+}
 function waitForFullGameScripts(onReady: () => void): boolean {
   const w = window as any;
   if (typeof w.isGameFullyLoaded !== 'function' || w.isGameFullyLoaded()) return true;
@@ -4894,8 +4906,10 @@ function waitForFullGameScripts(onReady: () => void): boolean {
 
 /** 「はじめから」確定後の実際の処理(確認ダイアログが無い/はいを押した後に呼ぶ) */
 function startNewGameConfirmed(): void {
+  if (titleTransitionStarted) return; // 周AT: 二重確定で見た目選択を作り直さない
   // 見た目選択(appearance-chooser.ts)は後読み。そろうまで関所で待つ。
   if (!waitForFullGameScripts(startNewGameConfirmed)) return;
+  titleTransitionStarted = true;
   // 2026/12/09: セーブ消去と見た目選択の開始は軽い処理なので同期実行する。
   // 重い導入開始は見た目選択の完了時(appearance-chooser側)の読み込み表示で覆う。
   if (typeof deleteSave === 'function') deleteSave();
@@ -4905,6 +4919,10 @@ function startNewGameConfirmed(): void {
   // (無いと初回リロードで差分が二重に加算されてしまう。2026/12/12 点検で検出)。
   if (typeof storyFlags !== 'undefined') storyFlags = { bossBalance20261211: true };
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
+  // 2026/12/25修正(周AT): 前の冒険の島チュートリアル実習ツアーはメモリ上に
+  // 残るため、タイトルへ戻って「はじめから」すると、タケオの説明前から
+  // 実習の道しるべ・港のお絵かき・出発制限が新しい冒険へ漏れていた。
+  if (typeof (window as any).resetIslandTutorialTour === 'function') (window as any).resetIslandTutorialTour();
   openAppearanceChooser(() => {
     // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わったので保存の抑制を解く
     // (選択中に閉じたらセーブ無しのまま。deleteSave が抑制を立てている)
@@ -4929,35 +4947,44 @@ function startNewGameConfirmed(): void {
  * 読めない場合は空文字を返し、呼び出し側は汎用の警告文にする。
  */
 function describeCurrentSaveProgress(): string {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return '';
-    const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object') return '';
-    const parts: string[] = [];
-    const stages = Array.isArray(data.stages) ? data.stages : [];
-    let highestUnlocked = 0;
-    for (const s of stages) {
-      if (s && s.unlocked && typeof s.no === 'number' && s.no > highestUnlocked) highestUnlocked = s.no;
+  // 2026/12/25修正(周AT): 本体が無い・壊れている場合でも、控え
+  // (_backup/_conflictBackup)だけ残っていれば「つづきから」が出て、
+  // 「はじめから」では控えも一緒に消える。従来は本体しか読まず、
+  // 控えの進行が警告に出ないまま消えていた。本体→控えの順に、
+  // 進行が読めた最初のものを出す(消える範囲は従来どおり)。
+  for (const key of [SAVE_KEY, `${SAVE_KEY}_backup`, `${SAVE_KEY}_conflictBackup`]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+      if (!data || typeof data !== 'object') continue;
+      const parts: string[] = [];
+      const stages = Array.isArray(data.stages) ? data.stages : [];
+      let highestUnlocked = 0;
+      for (const s of stages) {
+        if (s && s.unlocked && typeof s.no === 'number' && s.no > highestUnlocked) highestUnlocked = s.no;
+      }
+      if (highestUnlocked > 1) {
+        const defs: any[] = (window as any).STAGES || [];
+        const def = defs.find((s: any) => s.no === highestUnlocked);
+        parts.push(def && def.name ? `ステージ${highestUnlocked}「${def.name}」まで進んだ記録` : `ステージ${highestUnlocked}まで進んだ記録`);
+      } else if (highestUnlocked === 1) {
+        parts.push('はじめたばかりの記録');
+      }
+      const partyCount = Array.isArray(data.party) ? data.party.length : 0;
+      const boxCount = Array.isArray(data.box) ? data.box.length : 0;
+      if (partyCount + boxCount > 0) parts.push(`仲間${partyCount + boxCount}人`);
+      if (parts.length > 0) return parts.join('・');
+    } catch (err) {
+      continue; // 読めないものは次の控えへ
     }
-    if (highestUnlocked > 1) {
-      const defs: any[] = (window as any).STAGES || [];
-      const def = defs.find((s: any) => s.no === highestUnlocked);
-      parts.push(def && def.name ? `ステージ${highestUnlocked}「${def.name}」まで進んだ記録` : `ステージ${highestUnlocked}まで進んだ記録`);
-    } else if (highestUnlocked === 1) {
-      parts.push('はじめたばかりの記録');
-    }
-    const partyCount = Array.isArray(data.party) ? data.party.length : 0;
-    const boxCount = Array.isArray(data.box) ? data.box.length : 0;
-    if (partyCount + boxCount > 0) parts.push(`仲間${partyCount + boxCount}人`);
-    return parts.join('・');
-  } catch (err) {
-    return '';
   }
+  return '';
 }
 
 if (btnTitleNew) {
   btnTitleNew.addEventListener('click', () => {
+    if (titleTransitionBlocked()) return; // 周AT: 遷移・確認・見た目選択中は受け付けない
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
     const needsConfirm = typeof hasSaveData === 'function' && hasSaveData();
     // 2026/09/10 修正: セーブデータ削除という取り返しのつかない操作の確認だけが
@@ -5008,6 +5035,7 @@ if (btnTitleNew) {
 
 /** 「つづきから」の実際の処理(関所を通った後に呼ぶ) */
 function startContinueGame(): void {
+  titleTransitionStarted = true; // 周AT: 島へ入る遷移中は「はじめから」を止める
   // 2026/12/03 修正(バグ修正の弾・S1): loadGame() が false を返したら島に入らない。
   // 壊れたセーブで真っさらな島に入ると、次のセーブで壊れたセーブとバックアップを
   // 上書きしてしまう。バックアップからの復元を案内して、タイトル画面に留まる。
@@ -5022,6 +5050,7 @@ function startContinueGame(): void {
         else if (typeof showToast === 'function') showToast('新しいバージョンのセーブです。ゲームを更新してください');
       } else if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
       else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした……');
+      titleTransitionStarted = false; // 周AT: タイトルに留まる場合は選び直せるようにする
       return;
     }
   }
@@ -5031,7 +5060,7 @@ function startContinueGame(): void {
 
 if (btnTitleContinue) {
   btnTitleContinue.addEventListener('click', () => {
-    if (btnTitleContinue.disabled || isLoadingOverlayVisible()) return;
+    if (btnTitleContinue.disabled || titleTransitionBlocked()) return; // 周AT
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
     const runContinue = () => {
       void withLoadingOverlay('読み込み中……', async () => {

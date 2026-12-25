@@ -461,6 +461,9 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
 
   const updatePreview = () => {
     if (nameEl) nameEl.textContent = appearancePreviewName(gender, appearance);
+    // 2026/12/25修正(周AT・周AD同系統): 従来画面(3D主人公が使えない場合)だけ
+    // 「選択中」の箱が更新されず、空のまま/前の形態の名前が残っていた。
+    if (currentEl) currentEl.textContent = `選択中：${appearancePreviewName(gender, appearance)}`;
     if (appearancePreview) appearanceSetPreviewModel(appearance, gender);
     else if (fallback) { fallback.src = appearanceThumbUrl(appearance, gender); }
   };
@@ -533,6 +536,7 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
 
   renderGenderButtons();
   renderStyleButtons();
+  updatePreview(); // 周AT: 初期表示でも選択中・プレビュー名を出す(選び直すまで空にしない)
   markAppearanceSwitched(); // loop56島
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
@@ -651,6 +655,7 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   };
 
   renderButtons();
+  updatePreview(); // 周AT: プレビュー開始(rAF)を待たず初期の選択中を出す
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 
@@ -718,6 +723,9 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
     if (typeof window.refreshPlayerFieldModel === 'function') window.refreshPlayerFieldModel();
   };
 
+  // 周AT: プレビュー開始(rAF)を待たず初期の選択中を出す
+  if (nameEl) nameEl.textContent = `選択中：${label}`;
+  if (currentEl) currentEl.textContent = `選択中：${label}`;
   modal.classList.add('show');
   modal.setAttribute('aria-hidden', 'false');
 

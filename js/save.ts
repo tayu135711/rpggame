@@ -2991,6 +2991,15 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       // タイトル表示中は「つづきから」の有無、島表示中はステージ一覧の解放状態などを再描画する。
       if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
       if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
+      // 2026/12/25修正(周AT): 置き換え前の冒険の実習ツアーを残さない。
+      // 島にいる場合は新しい続きの状態で張り直し、タイトルでは
+      // 「つづきから」で島を開くときに張り直す。
+      if (typeof (window as any).resetIslandTutorialTour === 'function') (window as any).resetIslandTutorialTour();
+      const islandEl = document.getElementById('island-overlay');
+      if (islandEl && islandEl.style.display !== 'none'
+        && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {
+        (window as any).maybeResumeIslandTutorialTour();
+      }
       return true;
     } else {
       // 2026/12/14 追加(リリース前点検): 適用に失敗したら、置き換える前の

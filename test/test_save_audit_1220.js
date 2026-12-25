@@ -145,16 +145,19 @@ console.log('--- 1/5/7. 取り込み・上書き・容量 ---');
   check('取り込み成功で競合復元の優先印を消す', /cloudClearConflictRestorePending\(\)/.test(adopt));
   const setIdx = adopt.indexOf('localStorage.setItem(SAVE_KEY, saveData)');
   const preserveIdx = adopt.indexOf('cloudPreserveConflictBackup(previous)');
-  check('取り込みは本体書き込み成功後にだけ控えを置き換える(失敗時に前の控えを消さない)',
-    setIdx >= 0 && preserveIdx > setIdx, `set=${setIdx} preserve=${preserveIdx}`);
+  check('取り込みは本体置き換え前に控えを残し、残せなければ止める(容量不足で無言に失わない)',
+    setIdx >= 0 && preserveIdx >= 0 && preserveIdx < setIdx && /!cloudPreserveConflictBackup\(previous\)/.test(adopt),
+    `set=${setIdx} preserve=${preserveIdx}`);
   check('取り込みに容量不足救済(控えを空けて再試行)がある',
     /QuotaExceededError/.test(adopt) && /removeItem\(`\$\{SAVE_KEY\}_backup`\)/.test(adopt));
 
   const force = extractBlock(cloudSrc, 'async function cloudForceOverwrite(', 'async function cloudKeepLocalSave');
   const syncedIdx = force.indexOf("cloudStatus === 'synced'");
   const forcePreserveIdx = force.indexOf('cloudPreserveConflictBackup(');
-  check('上書きは同期成功後にだけ控えを置き換える(失敗時に前の控えを消さない)',
-    syncedIdx >= 0 && forcePreserveIdx > syncedIdx, `synced=${syncedIdx} preserve=${forcePreserveIdx}`);
+  check('上書きは同期前に控えを残し、残せなければ止める(容量不足で無言に失わない)',
+    syncedIdx >= 0 && forcePreserveIdx >= 0 && forcePreserveIdx < syncedIdx
+      && /!cloudPreserveConflictBackup\(serverSaveToPreserve\)/.test(force),
+    `synced=${syncedIdx} preserve=${forcePreserveIdx}`);
 
   const importBlock = extractBlock(saveSrc, 'function importSaveFromFile(', 'const btnExportSave');
   check('ファイル読み込み確認は既存のもうひとつの続きが置き換わる場合に知らせる',

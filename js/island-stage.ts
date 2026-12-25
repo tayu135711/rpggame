@@ -4259,11 +4259,15 @@ function poseStagePreviewBoss(model: any): void {
       for (let ms = 0; ms <= 420; ms += 60) (window as any).updateFoodMonsterMixer(model, ms);
       delete ud.atkAnim;
     } else {
+      // 2026/12/25 実機指摘: ジンジャーブレッド将軍は待機クリップ0.6秒時点で
+      // 頭だけ横を向き、顔が見えなかった。構えは進めたまま頭だけ正面へ戻す。
+      const isGinger = ud.foodMonsterKey === 'gingerbreadMan';
       const mixers = [ud.foodMixer, ud.dragonMixer, ud.golemMixer, ud.behemothMixer];
       mixers.forEach((mixer: any) => {
         if (mixer && typeof mixer.update === 'function') {
           // 戦闘の待機が始まって少し経った姿勢で撮る
-          for (let i = 0; i < 10; i++) mixer.update(0.06);
+          // ジンジャーは骨名が無く頭だけ戻せないため、顔が正面の早い時点で撮る
+          for (let i = 0; i < (isGinger ? 6 : 10); i++) mixer.update(0.06);
         }
       });
       if (ud.armL && ud.armR) {

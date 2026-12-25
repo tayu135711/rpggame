@@ -21718,6 +21718,14 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 }
 /* 2026/12/19 採点対応: どうぐや分割・とくぎパネル横並び・敵情報圧縮 */
 #shop-list-panel { width: min(720px, 96vw); max-height: min(68dvh, 520px); overflow: hidden; }
+/* 2026/12/25修正(周AI): 旧2カラム用グリッド(#item-shop-list)が分割後の
+   見出し/一覧/ページ送りを左右の列へ押し込み、PCで商品名が縦に潰れていた。
+   分割後の直下要素は全幅に置く(価格・判定・品揃えは不変)。 */
+#item-shop-list > .shop-split-head,
+#item-shop-list > .shop-split-layout,
+#item-shop-list > .shop-pager,
+#item-shop-list > .shop-entry-actions,
+#item-shop-list > .shop-confirm-box { grid-column: 1 / -1; }
 .shop-split-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
 .shop-split-title { font-size:16px; font-weight:900; color:var(--plum); }
 .shop-entry-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
@@ -21734,9 +21742,17 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
 .shop-confirm-box { display:flex; flex-direction:column; gap:10px; }
 .shop-confirm-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 @media (max-height:500px) {
-  #shop-list-panel { bottom:64px; max-height:calc(100dvh - 150px); padding:10px 12px; }
+  #shop-list-panel { bottom:64px; max-height:calc(100dvh - 76px); padding:10px 12px; }
   .shop-rows .shop-item-row { padding:5px 7px; }
   .shop-entry-btn { min-height:44px; }
+  /* 2026/12/25修正(周AI): 横持ちでは買う画面のパネルが店名・セリフ・顔アイコンと
+     重なり、ページ送りまで届かなかった。買う画面の間だけ左上の表示を畳み、
+     パネル全高で一覧とページ送りを見せる(入口・確認画面は従来どおり)。 */
+  #shop-screen:has(#item-shop-list > .shop-split-layout) .shop-title,
+  #shop-screen:has(#item-shop-list > .shop-split-layout) .shop-dialogue,
+  #shop-screen:has(#item-shop-list > .shop-split-layout) .shop-npc-portrait { display:none; }
+  /* カテゴリ4つを縦に並べると一覧より高くなりページ送りが切れるため2x2にする */
+  .shop-category-col { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; }
 }
 #skill-panel { width:min(640px,96vw); }
 #skill-panel-scroll { overflow:hidden; scrollbar-gutter:auto; }
@@ -21756,9 +21772,16 @@ button.nt-field-hud-item { min-width: 40px; min-height: 40px; padding: 2px; back
   #enemy-hp-float { width:min(340px,46vw); }
   #enemy-status-badges { display:flex; flex-wrap:wrap; gap:3px; }
 }
+/* 2026/12/25修正(周AI): 2カラムの狭い行で「あと○コイン不足」等の長い
+   ボタンが品名を1文字幅まで潰していた。ボタン側を縮めて折り返し、
+   品名・説明の幅を確保する(価格・判定・文言は不変)。 */
 .shop-rows .shop-item-row { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; }
-.shop-rows .shop-item-row > div:first-child { flex:1 1 auto; min-width:0; }
-.shop-rows .shop-buy-btn { flex:0 0 auto; min-height:44px; }
+.shop-rows .shop-item-row > div:first-child { flex:1 1 96px; min-width:84px; }
+.shop-rows .shop-buy-btn { flex:0 1 auto; min-width:0; min-height:44px; white-space:normal; word-break:break-word; }
+/* 2026/12/25修正(周AI): .shop-rows .shop-item-row の display:flex が
+   カテゴリ非表示(.shop-category-hidden の display:none)より強く、回復タブでも
+   素材・釣り・デコが全部並んでページ送りが画面外へ押し出されていた。 */
+.shop-rows .shop-item-row.shop-category-hidden { display:none; }
 
 /* 2026/12/20 採点対応: スマホ横持ち(740x360)でボス門前警告が「る）」だけ
    折り返していた。横幅に余裕がある横持ちでは確認ダイアログを広げ、

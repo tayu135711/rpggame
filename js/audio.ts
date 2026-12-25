@@ -1024,6 +1024,11 @@ let encodedBgmToken = 0;
 // 曲別ゲイン(setBgmTrackGainForSrc は blob: で何もしない)とループ点が失われていた
 // (パーティ画面・図鑑台の開閉)。getCurrentBgmSrc はこの論理パスを返す。
 let currentBgmLogicalSrc: string | null = null;
+// 2026/12/25 修正(周BS): 復号(.bin取得)に最終的に失敗した曲。代替の島の曲まで
+// 失敗したとき、前の場面の曲が鳴り続けて論理上の現在曲と食い違っていたため、
+// 最終失敗では両要素を止めてここに覚え、次の操作(resumeBgmAfterAway)で
+// 再試行する。stopBgm の意図的な静寂では消して再試行しない。
+let bgmDecodeFailed: { path: string; loop: boolean; fadeMs: number } | null = null;
 
 async function resolveEncodedBgm(path: string): Promise<string> {
   const cached = encodedBgmBlobCache.get(path);
@@ -1043,6 +1048,7 @@ async function resolveEncodedBgm(path: string): Promise<string> {
 /** .bin 形式のBGMを復号して再生する。失敗したら島の曲で代用する。 */
 function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500): void {
   bgmIntentPlaying = true; // 2026/12/11 追加(離席復帰): 復号待ちの間も再生意図を立てる
+  bgmDecodeFailed = null; // 新しい試行が始まったら前回の失敗記録は消す
   currentBgmLogicalSrc = path;
   setBgmTrackGainForSrc(path);
   const token = ++encodedBgmToken;
@@ -1055,7 +1061,17 @@ function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500
     // 同じ失敗を繰り返す無限ループになるため、そこで諦める。
     if (typeof BGM_PATHS !== 'undefined' && BGM_PATHS.island && path !== BGM_PATHS.island) {
       playBgm(BGM_PATHS.island, loop, fadeMs);
+      return;
     }
+    // 2026/12/25 修正(周BS): 最終失敗では前の場面の曲を残さない。両要素を
+    // 止め、進行中フェードも打ち切り、失敗した曲を覚えて次の操作で再試行する
+    // (再生意図は立てたまま。論理上の現在曲はこの曲のまま一致させる)。
+    bgmDecodeFailed = { path, loop, fadeMs };
+    bgmFadeToken++;
+    const a = getBgmEl(1);
+    const b = getBgmEl(2);
+    if (a) { a.pause(); }
+    if (b) { b.pause(); }
   });
 }
 window.playEncodedBgm = playEncodedBgm;
@@ -1083,6 +1099,13 @@ function maybePlayIslandAmbience(src?: string): void {
 
 function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopKey: string = ''): void {
   bgmIntentPlaying = true; // 2026/12/11 追加(離席復帰): 再生意図を立てる
+  // 周BS: 曲指定なしの再開要求でも、復号失敗で止まっている曲があれば
+  // 前曲の要素を鳴らさず、その曲の復号からやり直す。
+  if (!src && bgmDecodeFailed) {
+    const failed = bgmDecodeFailed;
+    playEncodedBgm(failed.path, failed.loop, failed.fadeMs);
+    return;
+  }
   // 2026/12/16 修正(loop6): 論理パスを保持し、ゲイン・ループ点は論理パスで決める。
   // Blob URL を直接渡された場合も復号キャッシュから論理パスを引く。
   if (src && src.startsWith('blob:')) {
@@ -1104,6 +1127,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopK
     return;
   }
   encodedBgmToken++; // 通常曲の指定が来たら、復号待ちの指定は破棄する
+  bgmDecodeFailed = null; // 周BS: 別の曲が指定されたら失敗曲の再試行はしない
   const currentEl = getBgmEl();
   if (!currentEl) return;
   const sourceChanged = !!src && currentEl.getAttribute('data-src') !== src;
@@ -1165,6 +1189,7 @@ function stopBgm(): void {
   // 2026/12/11 追加(離席復帰): 意図的な静寂として再生意図を下ろし、復号待ちの
   // 曲も破棄する(止めた後に復号が終わって鳴り出すのを防ぐ)。
   bgmIntentPlaying = false;
+  bgmDecodeFailed = null; // 周BS: 意図的な静寂では失敗曲を再試行しない
   encodedBgmToken++;
   bgmFadeToken++; // 周Z: クロスフェード途中でも止めた曲の音量が裏で上がり続けない
   const a = getBgmEl(1);
@@ -1188,6 +1213,13 @@ function stopBgm(): void {
 function resumeBgmAfterAway(): void {
   ensureAudioCtx(); // SE/ボイス側の AudioContext も suspended/interrupted から戻す
   if (!bgmIntentPlaying) return;
+  // 2026/12/25 修正(周BS): 復号に最終失敗して止まっている曲は、復帰・操作の
+  // きっかけで再試行する(前曲の要素を再開して場面と食い違わせない)。
+  if (bgmDecodeFailed) {
+    const failed = bgmDecodeFailed;
+    playEncodedBgm(failed.path, failed.loop, failed.fadeMs);
+    return;
+  }
   const el = getBgmEl();
   if (!el || !el.getAttribute('data-src')) return;
   const loopEnd = Number(el.dataset.loopEnd || 0);

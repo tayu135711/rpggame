@@ -137,5 +137,52 @@ console.log('[クレジット]');
   doc.querySelector('.ending-skip').click();
 }
 
+
+console.log('[QA残観点: 後処理例外と再生中フラグ滞留]');
+{
+  // 後処理の1つが例外を投げても、残りの島帰還等は実行される
+  const flags = {};
+  const { win, doc } = makeWorld(flags, ['stage-cleared:17']);
+  let after2 = 0;
+  win.queueEnding();
+  win.playEndingIfPending(() => { throw new Error('after1 boom'); });
+  win.playEndingIfPending(() => after2++);
+  doc.querySelector('.ending-skip').click();
+  check('例外を投げた後処理の後でも残りの後処理が実行される', after2 === 1, `after2=${after2}`);
+}
+{
+  // スタッフロール二重オープンの閉じた後処理でも例外で残りが消えない
+  const { win, doc } = makeWorld({});
+  let closed2 = 0;
+  win.showEnding(() => { throw new Error('close1 boom'); });
+  win.showEnding(() => closed2++);
+  doc.querySelector('.ending-skip').click();
+  check('ロール後処理の例外でも残りが実行される', closed2 === 1, `closed2=${closed2}`);
+}
+{
+  // 記念撮影の次処理でも例外で残りが消えない
+  const { win, doc } = makeWorld({});
+  win.getAllFighters = () => [{ name: 'あなた' }];
+  win.captureGroupPhotoUrl = () => 'data:image/png;base64,x';
+  let next2 = 0;
+  win.showFeastGroupPhoto(() => { throw new Error('next1 boom'); });
+  win.showFeastGroupPhoto(() => next2++);
+  doc.querySelector('.feast-photo-close').click();
+  check('記念撮影の次処理の例外でも残りが実行される', next2 === 1, `next2=${next2}`);
+}
+{
+  // 食卓開始で同期例外が出ても再生中フラグが滞留せず、後処理が実行される
+  const flags = {};
+  const { win } = makeWorld(flags, ['stage-cleared:17']);
+  win.STORY = { finalFeast: [{ name: 'タケオ', text: 'よう' }] };
+  win.showDialogueOnce = () => { throw new Error('feast boom'); };
+  let after1 = 0, after2 = 0;
+  win.queueEnding();
+  check('食卓開始の例外でも後処理が実行される',
+    win.playEndingIfPending(() => after1++) === true && after1 === 1, `after1=${after1}`);
+  check('例外後も再生中フラグが滞留せず次回も後処理が実行される',
+    win.playEndingIfPending(() => after2++) === true && after2 === 1, `after2=${after2}`);
+}
+
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

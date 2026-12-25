@@ -12078,7 +12078,12 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   const resultEl = document.getElementById('shrine-quiz-result');
   const nextBtn = document.getElementById('btn-shrine-quiz-next');
   const gateNoEl = document.getElementById('shrine-quiz-gate-no');
-  if (!modal || !titleEl || !qEl || !optsEl) return;
+  // 2026/12/25修正(周AM): 選べる返事が無いまま開くと、ボタンも閉じる手段も
+  // 無いモーダルで dialogueOpen ロックだけが残る。開かずに戻り、話しかけ直せる形にする
+  const options = ((def && def.options) || [])
+    .map((opt: any, i: number) => ({ opt, i }))
+    .filter((entry: any) => entry.opt && typeof entry.opt.label === 'string' && entry.opt.label.length > 0);
+  if (!modal || !titleEl || !qEl || !optsEl || !options.length) return;
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = '';
@@ -12101,8 +12106,8 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   const escape = (typeof escapeHtml === 'function')
     ? escapeHtml
     : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  optsEl.innerHTML = ((def && def.options) || []).map((opt: any, i: number) =>
-    `<button class="btn quiz-option-btn" data-idx="${i}">${escape(opt.label)}</button>`
+  optsEl.innerHTML = options.map((entry: any) =>
+    `<button class="btn quiz-option-btn" data-idx="${entry.i}">${escape(entry.opt.label)}</button>`
   ).join('');
   modal.style.display = 'flex';
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
@@ -12117,16 +12122,25 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
 }
 window.openPairReplyChoice = openPairReplyChoice;
 
-/** 返事の選択を確定する。フラグを立ててから反応のセリフを出し、終わったらごほうびを渡す */
+/** 返事の選択を確定する。反応のセリフが終わってからフラグとごほうびを確定する */
 function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: number): void {
   const opt = ((def && def.options) || [])[optIdx];
   if (!opt) return;
-  const flags = getPairStoryFlags();
-  flags[getPairFlagKey(stageNo, pairIdx)] = true;
-  if (typeof saveGame === 'function') saveGame(false);
   const reaction = opt.reaction || [];
   const reward = opt.reward || null;
-  const afterReaction = () => { applyPairReward(reward); };
+  // 2026/12/25修正(周AM): 以前は反応会話の前に見たフラグを保存していたため、
+  // 反応の途中で再読み込みすると、ごほうびだけが消えて二度と受け取れなかった。
+  // フラグは反応終了後、ごほうびを渡す直前に立てる(勝負の場合は戦闘開始前で従来どおり)。
+  // 途中で離脱したら選び直せるだけで、ごほうびの二重受け取りにはならない。
+  let settled = false;
+  const afterReaction = () => {
+    if (settled) return;
+    settled = true;
+    const flags = getPairStoryFlags();
+    flags[getPairFlagKey(stageNo, pairIdx)] = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    applyPairReward(reward);
+  };
   if (typeof window.showDialogue === 'function' && reaction.length) {
     window.showDialogue(reaction, afterReaction);
   } else {
@@ -14673,6 +14687,10 @@ function clearStageObjects(): void {
   // ボスの演出モデルと会話カメラを必ず片付ける(ボスの間へ入った直後など)。
   if (typeof window !== 'undefined' && typeof (window as any).endBossDialogueStaging === 'function') {
     (window as any).endBossDialogueStaging(true);
+  }
+  // 2026/12/25修正(周AM): 登場演出(桜餅など)のモデル・ロックも場面ごと片付ける
+  if (typeof window !== 'undefined' && typeof (window as any).cancelDialogueEntrance === 'function') {
+    (window as any).cancelDialogueEntrance();
   }
   // 2026/12/09 追加(Phase 0): 前フロアの配置台帳を持ち越さない
   currentPlacementLedger = null;

@@ -1786,6 +1786,11 @@ function updateIslandPlayer(dt: number) {
     if (typeof (window as any).openIslandNpcEyes === 'function') (window as any).openIslandNpcEyes(inDialogue);
     // 会話相手のムキムキマン本人は凍らせない(島拡張の工事モーションが会話中に終わっていた)
     if (inDialogue) updateMukimukiIdle(dt);
+    // 周AM: 会話中も島NPCと主人公が向かい合う向きへ寄せる(タケオの待機は
+    // トークアニメと競合するため止めたまま、向きだけをここで進める)
+    if (typeof (window as any).updateIslandNpcTalkFacing === 'function') {
+      (window as any).updateIslandNpcTalkFacing(dt);
+    }
     // 2026/12/25修正(周AA): 主人公も歩行姿勢のまま凍らせない。歩きながら
     // メニュー/会話/確認を開くと足を上げた姿勢で止まっていた(フィールド
     // 周Iの待機復帰と同系統。位置・向きは変えず待機へ戻すだけ)。
@@ -1938,6 +1943,10 @@ function updateIslandPlayer(dt: number) {
   updateItemShopProximity();
   updateDiamondShopProximity();
   updateFusionShopProximity();
+  // 周AM: 会話が終わっていたら話しかけ向きの記録を消す(待機アニメが元の向きへ戻す)
+  if (typeof (window as any).updateIslandNpcTalkFacing === 'function') {
+    (window as any).updateIslandNpcTalkFacing(dt);
+  }
   updateTakeoIdle(dt); // 2026/08/02 修正: この呼び出しが誤って消えていたため復元(タケオが待機アニメしなくなっていたバグの原因)
   updateTakeoProximity();
   updateMukimukiIdle(dt); // 2026/12/03 追加: ムキムキマンの待機アニメ

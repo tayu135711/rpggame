@@ -33,13 +33,13 @@ ok(aoeRe.test('とげで全体攻撃。強いどく'), '全体攻撃と書かれ
 ok(config.includes('状態異常を受けず') && config.includes('（協力・部屋コード対戦では効かない）'),
   '状態異常無効ラベルにモード例外がある(周Kで部屋コード対戦に特定)');
 
-// 3. 食中毒: ためた技の発動は乱れない例外をあそびかたと戦闘ログに明記
-ok(indexHtml.includes('前のターンにためた技の発動はランダムになりません'),
-  'あそびかた食中毒にため発動の例外がある');
-ok(battleUi.includes('ためた技の発動は 乱れない'),
-  '戦闘ログ食中毒にため発動の例外がある');
-ok(battleUi.includes('chargingSkill') && battleUi.includes('auto: true'),
-  'ため発動は自動行動としてランダム化を免れる(実判定)');
+// 3. 食中毒: 逃げ道なし(2026/12/25 kani判断)。ためた技も乱れて消える
+ok(indexHtml.includes('前のターンにためた技も乱れて消えます'),
+  'あそびかた食中毒に逃げ道なしが明記');
+ok(battleUi.includes('ためた技も 乱れて'),
+  '戦闘ログ食中毒にため発動も乱れることが明記');
+ok(!battleUi.includes('foodPoisonExempt'),
+  '食中毒のランダム化免除が残っていない(実判定)');
 
 // 4. やること帳: locked は解放条件だけ、段階・報酬は伏せる(受取可能は残す)
 ok(todo.includes("if (entry.state === 'locked' && !claimed && !claimableTier) return '';"),

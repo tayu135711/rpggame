@@ -123,6 +123,11 @@ function canJoinAllOut(f: Fighter | null | undefined): boolean {
 
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
+  // 2026/12/25 変更(kani判断「食中毒は捨てる」): 食中毒中は総攻撃も使えない。
+  if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+    if (typeof window.showToast === 'function') window.showToast('食中毒中は 総攻撃が まとまらない！');
+    return false;
+  }
   // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
   if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) return false;
   // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
@@ -4798,20 +4803,20 @@ function confirmItemTarget(kind: string, target: Fighter): void {
     consumables[potionTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performPotionHeal(target, potionTier, actor),
-      { refund: () => { consumables[potionTier.key]++; }, foodPoisonExempt: true }); // どうぐは食中毒でもランダム化しない
+      { refund: () => { consumables[potionTier.key]++; } })
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
     const actor = activeFighter;
     queueAction(actor, () => performMpPotionHeal(target, actor),
-      { refund: () => { consumables.mpPotion++; }, foodPoisonExempt: true });
+      { refund: () => { consumables.mpPotion++; } })
   } else {
     const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
     if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
     consumables[reviveTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performReviveHeal(target, reviveTier, actor),
-      { refund: () => { consumables[reviveTier.key]++; }, foodPoisonExempt: true });
+      { refund: () => { consumables[reviveTier.key]++; } })
   }
 }
 
@@ -4828,7 +4833,7 @@ function confirmFullRevivePotion(): void {
   consumables.fullRevivePotion--;
   const actor = activeFighter;
   queueAction(actor, () => performFullRevivePotion(actor),
-    { refund: () => { consumables.fullRevivePotion++; }, foodPoisonExempt: true });
+    { refund: () => { consumables.fullRevivePotion++; } })
 }
 window.confirmFullRevivePotion = confirmFullRevivePotion;
 
@@ -5126,6 +5131,11 @@ if (btnItemClose) {
 if (btnRun) {
   btnRun.addEventListener('click', async () => {
     if (!battleState || btnRun.disabled || !activeFighter) return;
+    // 2026/12/25 変更(kani判断): 食中毒中はにげられない。
+    if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+      log('食中毒中は おなかが いたくて にげられない！');
+      return;
+    }
     // 2026/08/18 追加: 初めて「にげる」を押した時に一言だけ教える
     if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceRun
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceRunToast) {

@@ -417,6 +417,10 @@ function updateStage11GhostFades(dt: number): void {
 function stage11ChaseSetVignette(on: boolean): void {
   const el = document.getElementById('chase-vignette');
   if (!el) return;
+  // 2026/12/25 修正(周AX): 赤い縁はピエロおにごっこと共有のため、
+  // 亡霊追跡が終わってもピエロが追跡中なら消さない(ピエロ側と対)。
+  if (!on && typeof (window as any).nightmareClownChaseState === 'function'
+    && (window as any).nightmareClownChaseState().active) return;
   // 2026/12/16 修正(モーション点検ループ30): ピエロ側と同じく、終了時に
   // 赤い縁が二値で消えていた。filter の遷移で消し、再開時は戻す。
   if (on) {

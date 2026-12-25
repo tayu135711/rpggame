@@ -2408,6 +2408,12 @@ function animate() {
     && !(typeof stageSelectOpen !== 'undefined' && stageSelectOpen)
     && !(typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive)
     && !isFieldMenuOpen();
+  // 2026/12/25修正(周AW): 宝箱のZ押しっぱなし判定は探索分岐でしか更新されず、
+  // 会話・確認・メニュー・戦闘をZ押しっぱなしで閉じると、近くの宝箱が
+  // 新しい押下なしで開いていた。探索以外ではキー状態だけ同期する。
+  if (!fieldVisualActive) {
+    chestInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+  }
   const fieldVisualDt = fieldVisualActive ? dt : 0;
   if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt, fieldVisualDt);
   // 2026/12/13 追加(ステージ15刷新): 干し足場の浮沈と砂粒子も場面分岐の外で進める
@@ -3137,6 +3143,18 @@ function animate() {
               }
             }
           }
+        } else {
+          // 2026/12/25 修正(周AX): 猶予中も向きだけ主人公へ追い続ける。
+          // 以前は出現直後の溜め・戦闘から逃げた直後の猶予の間、移動と
+          // 一緒に向きも止まり、ピエロが背中を向けたまま静止していた
+          // (逃走直後は pushEnemyAway で背を向けた姿勢のままだった)。
+          // 位置・速度・エンカウント猶予は不変。
+          const graceTargetAngle = Math.atan2(
+            player.position.x - e.mesh.position.x,
+            player.position.z - e.mesh.position.z);
+          let graceDiff = graceTargetAngle - e.mesh.rotation.y;
+          graceDiff = Math.atan2(Math.sin(graceDiff), Math.cos(graceDiff));
+          e.mesh.rotation.y += graceDiff * (1 - Math.exp(-10 * Math.max(0, dt)));
         }
       } else if (isChasing) {
         // === 追跡モード: プレイヤーに向かって突進 ===
@@ -3387,7 +3405,10 @@ function animate() {
           player.position.z - chest.mesh.position.z
         );
         if (cd < 1.4) {
-          if (chestJustPressed) {
+          // 2026/12/25修正(周AW): 開封の喜びモーション中は移動が止まるのに
+          // 次の宝箱だけ開けられ、向き・姿勢の基準が途中姿勢で上書きされた。
+          // モーション終了後の向き・待機復帰を守るため、終わるまで開けない。
+          if (chestJustPressed && !(player.userData && player.userData.chestOpenAnim)) {
             openChest(chest);
             break;
           }

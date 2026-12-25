@@ -7797,10 +7797,15 @@ function openChest(chest: MazeChest): void {
   removeChestObstacle(chest);
   const chestGeneration = mazeSceneGeneration;
   if (chest.isMimic) {
-    if (chest.id) {
-      openedChestIds.add(chest.id);
-      if (typeof window.saveGame === 'function') window.saveGame(false);
-    }
+    // 2026/12/25修正(周AW): 開封記録を出現(420ms後)より先に保存していたため、
+    // その間に離脱・再読み込みすると「開封済み・ミミック未出現」で永久に消えた。
+    // 通常宝箱と同じく、記録は出現と同一のコールバック内で付ける。
+    const recordMimicOpened = () => {
+      if (chest.id) {
+        openedChestIds.add(chest.id);
+        if (typeof window.saveGame === 'function') window.saveGame(false);
+      }
+    };
     if (chest.isSillyMimic) {
       // 2026/12/03 追加(db): あほなミミックは戦わない。開けた瞬間に逃げ出す。
       // (会話モーダルだと読んでいる間に逃げられてしまうので、セリフはトーストで出す)
@@ -7810,6 +7815,7 @@ function openChest(chest: MazeChest): void {
       if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
       schedulePortraitHeldTimeout(() => {
         if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
+        recordMimicOpened();
         if (window.scene) window.scene.remove(chest.mesh);
         if (typeof window.spawnSillyMimic === 'function') window.spawnSillyMimic(chest.mesh.position.x, chest.mesh.position.z);
       }, 420, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
@@ -7821,6 +7827,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
     schedulePortraitHeldTimeout(() => {
       if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
+      recordMimicOpened();
       if (window.scene) window.scene.remove(chest.mesh);
       if (typeof window.spawnMimic === 'function') window.spawnMimic(chest.mesh.position.x, chest.mesh.position.z);
     }, 420, typeof chestPresentationHeldByMenu === 'function' ? chestPresentationHeldByMenu : undefined);
@@ -7898,6 +7905,9 @@ function openChest(chest: MazeChest): void {
     let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
     let gotFurnitureDef: { key: string; label: string; icon: string } | null = null;
     let gotShipPartDef: { name: string; effectLabel?: string } | null = null;
+    // 2026/12/25修正(周AW): 目玉装備(特技変更・効果つき)は獲得行の対象から
+    // 漏れ、会話が「宝箱をあけた！」だけになっていた。付与した装備を控える。
+    let gotSpecialEquip: any = null;
     let treasureMapGranted = false;
 
     const applyCoinReward = () => {
@@ -8141,6 +8151,7 @@ function openChest(chest: MazeChest): void {
       if (specialShipPartGranted) {
         // 船パーツを渡したので、特技変更装備の処理はしない
       } else if (effectEquip) {
+        gotSpecialEquip = effectEquip;
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(effectEquip);
         const EFFECT_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const effectPartIcon = EFFECT_PART_ICON[effectEquip.part] || '⚔️';
@@ -8167,6 +8178,7 @@ function openChest(chest: MazeChest): void {
         showcaseName = effectEquip.name;
         showcaseIconHtml = `<span>${effectPartIcon}</span>`;
       } else if (specialEquip) {
+        gotSpecialEquip = specialEquip;
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(specialEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const partIcon = EQUIP_PART_ICON[specialEquip.part] || '⚔️';
@@ -8301,6 +8313,18 @@ function openChest(chest: MazeChest): void {
         chestDialogueLines.push({
           name: '宝箱',
           text: `だいじなもの「${gotItem.name}」を手に入れた！`
+        });
+      }
+      if (gotSpecialEquip) {
+        const stars = '★'.repeat(gotSpecialEquip.rarity || 1);
+        const partName = gotSpecialEquip.part ? `[${gotSpecialEquip.part === '頭' ? 'あたま' : gotSpecialEquip.part === '服' ? 'からだ' : 'あし'}] ` : '';
+        const statLabel = [
+          gotSpecialEquip.atkBonus ? `こうげきりょく+${gotSpecialEquip.atkBonus}` : '',
+          gotSpecialEquip.hpBonus ? `HP+${gotSpecialEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `そうび品 ${partName}「${gotSpecialEquip.name}」（${stars}） を手に入れた！${statLabel ? '\n' + statLabel : ''}`
         });
       }
       if (treasureMapGranted) {
@@ -10601,6 +10625,12 @@ function closeClownTheater(): void {
 function finishClownTheater(result: ClownDartResult | null): void {
   const state = clownTheaterState;
   if (!state || state.phase === 'done') return;
+  // 2026/12/25 修正(周AX): ダーツを投げた後(throw/result)は、Esc・
+  // 「やめる」・場面遷移の一括クローズで結果を捨てられない。以前は
+  // 結果表示中でもEscで取り消せ、ハズレを見てから再挑戦できた
+  // (やめるボタンだけ結果表示で無効化され、キーと一括クローズが漏れていた)。
+  // 投げる前(aim)のキャンセルは従来どおりイベント未消費でやめられる。
+  if (!result && state.phase !== 'aim') return;
   const elder = state.elder;
   const sceneChanged = typeof mazeSceneGeneration === 'number' && state.generation >= 0
     && state.generation !== mazeSceneGeneration;
@@ -10657,6 +10687,11 @@ function throwClownDart(): void {
   }
   state.phase = 'throw';
   state.throwAt = state.elapsed;
+  // 周AX: 投げた後は取り消せないため、ボタン表示もその場で無効化へそろえる
+  const throwBtnEl = document.getElementById('clown-theater-throw') as HTMLButtonElement | null;
+  if (throwBtnEl) throwBtnEl.disabled = true;
+  const cancelBtnEl = document.getElementById('clown-theater-cancel') as HTMLButtonElement | null;
+  if (cancelBtnEl) cancelBtnEl.disabled = true;
   state.dartFrom = { x: w * 0.5, y: h * 1.02 };
   state.dartTo = { x: hitX, y: hitY };
   const status = document.getElementById('clown-theater-status');
@@ -11009,6 +11044,11 @@ const CLOWN_TAG_TIME_LIMIT = 45;
 function nightmareChaseSetVignette(on: boolean): void {
   const el = document.getElementById('chase-vignette');
   if (!el) return;
+  // 2026/12/25 修正(周AX): 赤い縁はステージ11の亡霊追跡と共有のため、
+  // ピエロ追跡が終わっても亡霊が追跡中なら消さない(ステージ11で両方
+  // 同時に追ってくることがあり、片方の終了で縁だけ消えていた)。
+  if (!on && typeof (window as any).stage11ChaseState === 'function'
+    && (window as any).stage11ChaseState().active) return;
   // 2026/12/16 修正(モーション点検ループ30): 入りは包絡済み(ループ18)だが
   // 終了時は赤い縁が二値で消えていた。脈動(opacity)と競合しない filter の
   // 遷移で消し、再開時は filter を戻して滑らかに入れる。
@@ -11041,6 +11081,12 @@ function clownTagSpawnPosition(elder: any): { x: number; z: number } {
   return { x: px + dx / len * 10, z: pz + dz / len * 10 };
 }
 
+/** 会話を挟んだおにごっこ開始の場面世代チェック(周AX)。 */
+function clownTagGenerationChanged(generation: number): boolean {
+  return typeof mazeSceneGeneration === 'number' && generation >= 0
+    && generation !== mazeSceneGeneration;
+}
+
 function startPopcornClownTag(elder: any): void {
   const allyName = (() => {
     const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
@@ -11051,7 +11097,17 @@ function startPopcornClownTag(elder: any): void {
     { name: 'ピエロのポップコーン', text: 'あちゃー！ ハズレだよ！ ぼくとおにごっこだ！' },
     { name: allyName, text: '捕まると戦いになるよ！ 次の階まで逃げ切ろう！' },
   ];
+  // 2026/12/25 修正(周AX): 会話の間に場面が変わっていたら、別場面で
+  // おにごっこを始めない(周Oの追跡残留と同系統。会話が後ろに継ぎ足された
+  // 場合や開始待ちの間に移動した場合に、島・別ステージで始まり得た)。
+  const tagGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : -1;
   const begin = () => {
+    if (clownTagGenerationChanged(tagGeneration)) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('逃げ切った！ ピエロは幕の向こうへ消えた……', { duration: 4200 });
+      }
+      return;
+    }
     const pos = clownTagSpawnPosition(elder);
     spawnClownTagChaser('miss', pos.x, pos.z);
   };
@@ -11080,7 +11136,15 @@ function startNightmareClownStaging(elder: any): void {
         { name: '悪夢のポップコーンピエロ', text: 'ヒャハハ！ ボクと遊ぼうよ！ 逃げてもいいんだよ？' },
         { name: allyName, text: 'かなり強いよ！ 次の階まで逃げ切れば大丈夫！' },
       ];
+      // 周AX: 通常ハズレと同じく、会話の間に場面が変わっていたら始めない
+      const tagGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : -1;
       const begin = () => {
+        if (clownTagGenerationChanged(tagGeneration)) {
+          if (typeof window.showToast === 'function') {
+            window.showToast('逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……', { duration: 4200 });
+          }
+          return;
+        }
         const pos = clownTagSpawnPosition(elder);
         spawnClownTagChaser('nightmare', pos.x, pos.z);
       };
@@ -11092,10 +11156,9 @@ function startNightmareClownStaging(elder: any): void {
 
 function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): void {
   if (nightmareChaseActive) return;
-  clownTagKind = kind;
-  clownTagTimeLimit = kind === 'nightmare' ? NIGHTMARE_CHASE_TIME_LIMIT : CLOWN_TAG_TIME_LIMIT;
-  clownTagStartFloorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : 0;
-  clownTagStartStageNo = (typeof currentStageNo === 'number') ? currentStageNo : null;
+  // 周AX: おにごっこは迷宮探索中だけ始める(会話明けに島・ボスの間へ
+  // 移っていた場合の保険。世代ガードと二重に守る)
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
   let type: any;
   let hp: number;
   if (kind === 'nightmare') {
@@ -11131,6 +11194,12 @@ function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): 
       fleeResistance: 0.1,
     };
   }
+  // 周AX: 追跡状態の代入は土台敵が確定してから行う。以前は通常ハズレの
+  // 土台が無い場合に kind・制限時間・開始階だけ書き換えて戻っていた。
+  clownTagKind = kind;
+  clownTagTimeLimit = kind === 'nightmare' ? NIGHTMARE_CHASE_TIME_LIMIT : CLOWN_TAG_TIME_LIMIT;
+  clownTagStartFloorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : 0;
+  clownTagStartStageNo = (typeof currentStageNo === 'number') ? currentStageNo : null;
   const mesh = type.build();
   if (typeof window.enhanceCharacterModel === 'function') {
     window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: 0xff617a, accentIntensity: 0.62 });
@@ -11152,6 +11221,9 @@ function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): 
     mesh.userData.baseScale = 1.6;
   }
   mesh.position.set(x, 0, z);
+  // 2026/12/25 修正(周AX): 出現直後の溜め(1.2秒)の間、向きが初期値の
+  // まま背中を向けて止まっていた。出現時から主人公を向かせる。
+  mesh.rotation.y = Math.atan2(player.position.x - x, player.position.z - z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   mesh.add(marker);
@@ -11337,6 +11409,22 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
     }
     // ループ32: 退場フェード中は上下動でフェードの浮き上がりを上書きしない
     if (elder.mesh && !elder.fading) elder.mesh.position.y = mysteryElderBobY(t0); // loop57: 接地の速度跳びを消す
+    // 2026/12/25 修正(周AX): 劇場ピエロの向きが配置時のまま固定で、
+    // 北から近づくと背中を向けたまま確認ダイアログが出ていた。
+    // 近づいた主人公へ滑らかに向き、離れたらその向きのまま待機する
+    // (上下動・お手玉・判定は不変)。
+    const elderPlayer = window.player;
+    if (elder.mesh && !elder.fading && elderPlayer) {
+      const edx = elderPlayer.position.x - elder.mesh.position.x;
+      const edz = elderPlayer.position.z - elder.mesh.position.z;
+      if (Math.hypot(edx, edz) < 8) {
+        const targetYaw = Math.atan2(edx, edz);
+        const yawDiff = Math.atan2(
+          Math.sin(targetYaw - elder.mesh.rotation.y),
+          Math.cos(targetYaw - elder.mesh.rotation.y));
+        elder.mesh.rotation.y += yawDiff * (1 - Math.exp(-8 * Math.max(dt, 0)));
+      }
+    }
   }
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;

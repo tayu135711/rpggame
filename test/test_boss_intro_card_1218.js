@@ -54,7 +54,7 @@ check('名前は大きく叩きつけるアニメーション',
 check('再戦時は短い表示時間',
   battleUi.includes('BOSS_INTRO_CARD_SHORT_MS = 1300')
   && battleUi.includes('BOSS_INTRO_CARD_SHOW_MS = 2500')
-  && battleUi.includes('showBossIntroCard(bossCardText, { short: !firstTime }, next)'));
+  && battleUi.includes('showBossIntroCard(bossCardText, { short: !firstTime }, guardedNext)'));
 check('タップとキーで飛ばせる',
   battleUi.includes("el.addEventListener('pointerdown', skipBossIntroCard)")
   && battleUi.includes("document.addEventListener('keydown', () => skipBossIntroCard())"));

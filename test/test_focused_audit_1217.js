@@ -22,9 +22,11 @@ check('合成の確認後に選択・コインを再チェックする',
   fusion.includes('fusionSelectedA !== fighterA || fusionSelectedB !== fighterB')
   && fusion.includes('coins < FUSION_COST_COINS || !stillEligible(fighterA) || !stillEligible(fighterB)'));
 
-// イベント106: 解決後のquitは完了扱い
-check('イベント106は解決後のquitで台帳を捨てない',
-  read('js/event-stage.ts').includes('closeNutritionTrialEvent(rewarded)'));
+// イベント106は2026/12/25に丸ごと削除。残留が無いことを固定する
+check('イベント106の残留が無い',
+  !read('js/event-stage.ts').includes('openNutritionTrialEvent')
+  && !read('js/island-stage.ts').includes('証拠で解く栄養村')
+  && !read('js/config.ts').includes('証拠で解く栄養村'));
 
 // 取り込みガード: 証の消費を後退とみなさない
 const cloud = read('js/cloud-save.ts');

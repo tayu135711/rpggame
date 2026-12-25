@@ -102,8 +102,8 @@ function fakeButton(spans) {
 {
   check('捕獲: ボス初回は再戦案内', battleUi.includes("'再戦でつめられる'"));
   check('逃走: 成功率をボタンに出す', battleUi.includes('にげる 約${fleePct}%'));
-  check('食中毒: 例外(にげる・どうぐ・総攻撃・ため)をログで明示',
-    battleUi.includes('にげる・どうぐ・総攻撃・ためた技の発動は 乱れない。つかまえるは できない'));
+  check('食中毒: 逃げ道なしをログで明示',
+    battleUi.includes('どうぐも 乱れる。にげる・リタイア・総攻撃・つかまえるは できない。ためた技も 乱れる'));
   check('package.json に本テストが登録されている',
     pkg.scripts.test.includes('test_audit_al_battle_commands_1225.js'));
 }

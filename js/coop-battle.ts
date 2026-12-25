@@ -2945,6 +2945,11 @@ function coopEnterBattleScreen(): void {
   s.lastResultTurn = 0;
   s.readyAfterFinish = new Set();
   s.hasFinishedBattle = false;
+  // 2026/12/25 修正(周BJ): 新しい戦闘では前戦の切断控えを持ち越さない
+  // (開始経路の切断ガードと二重。残ると再戦の再生・結果が止まる)。
+  s.disconnected = false;
+  s.aborted = false;
+  s.disconnectCode = 0;
   if (coopEl) coopEl.hidden = true;
   const islandEl = document.getElementById('island-overlay');
   if (islandEl) islandEl.style.display = 'none';
@@ -4110,6 +4115,7 @@ function coopHandleDisconnect(session: CoopSession, code: number): void {
     session.playing = false;
     // 2026/12/24 修正(周N): 再生中に切断すると再生終了時の待機復帰が
     // 走らず、強調で前に出た味方がそのまま残った。切断表示の前に戻す。
+    coopCloseStampBar(); // 周BJ: 切断パネルの裏にスタンプ欄を残さない
     coopResetAllyHighlight();
     // 2026/12/25 修正(周V): 切断で異常終了した戦闘も、敵・しもべ含め
     // 決着戻しで待機へ戻す(ため光・構え盾・状態表示をパネルの裏に残さない)。
@@ -4333,6 +4339,8 @@ function coopOnRelay(from: string, data: any): void {
       if (!s.started) coopRenderLobby();
       break;
     case 'settings':
+      // 周BJ: 切断後に遅れて届いた設定で切断画面の裏を書き換えない
+      if (s.aborted) return;
       if (!coopIsHost()) {
         // 既存のパーティ戦の部屋(旧クライアントのホスト)に入った場合は
         // 形式をそのまま受け付け、戦闘が壊れないようにする。新規部屋は
@@ -4349,6 +4357,7 @@ function coopOnRelay(from: string, data: any): void {
       }
       break;
     case 'ready': {
+      if (s.aborted) return; // 周BJ: 切断後の遅延準備を受け付けない
       if (s.members.length && !s.members.includes(from)) return;
       // 周AH: 決着後に届いた準備は再戦用の新しい準備として控え、結果画面から
       // ロビーへ戻るときに消さない。相手が先に決着してロビーへ戻った場合は
@@ -4375,7 +4384,8 @@ function coopOnRelay(from: string, data: any): void {
       break;
     }
     case 'turn_start': {
-      if (!s.started || !s.state) return;
+      // 周BJ: 切断後に遅れて届いたターン開始で切断画面の裏に選択を開かない
+      if (!s.started || !s.state || s.aborted) return;
       // 2026/12/15 修正(第3周): 終了済み戦闘へ古いturn_startが届いても
       // 未終了状態へ戻さない(勝利表示が敗北へ上書きされる競合の防止)。
       if (s.state.finished) return;
@@ -4406,7 +4416,7 @@ function coopOnRelay(from: string, data: any): void {
       break;
     }
     case 'commands':
-      if (coopIsHost() && s.state && !s.state.finished && data.turn === s.state.turn) {
+      if (coopIsHost() && s.state && !s.state.finished && !s.aborted && data.turn === s.state.turn) {
         if (s.members.length && !s.members.includes(from)) return;
         for (const action of Array.isArray(data.actions) ? data.actions : []) {
           if (!action || typeof action !== 'object') continue;
@@ -4427,7 +4437,8 @@ function coopOnRelay(from: string, data: any): void {
       break;
     case 'submitted':
       // 周AH: 決着後の提出済み通知で結果画面裏の情報バーを書き換えない
-      if (s.state && s.state.finished) return;
+      // 周BJ: 未開始・切断後の遅延通知も同じく受け付けない
+      if (!s.started || s.aborted || (s.state && s.state.finished)) return;
       s.submittedOwnersAll = new Set(
         (Array.isArray(data.owners) ? data.owners.map(String) : [])
           // 2026/12/10 追加(ボット参戦): ボットの提出済み表示も受け取る
@@ -4459,8 +4470,13 @@ function coopOnRelay(from: string, data: any): void {
     case 'retire_notice': {
       // ホストが確定した離脱を全員へ知らせる。再生中でも消えないようセッション側にも控える
       if (!s.started || !s.state) return;
+      // 周BJ: 決着・切断後に遅れて届いた離脱通知で結果画面の裏の
+      // 表示を再配置しない(勝利後にボス表示が戻る余地があった)。
+      // 決着を知らせる通知(data.finished)は未決着のときだけ下で受ける。
+      if (s.aborted || s.state.finished) return;
       const owner = String(data.owner || '');
       if (!owner) return;
+      if (s.members.length && !s.members.includes(owner)) return;
       coopApplyRetiredOwner(owner, true);
       // 2026/12/15 修正(第3周): 既に勝敗が確定している場合は上書きしない。
       // ホスト交代の狭い競合で勝利表示が敗北へ変わる場合があった。
@@ -4667,6 +4683,22 @@ let coopChromeEl: HTMLElement | null = null;
 let coopStampBubbleTimer: number | null = null;
 let coopStampBubbleSeq = 0; // loop34: 縦持ち保留タイマーはclearTimeoutで止め切れないため世代で弾く
 
+/** 周BJ: スタンプを送れるのは戦闘中だけ(決着・切断・ロビーでは送らない) */
+function coopCanSendStamp(s: CoopSession | null): boolean {
+  return !!s && s.started && !s.aborted && !!s.state && !s.state.finished;
+}
+
+/** 周BJ: スタンプ欄を閉じて開閉表示も戻す(決着・切断・画面終了で共通) */
+function coopCloseStampBar(): void {
+  const stampBar = document.getElementById('coop-stamp-bar');
+  if (stampBar) stampBar.hidden = true;
+  const stampToggle = document.getElementById('coop-stamp-toggle');
+  if (stampToggle) {
+    stampToggle.setAttribute('aria-expanded', 'false');
+    stampToggle.classList.remove('is-open');
+  }
+}
+
 function coopEnsureBattleChrome(): HTMLElement | null {
   if (coopChromeEl) return coopChromeEl;
   const stageWrap = document.getElementById('battle-stage-wrap');
@@ -4699,6 +4731,8 @@ function coopEnsureBattleChrome(): HTMLElement | null {
   stampBar.className = 'coop-stamp-bar';
   stampBar.hidden = true;
   stampToggle.addEventListener('click', () => {
+    // 周BJ: 決着・切断後はスタンプ欄を開けない
+    if (!coopCanSendStamp(coopSession)) { coopCloseStampBar(); return; }
     const open = !!stampBar.hidden;
     stampBar.hidden = !open;
     stampToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -4713,7 +4747,8 @@ function coopEnsureBattleChrome(): HTMLElement | null {
     btn.setAttribute('aria-label', `${stamp}のスタンプを送る`);
     btn.innerHTML = `<span class="coop-stamp-art" aria-hidden="true">${coopStampSvg(stamp)}</span><span class="coop-stamp-label">${escapeHtml(stamp)}</span>`;
     btn.addEventListener('click', () => {
-      if (!coopSession) return;
+      // 周BJ: 決着・切断後に開いたままの欄からも送信しない
+      if (!coopSession || !coopCanSendStamp(coopSession)) { coopCloseStampBar(); return; }
       coopShowStamp(coopSession.myId, stamp);
       // 2026/12/10 追加(ボット参戦): 自分のスタンプもボット反応用に控える(ホストのみ効く)
       coopRecordStamp(coopSession.myId, stamp);
@@ -4781,6 +4816,7 @@ function coopHideBattleChrome(): void {
   // 残って次の協力戦闘の開始直後に古いスタンプが出続けていた
   const stampBubble = document.getElementById('coop-stamp-bubble');
   if (stampBubble) stampBubble.style.display = 'none';
+  coopCloseStampBar(); // 周BJ: 開いたままのスタンプ欄を次の戦闘へ残さない
 }
 
 function coopMemberStatusText(owner: string): string {
@@ -4899,6 +4935,8 @@ function coopShowStamp(from: string, stamp: string): void {
   // 周AH: 決着後・切断後に届いたスタンプを結果画面の上に残さない
   if (!coopSession.started || coopSession.aborted
     || (coopSession.state && coopSession.state.finished)) return;
+  // 周BJ: メンバーでない相手のスタンプは名前付きで出さない(記録側と同じ)
+  if (coopSession.members.length && !coopSession.members.includes(from)) return;
   const senderName = coopSession.displayNames[from] || from;
   bubble.className = `coop-stamp-bubble coop-stamp-tone-${coopStampArt(stamp).tone}`;
   bubble.setAttribute('aria-label', `${senderName}：${stamp}`);
@@ -6275,6 +6313,7 @@ function coopFinishBattle(): void {
   s.hasFinishedBattle = true;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
   const w = window as any;
+  coopCloseStampBar(); // 周BJ: 結果画面の裏にスタンプ欄を残さず送信も止める
   if (typeof w.setActionButtons === 'function') w.setActionButtons(false);
   if (s.state.victory) {
     const mesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;

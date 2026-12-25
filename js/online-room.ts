@@ -895,7 +895,11 @@ function pvpAppendLog(message: string): void {
 /* ---------- 背景(通常戦闘のステージ背景から、ふたりで選ぶ) ---------- */
 
 function pvpBackgroundStages(): Array<{ no: number; name: string }> {
-  return typeof STAGES !== 'undefined' ? STAGES.map((stage) => ({ no: stage.no, name: stage.name })) : [];
+  // 周BJ: 未解放ステージの名前・背景は選択画面に出さない
+  // (相手から届いた未解放背景もこのリストで引けず無視される)。
+  return typeof STAGES !== 'undefined'
+    ? STAGES.filter((stage) => stage.unlocked).map((stage) => ({ no: stage.no, name: stage.name }))
+    : [];
 }
 
 function pvpApplyBackground(stageNo: number): void {
@@ -1048,7 +1052,7 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
     pvpRenderStatusBadges(status, badges);
     body.appendChild(status);
   }
-  if (pvpAllyTargetPick) {
+  if (pvpAllyTargetPick && !pvpIsLocked()) { // 周BJ: ロック中は対象強調しない
     const eligible = pvpAllyTargetPick.mode === 'ally' ? fighter.hp > 0 : fighter.hp <= 0;
     if (eligible) card.classList.add('pvp-targetable');
   }
@@ -1159,7 +1163,7 @@ function pvpRenderAllyCards(): void {
         status.replaceChildren();
         pvpRenderStatusBadges(status, badges);
       } else if (status) status.remove();
-      if (pvpAllyTargetPick) {
+      if (pvpAllyTargetPick && !pvpIsLocked()) {
         const eligible = pvpAllyTargetPick.mode === 'ally' ? fighter.hp > 0 : fighter.hp <= 0;
         card.classList.toggle('pvp-targetable', eligible);
       }
@@ -2547,8 +2551,13 @@ function pvpRetireBattle(): void {
 function pvpFinish(message: string, outcome?: PvpOutcome, skipWipeSe?: boolean): void {
   if (pvpFinished) return;
   pvpFinished = true;
+  // 周BJ: 味方対象選びの強調を結果画面の裏に残さない
+  pvpAllyTargetPick = null;
   // 周AH: 決着後は背景えらびを開けないようにする(押しても効かない表示を残さない)
   if (pvpBgButton) pvpBgButton.disabled = true;
+  // 周BJ: 戦闘前の中断でも開いた背景パネルを閉じる(閉じる手段が無くなる)
+  if (pvpBgPanel) pvpBgPanel.hidden = true;
+  pvpBgButton?.setAttribute('aria-expanded', 'false');
   pvpPresentationEpoch++;
   pvpClearTimeout();
   pvpStopTimerHud();

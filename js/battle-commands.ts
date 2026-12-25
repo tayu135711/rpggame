@@ -4296,7 +4296,10 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
   captureBlocked = captureBlocked || !!((e as any).isTrainerBattle || (e as any).isArenaBattle);
   // loop16: 協力・ムキムキマン挑戦も防御的に捕獲不可へ含める
-  captureBlocked = captureBlocked || (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) || !!(e as any).isMukimukiChallenge;
+  // 周BJ: 全体判定に加え対象自身の協力フラグでも塞ぐ(戦闘終了後に
+  // 予約済み行動が実行され全体判定が外れていても協力相手を捕獲しない)
+  captureBlocked = captureBlocked || !!(e as any).isCoopBattle
+    || (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) || !!(e as any).isMukimukiChallenge;
   if (captureBlocked) {
     // 流れて捕獲できない相手に当たったときは理由を表示する。捕獲回数は減らさず、
     // 別の捕獲可能な敵への自動振り替えもしない。

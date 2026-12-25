@@ -14257,7 +14257,9 @@ function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiv
   mesh.traverse((child: any) => {
     if (!child.isMesh || !child.material) return;
     // 2026/10/23 追加: 強い色づけ(EXボス)のときは、輪郭線(黒い縁取り)まで染めない。染めると縁取りが消えて輪郭がぼやける
-    if (intensity > 0.4 && child.userData?.characterOutline) return;
+    if (intensity > 0.4 && child.userData?.characterOutline && intensity < 0.9) return;
+    // loop21: 接地影・足元輪は色変えで染めない
+    if (child.userData?.isGroundShadow || child.userData?.isFootAuraRing || child.name === 'character-contact-shadow') return;
     const mats = Array.isArray(child.material) ? child.material : [child.material];
     mats.forEach((mat: any) => {
       // 2026/12/16 委任判断: ボスの金色の目・ダークモンブランのピンクの目は

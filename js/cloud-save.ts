@@ -264,6 +264,25 @@ let cloudRedeemAdoptDialogOpen = false;
 // 2026/12/14 追加(リリース前点検): 発行処理の二重実行防止。同期待ちの間に
 // 再度発行すると、先に表示したコードが後発の発行で無効化されてしまうため。
 let cloudIssueInFlight = false;
+// 2026/12/25 修正(周BL点検): 保存データ削除の二重実行防止。
+let cloudDeleteInFlight = false;
+
+/**
+ * 2026/12/25 修正(周BL点検): セーブを置き換える操作同士の排他。
+ * 前の続き復元・引き継ぎ・コード発行・保存データ削除は、確認ダイアログを
+ * 閉じたあと通信が終わるまで設定画面が操作できたため、復元中に引き継ぎや
+ * 削除、引き継ぎ中に発行(前のコード無効化)などを重ねて実行できた。
+ * どれか1つが実行中なら、他のセーブ操作は理由を出して止める。
+ */
+function cloudSaveOperationBusy(): boolean {
+  return !!(cloudRedeemInFlight || cloudIssueInFlight
+    || cloudGenerationRestoreInFlight || cloudDeleteInFlight);
+}
+function cloudGuardSaveOperation(): boolean {
+  if (!cloudSaveOperationBusy()) return false;
+  showToast('セーブの処理中です。終わってから、もう一度試してください');
+  return true;
+}
 
 function cloudSetStatus(status: string): void {
   cloudStatus = status;
@@ -1830,6 +1849,8 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
  * 取り込み待ちガードは解かない(cloudForceOverwrite 側で処理)。
  */
 async function cloudKeepLocalSave(): Promise<void> {
+  // 周BL: 復元・引き継ぎ等の最中に上書き保存を重ねない
+  if (cloudSaveOperationBusy()) { cloudGuardSaveOperation(); return; }
   if (!cloudState.deviceId) {
     if (typeof showToast === 'function') showToast('自動保存はまだ始まっていません');
     return;
@@ -1943,7 +1964,7 @@ async function cloudConfirmPending(fromUserAction = false): Promise<boolean> {
         else await cloudBootstrap();
       } else if (operation === 'redeem') {
         showToast('引き継ぎコードの 有効期限が 切れました。もう一度 入力してください');
-        cloudOpenRedeemDialog();
+        cloudOpenRedeemDialog(false, true);
       }
       return false;
     }
@@ -2200,6 +2221,9 @@ async function cloudRedeemOnce(code: string): Promise<boolean> {
 
 async function cloudIssueCode(): Promise<void> {
   if (cloudIssueInFlight) return;
+  // 周BL: 引き継ぎ・復元・削除の最中に発行すると、置き換わる前の続きを
+  // 指すコードで前の有効なコードを無効化してしまう
+  if (cloudSaveOperationBusy()) { cloudGuardSaveOperation(); return; }
   cloudIssueInFlight = true;
   try {
   if (!cloudState.deviceId) return;
@@ -2217,6 +2241,12 @@ async function cloudIssueCode(): Promise<void> {
   if (cloudState.redeemAdoptPending) {
     showToast('引き継いだセーブの読み込みが 終わってから 発行してください');
     cloudShowRedeemAdoptRetryDialog();
+    return;
+  }
+  // 周BL: ローカルセーブが無いのに発行すると、引き継げる続きが無いまま
+  // 前の有効なコードを無効化し、1日3回の発行枠も消費してしまう
+  if (!cloudLocalSaveData()) {
+    showToast('まだセーブがありません。遊んで保存されてから発行してください');
     return;
   }
   if (cloudState.serverAdoptPending) {
@@ -2862,7 +2892,10 @@ function cloudMaybePracticeBeforeIssue(onProceed: () => void): void {
   cloudOpenPracticeDialog(onProceed);
 }
 
-function cloudOpenRedeemDialog(dismissSetupOnCancel = false): void {
+function cloudOpenRedeemDialog(dismissSetupOnCancel = false, allowBusy = false): void {
+  // 周BL: 復元・発行・削除の最中に引き継ぎを重ねない
+  // (confirm期限切れの再入力だけは直前の失敗の続きなので通す)
+  if (!allowBusy && cloudGuardSaveOperation()) return;
   const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
   note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます）。';
@@ -3054,6 +3087,8 @@ function cloudFormatGenerationTime(iso: string): string {
 }
 
 function cloudGenerationsGuardMessage(): string | null {
+  // 周BL: 引き継ぎ・発行・削除の最中に一覧/復元を重ねない
+  if (cloudSaveOperationBusy()) return 'セーブの処理中です。終わってから、もう一度試してください';
   if (cloudCommStopped) return '自動保存は止まっています。ページを再読み込みして、最新版で試してください';
   if (!cloudState.deviceId) return '自動保存はまだ始まっていません。「自動保存を始める」を押してください';
   if (cloudState.transferred) return 'この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では前の続きに戻せません';
@@ -3423,9 +3458,13 @@ function cloudWireSettingsButtons(): void {
     cloudShowSetupDialog(!cloudLocalSaveData());
   });
   const keepLocalBtn = document.getElementById('btn-cloud-keep-local');
-  if (keepLocalBtn) keepLocalBtn.addEventListener('click', () => { void cloudKeepLocalSave(); });
+  if (keepLocalBtn) keepLocalBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
+    void cloudKeepLocalSave();
+  });
   const syncBtn = document.getElementById('btn-cloud-sync-now');
   if (syncBtn) syncBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
     // 2026/12/15 修正(セーブ夜間点検): 通信停止中に押しても無反応だったため理由を出す
     if (cloudCommStopped) {
       showToast('自動保存は止まっています。ページを再読み込みして、最新版で試してください');
@@ -3450,18 +3489,28 @@ function cloudWireSettingsButtons(): void {
   });
   const issueBtn = document.getElementById('btn-cloud-issue-code');
   if (issueBtn) issueBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
+    // 周BL: セーブが無いときは練習・確認まで進めず理由を出す
+    if (!cloudLocalSaveData()) { showToast('まだセーブがありません。遊んで保存されてから発行してください'); return; }
     cloudMaybePracticeBeforeIssue(() => cloudPromptIssueCode('引き継ぎコードを発行しますか？'));
   });
   const redeemBtn = document.getElementById('btn-cloud-redeem');
-  if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
+  if (redeemBtn) redeemBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
+    cloudOpenRedeemDialog();
+  });
   const practiceBtn = document.getElementById('btn-cloud-practice');
-  if (practiceBtn) practiceBtn.addEventListener('click', () => cloudOpenPracticeDialog(null));
+  if (practiceBtn) practiceBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
+    cloudOpenPracticeDialog(null);
+  });
   const generationsBtn = document.getElementById('btn-cloud-generations');
   if (generationsBtn) generationsBtn.addEventListener('click', () => { void cloudOpenGenerationsDialog(); });
   const nameBtn = document.getElementById('btn-cloud-display-name');
   let displayNameOpening = false;
   if (nameBtn) nameBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
     // 取得待ちの間に連打すると表示名ダイアログが重なって開いていた
     if (displayNameOpening) return;
@@ -3474,6 +3523,7 @@ function cloudWireSettingsButtons(): void {
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {
+    if (cloudGuardSaveOperation()) return;
     if (!cloudState.deviceId) { showToast('自動保存はまだ始まっていません。「自動保存を始める」を押してください'); return; }
     if (typeof openConfirmDialog !== 'function') return;
     openConfirmDialog({
@@ -3490,7 +3540,11 @@ function cloudWireSettingsButtons(): void {
 }
 
 async function cloudDeleteAccount(): Promise<void> {
+  if (cloudDeleteInFlight) return;
+  // 周BL: 引き継ぎ・復元・発行の最中に削除を重ねない
+  if (cloudSaveOperationBusy()) { cloudGuardSaveOperation(); return; }
   if (!cloudState.deviceId) return;
+  cloudDeleteInFlight = true;
   try {
     const result = await cloudApi('DELETE', '/api/v1/players/me', { confirm: true }, cloudState.deviceId);
     if (result.status === 200) {
@@ -3511,6 +3565,8 @@ async function cloudDeleteAccount(): Promise<void> {
     }
   } catch (err) {
     showToast('通信に 失敗しました');
+  } finally {
+    cloudDeleteInFlight = false;
   }
 }
 
@@ -3564,6 +3620,8 @@ window.CloudSave = {
   refreshDisplayName: cloudRefreshDisplayName,
   normalizeTransferCode: cloudNormalizeTransferCode,
   keepLocalSave: cloudKeepLocalSave,
+  // 周BL: ファイル読み込み・競合控え復元(save.ts)との排他判定
+  isSaveOperationBusy: cloudSaveOperationBusy,
   openGenerations: cloudOpenGenerationsDialog,
   onConflictBackupRestored: cloudOnConflictBackupRestored,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う

@@ -2794,11 +2794,16 @@ function pvpConnect(rawCode: string): void {
   pvpSocket = socket;
   pvpArmTimeout('サーバーに接続しています……', () => pvpAbort('接続がタイムアウトしました。'));
 
+  // 周CD: 切断(close)側と同じく接続の同一性を見る。部屋を閉じてすぐ
+  // 別の部屋へ入ると、古い接続の遅延通知(left/cmd等)やopen/errorが
+  // 新しい部屋の対戦・タイムアウト・状態表示を書き換えていた。
   socket.addEventListener('open', () => {
+    if (pvpSocket !== socket) return;
     pvpStartPing(socket);
     pvpArmTimeout('相手が入室するのを待っています……', () => pvpAbort('相手が見つかりませんでした。'));
   });
   socket.addEventListener('message', (event) => {
+    if (pvpSocket !== socket) return;
     try {
       pvpHandleMessage(String(event.data));
     } catch (error) {
@@ -2806,6 +2811,7 @@ function pvpConnect(rawCode: string): void {
     }
   });
   socket.addEventListener('error', () => {
+    if (pvpSocket !== socket) return;
     pvpSetStatus('接続エラーです。接続先とネットワークを確認してください。');
   });
   socket.addEventListener('close', (event) => {

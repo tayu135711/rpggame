@@ -112,7 +112,7 @@ function cloudApiBase(): string {
   return 'https://kuutabi-backend.onrender.com';
 }
 
-function cloudLoadState(): CloudState {
+function cloudLoadState(rawOverride?: string | null): CloudState {
   const fallback: CloudState = {
     deviceId: null, playerId: null, lastRevision: 0, lastSyncAt: 0,
     dirty: false, pending: null, transferred: false,
@@ -121,7 +121,7 @@ function cloudLoadState(): CloudState {
     serverAdoptPending: false, serverAdoptRevision: 0, serverAdoptStaleHash: '', serverAdoptSaveHash: '', bootstrapWanted: false,
   };
   try {
-    const raw = localStorage.getItem(CLOUD_STATE_KEY);
+    const raw = rawOverride !== undefined ? rawOverride : localStorage.getItem(CLOUD_STATE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(stripCloudBom(raw));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
@@ -172,10 +172,48 @@ function cloudLoadState(): CloudState {
 // 作られてしまうため、無言にはしない)。
 let cloudStateSaveWarned = false;
 
+// 2026/12/25 修正(セーブ競合): 複数タブで cloudState を丸ごと上書きし、
+// 古いタブが transferred / 取り込み待ち / dirty / lastRevision を巻き戻す
+// 問題への対策。最後に自分が保存・読み込みした状態(base)を控え、保存直前に
+// localStorage の現在値(stored)と三方向マージする。自分が触っていない項目は
+// 他タブの変更を採り、自分が変えた項目(取り込み完了での pending 解除や
+// 再登録での lastRevision=0 を含む)はそのまま通す。両方が変えた保護項目だけ
+// OR / max へ寄せる。Web Locks 等の本格排他は大きな変更として分ける。
+let cloudStateBase: CloudState | null = null;
+
+function cloudCloneState(state: CloudState): CloudState {
+  return JSON.parse(JSON.stringify(state)) as CloudState;
+}
+
+function cloudMergeStateForSave(next: CloudState, stored: CloudState, base: CloudState): CloudState {
+  const merged: CloudState = { ...next };
+  (Object.keys(next) as Array<keyof CloudState>).forEach((k) => {
+    const localChanged = JSON.stringify(next[k]) !== JSON.stringify(base[k]);
+    const storedChanged = JSON.stringify(stored[k]) !== JSON.stringify(base[k]);
+    if (!localChanged && storedChanged) {
+      (merged as any)[k] = stored[k];
+    } else if (localChanged && storedChanged && JSON.stringify(next[k]) !== JSON.stringify(stored[k])) {
+      if (k === 'transferred' || k === 'redeemAdoptPending' || k === 'serverAdoptPending' || k === 'dirty') {
+        (merged as any)[k] = Boolean(next[k]) || Boolean(stored[k]);
+      } else if (k === 'lastRevision' && next.deviceId === stored.deviceId) {
+        (merged as any)[k] = Math.max(Number(next[k]) || 0, Number(stored[k]) || 0);
+      }
+    }
+  });
+  return merged;
+}
+
 function cloudSaveState(state: CloudState): void {
-  const text = JSON.stringify(state);
+  const stored = cloudLoadState();
+  const merged = cloudStateBase ? cloudMergeStateForSave(state, stored, cloudStateBase) : state;
+  const text = JSON.stringify(merged);
+  const commitMerged = () => {
+    if (state === cloudState) Object.assign(cloudState, merged);
+    cloudStateBase = cloudCloneState(merged);
+  };
   try {
     localStorage.setItem(CLOUD_STATE_KEY, text);
+    commitMerged();
     return;
   } catch (err) { /* 容量不足の可能性。控えを消して空きを作り、もう一度だけ試す */ }
   // 本体セーブが正常なときだけ控え(_backup)を消す(控えが唯一の写しのときは消さない)
@@ -201,6 +239,7 @@ function cloudSaveState(state: CloudState): void {
       }
       throw err;
     }
+    commitMerged();
     return;
   } catch (err) { /* それでも書けない場合は下で知らせる */ }
   if (!cloudStateSaveWarned && typeof showToast === 'function') {
@@ -210,6 +249,21 @@ function cloudSaveState(state: CloudState): void {
 }
 
 let cloudState: CloudState = cloudLoadState();
+cloudStateBase = cloudCloneState(cloudState);
+// 2026/12/25 修正(セーブ競合): 他タブが cloudState を更新したら、自分の
+// 触っていない項目だけ取り込む。警告ダイアログは出さない(タイトル未読み込み
+// タブで警告を出さない既存挙動を維持)。
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key !== CLOUD_STATE_KEY || !e.newValue || !cloudStateBase) return;
+    const stored = cloudLoadState(e.newValue);
+    const merged = cloudMergeStateForSave(cloudState, stored, cloudStateBase);
+    Object.assign(cloudState, merged);
+    cloudStateBase = cloudCloneState(stored);
+    if (cloudState.transferred) cloudSetStatus('transferred');
+    else if (cloudState.redeemAdoptPending || cloudState.serverAdoptPending) cloudSetStatus('adopt-pending');
+  });
+}
 // 2026/12/25 修正(周AC点検): 再読み込み直後は起動時チェックが終わるまで
 // 一律「まだ保存されていません」と出ていた。前回保存できていた端末では
 // 実態と違うため、端末に残した記録から初期表示を決める(チェック結果で
@@ -264,25 +318,6 @@ let cloudRedeemAdoptDialogOpen = false;
 // 2026/12/14 追加(リリース前点検): 発行処理の二重実行防止。同期待ちの間に
 // 再度発行すると、先に表示したコードが後発の発行で無効化されてしまうため。
 let cloudIssueInFlight = false;
-// 2026/12/25 修正(周BL点検): 保存データ削除の二重実行防止。
-let cloudDeleteInFlight = false;
-
-/**
- * 2026/12/25 修正(周BL点検): セーブを置き換える操作同士の排他。
- * 前の続き復元・引き継ぎ・コード発行・保存データ削除は、確認ダイアログを
- * 閉じたあと通信が終わるまで設定画面が操作できたため、復元中に引き継ぎや
- * 削除、引き継ぎ中に発行(前のコード無効化)などを重ねて実行できた。
- * どれか1つが実行中なら、他のセーブ操作は理由を出して止める。
- */
-function cloudSaveOperationBusy(): boolean {
-  return !!(cloudRedeemInFlight || cloudIssueInFlight
-    || cloudGenerationRestoreInFlight || cloudDeleteInFlight);
-}
-function cloudGuardSaveOperation(): boolean {
-  if (!cloudSaveOperationBusy()) return false;
-  showToast('セーブの処理中です。終わってから、もう一度試してください');
-  return true;
-}
 
 function cloudSetStatus(status: string): void {
   cloudStatus = status;
@@ -657,21 +692,31 @@ type CloudAdoptResult = 'adopted' | 'no-save' | 'failed' | 'cancelled' | 'change
  * 通常保存の控え(_backup)は次の保存で上書きされるため、競合で捨てる側は
  * 専用スロット(_conflictBackup)にも残し、通常保存では消えないようにする。
  */
-function cloudPreserveConflictBackup(saveData: string | null): void {
-  if (!saveData) return;
+function cloudPreserveConflictBackup(saveData: string | null): boolean {
+  if (!saveData) return true;
   // 壊れた内容や断片で、前に残した良い控えを上書きしない
   // (未来版セーブは新しい版で読める可能性があるため控えに残す)
   try {
     const parsed = JSON.parse(stripCloudBom(saveData));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
     const loadable = typeof isLoadableSaveData === 'function'
       ? isLoadableSaveData(parsed) : isValidSaveData(parsed);
-    if (!loadable && !cloudIsFutureSaveData(saveData)) return;
+    if (!loadable && !cloudIsFutureSaveData(saveData)) return true;
   } catch (err) {
-    return;
+    return true;
   }
-  try { localStorage.setItem(`${SAVE_KEY}_backup`, saveData); } catch (err) { /* noop */ }
-  try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, saveData); } catch (err) { /* noop */ }
+  // 2026/12/25 修正(セーブ競合): 容量不足で控えを残せなかったことを無言に
+  // しない。成否を返し、呼び出し側は置き換え自体を止めて案内を実態に合わせる。
+  let ok = true;
+  try { localStorage.setItem(`${SAVE_KEY}_backup`, saveData); } catch (err) { ok = false; }
+  try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, saveData); } catch (err) { ok = false; }
+  return ok;
+}
+
+function cloudToastConflictBackupQuota(): void {
+  if (typeof showToast === 'function') {
+    showToast('容量がいっぱいで、前の続きを残せませんでした。設定のバックアップからファイルに書き出すか、空きを作ってからもう一度お試しください');
+  }
 }
 
 // 2026/12/19 追加(セーブ点検): 競合の自動採用の通知。保存された続きを
@@ -789,7 +834,7 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
     if (previous && previous !== saveData) {
       const serverSummary = cloudSummarizeSave(saveData);
       const localSummary = cloudSummarizeSave(previous, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
-      if (!options?.alreadyCompared && serverSummary && localSummary && cloudProgressScore(serverSummary) < cloudProgressScore(localSummary)) {
+      if (!options?.alreadyCompared && serverSummary && localSummary && cloudCompareProgress(serverSummary, localSummary) < 0) {
         // 2026/12/14 追加(リリース前点検): 自動再試行(30秒間隔・オンライン復帰)
         // では確認ダイアログを繰り返し出さない。手動再試行のときだけ聞く。
         if (options?.suppressBehindConfirm) return 'cancelled';
@@ -797,9 +842,15 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
         if (!confirmed) return 'cancelled';
       }
     }
-    // 2026/12/20 修正(セーブ点検): 控えの置き換えは本体書き込みが成功して
-    // から行う。先に控えると、容量不足などで取り込みに失敗したときに前に
-    // 残した本当の前の続きまで消えてしまう。
+    // 2026/12/25 修正(セーブ競合): 実質差がある続きは、本体を置き換える前に
+    // 控えへ残す。容量不足で残せない場合は取り込み自体を止め、戻せると
+    // 案内しながら実際は戻せない状態を作らない。保存時刻だけの差では
+    // 前に残した本当の前の続きを上書きしない(2026/12/19)。
+    if (previous && previous !== saveData && !cloudSavesSubstantivelyEqual(previous, saveData)
+      && !cloudPreserveConflictBackup(previous)) {
+      cloudToastConflictBackupQuota();
+      return 'failed';
+    }
     try {
       localStorage.setItem(SAVE_KEY, saveData);
     } catch (err) {
@@ -820,9 +871,6 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
         throw retryErr;
       }
     }
-    // 2026/12/19 修正(セーブ点検): 保存時刻などの差だけの取り込みで、前に残した
-    // 本当の前の続きを上書きして消さない。実質差があるときだけ控える。
-    if (previous && previous !== saveData && !cloudSavesSubstantivelyEqual(previous, saveData)) cloudPreserveConflictBackup(previous);
     // 2026/12/20 修正(セーブ点検): 保存された続きを取り込めた時点で、競合
     // 復元の優先印は役目を終える。残すと後の競合で古い端末側を強制採用して
     // しまう(引き継ぎ取り込み・世代復元もこの経路を通る)。
@@ -1030,8 +1078,13 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       return;
     }
     if (isStaleRewrite || progressBehind || !localSave) {
-      // サーバーから取り込み直す。書き戻された古いセーブは控えに残す
-      if (localSave && !substantivelyEqual) cloudPreserveConflictBackup(localSave);
+      // サーバーから取り込み直す。書き戻された古いセーブは控えに残す。
+      // 容量不足で残せない場合は上書きせず、取り込み待ちのまま案内する。
+      if (localSave && !substantivelyEqual && !cloudPreserveConflictBackup(localSave)) {
+        cloudToastConflictBackupQuota();
+        cloudSetStatus('adopt-pending');
+        return;
+      }
       localStorage.setItem(SAVE_KEY, serverSave);
       // 2026/12/14 修正(セーブ候補3): 保存時刻の失敗で取り込み直しを止めない
       try { localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now())); } catch (err) { /* noop */ }
@@ -1506,9 +1559,31 @@ function cloudIsPlausibleSaveTimeForOrder(ts: number): boolean {
     && ts <= Date.now() + 10 * 60 * 1000;
 }
 
-/** 進行度の比較用スコア。到達ステージと証を主、レベルとコインを従にする。 */
-function cloudProgressScore(s: CloudSaveSummary): number {
-  return s.maxStage * 10000 + s.proofs * 1000 + s.level * 100 + Math.min(Math.max(s.coins, 0), 9999) / 100;
+/**
+ * 2026/12/25 変更(セーブ競合・採用基準変更): 進行度の辞書式比較。
+ * 旧スコアは到達ステージ・証・レベル・コインだけを見ていたため、仲間・
+ * 冷蔵庫・宝箱・ダイヤ・家具等で大きく進んだ続きが同点になり、同時刻・
+ * 日時不信では保存された続きへ寄って進行が巻き戻り得た。主項目
+ * (ステージ→証→レベル)を先に比べ、追加項目で主項目の差を逆転させない。
+ * 日時が信用できて違う場合は従来どおり新しい方を優先する(呼び出し側)。
+ */
+function cloudCompareProgress(a: CloudSaveSummary, b: CloudSaveSummary): number {
+  const key = (s: CloudSaveSummary): number[] => [
+    s.maxStage,
+    s.proofs,
+    s.level,
+    Math.max(0, s.partyLevelSum) + Math.max(0, s.boxCount),
+    Math.max(0, s.chestCount),
+    Math.min(Math.max(0, s.diamonds), 9999),
+    Math.min(Math.max(0, s.extraProgress || 0), 99999),
+    Math.max(0, s.coins),
+  ];
+  const ka = key(a);
+  const kb = key(b);
+  for (let i = 0; i < ka.length; i++) {
+    if (ka[i] !== kb[i]) return ka[i]! > kb[i]! ? 1 : -1;
+  }
+  return 0;
 }
 
 function cloudProgressLine(s: CloudSaveSummary): string {
@@ -1585,9 +1660,8 @@ function cloudDecideConflictSide(
   if (localTimeTrusted && serverTimeTrusted && localSummary.savedAt !== serverSummary.savedAt) {
     return localSummary.savedAt > serverSummary.savedAt ? 'local' : 'server';
   }
-  const localScore = cloudProgressScore(localSummary);
-  const serverScore = cloudProgressScore(serverSummary);
-  if (localScore !== serverScore) return localScore > serverScore ? 'local' : 'server';
+  const progressCmp = cloudCompareProgress(localSummary, serverSummary);
+  if (progressCmp !== 0) return progressCmp > 0 ? 'local' : 'server';
   if (localTimeTrusted && !serverTimeTrusted) return 'local';
   return 'server';
 }
@@ -1795,14 +1869,19 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
     // 2026/12/18 追加: 上書きされる保存された続きを競合専用控えに残す。
     // 自動解決でこの端末の続きを使う場合も、選ばなかった続きへ戻れる余地を
     // 残すため(取り込み側は cloudAdoptCloudSaveDetailed が控えを残す)。
-    // 2026/12/20 修正(セーブ点検): 控えの置き換え自体は同期成功後に行う。
-    // 先に控えると、上書きに失敗したときに前に残した控えまで消えてしまう。
+    // 2026/12/25 修正(セーブ競合): 控えは上書き前に残す。容量不足で
+    // 残せない場合は上書き自体を止める(同期失敗時に控えがサーバーの
+    // 現在の続きになるだけなので、失われる続きは無い)。
     let serverSaveToPreserve: string | null = null;
     if (options?.preserveServerBackup !== false
       && current.status === 200 && typeof current.body.saveData === 'string'
       && current.body.saveData !== cloudLocalSaveData()
       && !cloudSavesSubstantivelyEqual(current.body.saveData, cloudLocalSaveData())) {
       serverSaveToPreserve = current.body.saveData;
+    }
+    if (serverSaveToPreserve && !cloudPreserveConflictBackup(serverSaveToPreserve)) {
+      cloudToastConflictBackupQuota();
+      return 'failed';
     }
     cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
     cloudState.dirty = true;
@@ -1812,8 +1891,6 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
     cloudPermanentFailSaveData = null;
     await cloudSyncNow(true, true);
     if (cloudStatus === 'synced') {
-      // 上書きが確定してから、選ばなかった続きを控えに残す(2026/12/20)
-      if (serverSaveToPreserve) cloudPreserveConflictBackup(serverSaveToPreserve);
       // 成功してからガードを解く
       cloudConflictPending = false;
       cloudState.redeemAdoptPending = false;
@@ -1849,8 +1926,6 @@ async function cloudForceOverwrite(expectedRevision?: number | null, options?: {
  * 取り込み待ちガードは解かない(cloudForceOverwrite 側で処理)。
  */
 async function cloudKeepLocalSave(): Promise<void> {
-  // 周BL: 復元・引き継ぎ等の最中に上書き保存を重ねない
-  if (cloudSaveOperationBusy()) { cloudGuardSaveOperation(); return; }
   if (!cloudState.deviceId) {
     if (typeof showToast === 'function') showToast('自動保存はまだ始まっていません');
     return;
@@ -1964,7 +2039,7 @@ async function cloudConfirmPending(fromUserAction = false): Promise<boolean> {
         else await cloudBootstrap();
       } else if (operation === 'redeem') {
         showToast('引き継ぎコードの 有効期限が 切れました。もう一度 入力してください');
-        cloudOpenRedeemDialog(false, true);
+        cloudOpenRedeemDialog();
       }
       return false;
     }
@@ -2221,9 +2296,6 @@ async function cloudRedeemOnce(code: string): Promise<boolean> {
 
 async function cloudIssueCode(): Promise<void> {
   if (cloudIssueInFlight) return;
-  // 周BL: 引き継ぎ・復元・削除の最中に発行すると、置き換わる前の続きを
-  // 指すコードで前の有効なコードを無効化してしまう
-  if (cloudSaveOperationBusy()) { cloudGuardSaveOperation(); return; }
   cloudIssueInFlight = true;
   try {
   if (!cloudState.deviceId) return;
@@ -2241,12 +2313,6 @@ async function cloudIssueCode(): Promise<void> {
   if (cloudState.redeemAdoptPending) {
     showToast('引き継いだセーブの読み込みが 終わってから 発行してください');
     cloudShowRedeemAdoptRetryDialog();
-    return;
-  }
-  // 周BL: ローカルセーブが無いのに発行すると、引き継げる続きが無いまま
-  // 前の有効なコードを無効化し、1日3回の発行枠も消費してしまう
-  if (!cloudLocalSaveData()) {
-    showToast('まだセーブがありません。遊んで保存されてから発行してください');
     return;
   }
   if (cloudState.serverAdoptPending) {
@@ -2892,10 +2958,7 @@ function cloudMaybePracticeBeforeIssue(onProceed: () => void): void {
   cloudOpenPracticeDialog(onProceed);
 }
 
-function cloudOpenRedeemDialog(dismissSetupOnCancel = false, allowBusy = false): void {
-  // 周BL: 復元・発行・削除の最中に引き継ぎを重ねない
-  // (confirm期限切れの再入力だけは直前の失敗の続きなので通す)
-  if (!allowBusy && cloudGuardSaveOperation()) return;
+function cloudOpenRedeemDialog(dismissSetupOnCancel = false): void {
   const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
   note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今の続きは「もうひとつの続き」として残り、設定の「セーブ」から戻せます）。';
@@ -3087,8 +3150,6 @@ function cloudFormatGenerationTime(iso: string): string {
 }
 
 function cloudGenerationsGuardMessage(): string | null {
-  // 周BL: 引き継ぎ・発行・削除の最中に一覧/復元を重ねない
-  if (cloudSaveOperationBusy()) return 'セーブの処理中です。終わってから、もう一度試してください';
   if (cloudCommStopped) return '自動保存は止まっています。ページを再読み込みして、最新版で試してください';
   if (!cloudState.deviceId) return '自動保存はまだ始まっていません。「自動保存を始める」を押してください';
   if (cloudState.transferred) return 'この端末のセーブは 別の端末へ 引き継ぎ済みです。この端末では前の続きに戻せません';
@@ -3458,13 +3519,9 @@ function cloudWireSettingsButtons(): void {
     cloudShowSetupDialog(!cloudLocalSaveData());
   });
   const keepLocalBtn = document.getElementById('btn-cloud-keep-local');
-  if (keepLocalBtn) keepLocalBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
-    void cloudKeepLocalSave();
-  });
+  if (keepLocalBtn) keepLocalBtn.addEventListener('click', () => { void cloudKeepLocalSave(); });
   const syncBtn = document.getElementById('btn-cloud-sync-now');
   if (syncBtn) syncBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
     // 2026/12/15 修正(セーブ夜間点検): 通信停止中に押しても無反応だったため理由を出す
     if (cloudCommStopped) {
       showToast('自動保存は止まっています。ページを再読み込みして、最新版で試してください');
@@ -3489,28 +3546,18 @@ function cloudWireSettingsButtons(): void {
   });
   const issueBtn = document.getElementById('btn-cloud-issue-code');
   if (issueBtn) issueBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
-    // 周BL: セーブが無いときは練習・確認まで進めず理由を出す
-    if (!cloudLocalSaveData()) { showToast('まだセーブがありません。遊んで保存されてから発行してください'); return; }
     cloudMaybePracticeBeforeIssue(() => cloudPromptIssueCode('引き継ぎコードを発行しますか？'));
   });
   const redeemBtn = document.getElementById('btn-cloud-redeem');
-  if (redeemBtn) redeemBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
-    cloudOpenRedeemDialog();
-  });
+  if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
   const practiceBtn = document.getElementById('btn-cloud-practice');
-  if (practiceBtn) practiceBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
-    cloudOpenPracticeDialog(null);
-  });
+  if (practiceBtn) practiceBtn.addEventListener('click', () => cloudOpenPracticeDialog(null));
   const generationsBtn = document.getElementById('btn-cloud-generations');
   if (generationsBtn) generationsBtn.addEventListener('click', () => { void cloudOpenGenerationsDialog(); });
   const nameBtn = document.getElementById('btn-cloud-display-name');
   let displayNameOpening = false;
   if (nameBtn) nameBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
     if (!cloudState.deviceId) { showToast('「自動保存を始める」から始めてください'); return; }
     // 取得待ちの間に連打すると表示名ダイアログが重なって開いていた
     if (displayNameOpening) return;
@@ -3523,7 +3570,6 @@ function cloudWireSettingsButtons(): void {
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {
-    if (cloudGuardSaveOperation()) return;
     if (!cloudState.deviceId) { showToast('自動保存はまだ始まっていません。「自動保存を始める」を押してください'); return; }
     if (typeof openConfirmDialog !== 'function') return;
     openConfirmDialog({
@@ -3540,11 +3586,7 @@ function cloudWireSettingsButtons(): void {
 }
 
 async function cloudDeleteAccount(): Promise<void> {
-  if (cloudDeleteInFlight) return;
-  // 周BL: 引き継ぎ・復元・発行の最中に削除を重ねない
-  if (cloudSaveOperationBusy()) { cloudGuardSaveOperation(); return; }
   if (!cloudState.deviceId) return;
-  cloudDeleteInFlight = true;
   try {
     const result = await cloudApi('DELETE', '/api/v1/players/me', { confirm: true }, cloudState.deviceId);
     if (result.status === 200) {
@@ -3565,8 +3607,6 @@ async function cloudDeleteAccount(): Promise<void> {
     }
   } catch (err) {
     showToast('通信に 失敗しました');
-  } finally {
-    cloudDeleteInFlight = false;
   }
 }
 
@@ -3611,6 +3651,9 @@ window.CloudSave = {
   savesDifferOnlySmallValues: cloudSavesDifferOnlySmallValues,
   // 2026/12/18 追加(競合の自動解決): 判定のテスト用公開
   decideConflictSide: cloudDecideConflictSide,
+  compareProgress: cloudCompareProgress,
+  mergeStateForSave: cloudMergeStateForSave,
+  preserveConflictBackup: cloudPreserveConflictBackup,
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,
@@ -3620,8 +3663,6 @@ window.CloudSave = {
   refreshDisplayName: cloudRefreshDisplayName,
   normalizeTransferCode: cloudNormalizeTransferCode,
   keepLocalSave: cloudKeepLocalSave,
-  // 周BL: ファイル読み込み・競合控え復元(save.ts)との排他判定
-  isSaveOperationBusy: cloudSaveOperationBusy,
   openGenerations: cloudOpenGenerationsDialog,
   onConflictBackupRestored: cloudOnConflictBackupRestored,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う

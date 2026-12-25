@@ -225,6 +225,9 @@ function getDialoguePortraitUrl(speaker: string, expression?: string): string | 
   const genericVillagers = [
     '村の老人', 'パン屋のおじいさん', '南国のおばあ', '年老いた漁師',
     '港のおかみさん', '炭焼き職人', 'わがし屋の女将', '先代の修行者',
+    // 2026/12/25 周BF: 3軒目の民家(みんなの家)の住人も実体があるのに
+    // 顔アイコンだけ出ていなかった(おばあさん・子どもと非対称)
+    '村の人',
   ];
   // 2026/10/02 追加: 村の刷新(village-town.ts)の住人(おばあさん・子ども)も共通の村人アイコンにする
   const isTownResident = typeof window.isVillageTownSpeaker === 'function' && window.isVillageTownSpeaker(speaker);
@@ -3847,8 +3850,63 @@ const STAGE_VILLAGE_DIALOGUES: Record<number, DialogueLine[]> = {
   ],
 };
 
-/** そのステージの村人セリフを返す。無ければnull */
+/**
+ * ステージ入口の村人の、ボス撃破後のセリフ (2026/12/25 周BF)。
+ * 村の住人(village-town.ts の granny/child/keeper/board)はクリア後に
+ * セリフが変わっていたが、入口の村人だけは倒したあとも「奥を見てきて
+ * くれんか」「ボスが構えておる」と未撃破の前提で話し続けていた。
+ * 未来のステージ・ボス名は出さず、再戦で弁当につめられる案内だけ添える
+ * (常時捕獲不可の例外は全村の子供NPCのセリフで知らせる従来どおり)。
+ */
+const STAGE_VILLAGE_DIALOGUES_CLEAR: Record<number, DialogueLine[]> = {
+  1: [
+    { name: '村の老人', text: 'おお、若いの！ バースデーケーキ王を倒してくれたんじゃな。村に甘い香りが戻ってきたぞ。' },
+    { name: '村の老人', text: 'ありがとう。広場の宝箱は村からのお礼じゃ、遠慮なく持っていってくれ。' },
+    { name: '村の老人', text: 'もう一度あの王に挑めば、今度は弁当につめられるかもしれんぞ。' },
+  ],
+  2: [
+    { name: 'わがし屋の女将', text: 'あら、旅の人。ジンジャーブレッド将軍を倒したんだってね、森が静かになったよ。' },
+    { name: 'わがし屋の女将', text: 'ありがとうね。ゆっくりお茶でも飲んでいきな。' },
+  ],
+  3: [
+    { name: '南国のおばあ', text: 'おや、ちっこいの。ココナッツ大将軍を倒したんだってねぇ、大したもんだよ。' },
+    { name: '南国のおばあ', text: 'お土産話、聞かせておくれ。ゆっくりしていきな。' },
+  ],
+  4: [
+    { name: '年老いた漁師', text: 'ケガ二マンを退けたそうだな。海が少し静かになった気がするよ。' },
+    { name: '年老いた漁師', text: 'ありがとう。綱橋を渡るときは、足元に気をつけな。' },
+  ],
+  5: [
+    { name: '先代の修行者', text: '試練を終えたんだね。ぷかぷかいかにも認められたようだ。' },
+    { name: '先代の修行者', text: 'もう一度挑めば、今度は弁当につめられるよ。ここでの経験は、この先もきっと役に立つ。' },
+  ],
+  6: [
+    { name: '港のおかみさん', text: 'クラーケン大王を倒したんだって！？ 大した腕前だねぇ、ありがとう。' },
+    { name: '港のおかみさん', text: 'この島の魚はうまいよ。また一匹、釣ってから行きな。' },
+  ],
+  7: [
+    { name: '炭焼き職人', text: 'ブリトーファイターを倒したそうだな。ありがとう、よくやった旅の人。' },
+    { name: '炭焼き職人', text: '溶岩グリルの熱で持ち物の傷みは今も早い。長居は禁物だぞ。' },
+  ],
+  8: [
+    { name: 'パン屋のおじいさん', text: 'まるパンファイターを倒したんじゃな。焼きたての匂いが村に戻ってきたぞ。' },
+    { name: 'パン屋のおじいさん', text: 'ありがとう。しっかり腹ごしらえして行くんだぞ。' },
+  ],
+};
+
+/** そのステージの村人セリフを返す。無ければnull。ボス撃破後はお礼のセリフに切り替える */
 function getVillageDialogueLines(stageNo: number): DialogueLine[] | null {
+  const clearLines = STAGE_VILLAGE_DIALOGUES_CLEAR[stageNo];
+  if (clearLines) {
+    const w = window as any;
+    let cleared = false;
+    if (typeof w.isStageCleared === 'function') {
+      try { cleared = !!w.isStageCleared(stageNo); } catch (e) { cleared = false; }
+    } else if (typeof openedChestIds !== 'undefined') {
+      cleared = openedChestIds.has(`stage-cleared:${stageNo}`);
+    }
+    if (cleared) return clearLines;
+  }
   return STAGE_VILLAGE_DIALOGUES[stageNo] || null;
 }
 
@@ -3924,5 +3982,6 @@ window.getFusionShopMerchantIntroLines = getFusionShopMerchantIntroLines;
 window.getBossIntroLines = getBossIntroLines;
 window.getBossVictoryLines = getBossVictoryLines;
 window.STAGE_VILLAGE_DIALOGUES = STAGE_VILLAGE_DIALOGUES;
+window.STAGE_VILLAGE_DIALOGUES_CLEAR = STAGE_VILLAGE_DIALOGUES_CLEAR;
 window.getVillageDialogueLines = getVillageDialogueLines;
 

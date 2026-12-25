@@ -2107,15 +2107,14 @@ function scheduleNoticeHide(fn: () => void, waitMs: number): () => void {
 }
 
 // loop23: 同時発火した案内を順送りにする(解放・節目・入手が上書きで消えない)
-const _toastQueue: Array<{ msg: string; opts: ToastOptions }> = [];
-let _toastShownAt = 0;
 function showToast(msg: string, opts: ToastOptions = {}): void {
   const nowMs = Date.now();
-  if (!opts.suspense && /(解放|節目|手に入れた|コンプリート|新しい道|描けるようになった|宝箱が出現|ダイヤ)/.test(msg) && _toastShownAt && nowMs - _toastShownAt < 900 && _toastQueue.length < 5) {
-    _toastQueue.push({ msg, opts });
+  const toastState = ((window as any)._toastQueueState = (window as any)._toastQueueState || { queue: [], shownAt: 0 });
+  if (!opts.suspense && /(解放|節目|手に入れた|コンプリート|新しい道|描けるようになった|宝箱が出現|ダイヤ)/.test(msg) && toastState.shownAt && nowMs - toastState.shownAt < 900 && toastState.queue.length < 5) {
+    toastState.queue.push({ msg, opts });
     return;
   }
-  _toastShownAt = nowMs;
+  toastState.shownAt = nowMs;
   const t = document.getElementById('toast')!;
   t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
   // 2026/10/22: 戦闘中は画面下に味方のHPカードが並んでいるため、通常位置(下から24px)だと
@@ -2128,12 +2127,12 @@ function showToast(msg: string, opts: ToastOptions = {}): void {
   const toastWithTimer = showToast as typeof showToast & { _timer?: () => void };
   if (toastWithTimer._timer) toastWithTimer._timer();
   toastWithTimer._timer = scheduleNoticeHide(() => {
-    const next = _toastQueue.shift();
-    if (next) { _toastShownAt = 0; showToast(next.msg, next.opts); return; }
-    _toastShownAt = 0;
+    const next = toastState.queue.shift();
+    if (next) { toastState.shownAt = 0; showToast(next.msg, next.opts); return; }
+    toastState.shownAt = 0;
     t.style.opacity = '0';
     t.classList.remove('suspense');
-  }, _toastQueue.length ? Math.min(opts.duration || 2200, 1600) : (opts.duration || 2200));
+  }, toastState.queue.length ? Math.min(opts.duration || 2200, 1600) : (opts.duration || 2200));
 }
 
 interface StatChangeRow { label: string; before: number; after: number; gain: number; }

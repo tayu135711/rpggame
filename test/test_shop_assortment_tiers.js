@@ -40,7 +40,9 @@ check('金の宝箱の抽選も節目到達後だけ入る', deco.includes('(!d.
 // --- とくせいえさ(ステージ9) ---
 check('とくせいえさは5こ30コイン・レア倍率1.8', cfg.includes('const PREMIUM_BAIT_REFILL_PRICE = 30;') && cfg.includes('const PREMIUM_BAIT_RARE_MULT = 1.8;'));
 check('とくせいえさの行はステージ9到達後だけ', shop.includes("isStageReachedNo(9)") && shop.includes('btn-buy-premium-bait'));
-check('えさはとくせいを先に使う', fishing.includes('const usePremium = Math.min(premium, rest);') && fishing.includes('lastCastPremiumBait = true;'));
+check('えさはとくせいを先に使う', fishing.includes('const usePremium = Math.min(premium, rest);')
+  // 周AP: 倍率フラグは投げるたび上書き(中断した投げの倍率を持ち越さない)
+  && fishing.includes('lastCastPremiumBait = usePremium > 0;'));
 check('魚種抽選(桟橋・海上)にレア倍率が上乗せされる',
   (fishing.match(/consumePremiumBaitRareMult\(\)/g) || []).length >= 3);
 check('とくせいだけでも釣れる(残量判定が合計を見る)',

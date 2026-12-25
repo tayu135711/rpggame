@@ -490,8 +490,12 @@ function vtOpenBoardNutritionQuiz(): void {
     `<button class="btn quiz-option-btn" data-idx="${i}">${escapeHtml(opt)}</button>`
   ).join('');
   modal.style.display = 'flex';
+  // 2026/12/25修正(周AP): 答え合わせは1回だけ(結果表示が後勝ちで替わらない)
+  let boardQuizAnswered = false;
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (boardQuizAnswered) return;
+      boardQuizAnswered = true;
       const chosen = options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';

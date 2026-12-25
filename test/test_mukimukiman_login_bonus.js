@@ -291,6 +291,7 @@ const bonus = {
   open: () => vm.runInContext('openLoginBonus()', bonusContext),
   claim: () => vm.runInContext('claimLoginBonus()', bonusContext),
   checkDay7: () => vm.runInContext('checkLoginBonusDay7Intro()', bonusContext),
+  close: () => vm.runInContext('closeLoginBonus()', bonusContext),
   modal: () => bonusElements.get('login-bonus-modal'),
   line: () => bonusElements.get('login-bonus-takeo-line'),
 };
@@ -345,6 +346,7 @@ check('すでに7日受け取り済みのセーブでも、次に島へ戻った
   (() => {
     bonus.setClaimed(7);
     bonusContext.storyFlags = {};
+    bonus.close(); // 周AP: 表示中は紹介が待つので、閉じた状態で判定する
     dialogueOnceCalls.length = 0; timers.length = 0;
     bonus.checkDay7();
     const watcher = timers.find((t) => t.delay === 900);
@@ -361,6 +363,7 @@ check('会話中は紹介を待って、終わってから流す',
   (() => {
     bonus.setClaimed(7);
     bonusContext.storyFlags = {};
+    bonus.close();
     bonusContext.dialogueOpen = true;
     dialogueOnceCalls.length = 0; timers.length = 0;
     bonus.checkDay7();

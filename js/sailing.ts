@@ -7594,12 +7594,22 @@ function sailFishingRodTier(): number {
   return typeof (window as any).fishingRodTier === 'number' ? (window as any).fishingRodTier : 0;
 }
 
-/** えさの数 (同上) */
+/** 投げられるえさの数 (同上)。2026/12/25修正(周AP): とくせいえさは
+ *  通常えさより先に消費される仕様なのに、ここでは通常えさだけを見ており、
+ *  とくせいえさだけ持っていると海上釣りが始められなかった(島・迷路と不一致)。 */
 function sailFishingBaitCount(): number {
+  let normal = 0;
   try {
-    if (typeof baitCount !== 'undefined') return baitCount;
-  } catch (e) { /* 未読み込みなら window 側を見る */ }
-  return typeof (window as any).baitCount === 'number' ? (window as any).baitCount : 0;
+    if (typeof baitCount !== 'undefined') normal = baitCount;
+    else normal = typeof (window as any).baitCount === 'number' ? (window as any).baitCount : 0;
+  } catch (e) { /* 未読み込みなら window 側を見る */
+    normal = typeof (window as any).baitCount === 'number' ? (window as any).baitCount : 0;
+  }
+  let premium = 0;
+  try {
+    if (typeof consumables !== 'undefined') premium = Math.max(0, Math.floor(consumables.premiumBait || 0));
+  } catch (e) { /* 消耗品が未読み込みなら通常えさだけで判定する */ }
+  return normal + premium;
 }
 
 function sailEnsureBobber(): any {
@@ -7651,12 +7661,14 @@ function sailRequestSeaFishing(spot: SailFishSpotDef): void {
 function sailStartSeaFishing(): void {
   if (!sailingActive || seaFishState !== 'idle' || !seaFishSpot) return;
   if (sailFishingRodTier() <= 0 || sailFishingBaitCount() <= 0) return;
+  // 2026/12/25修正(周AP): 船を確認してからえさを消費する。以前は消費の
+  // あとで船が無ければ戻っており、投げていないのにえさだけ消えていた。
+  const boat = sailBoat();
+  if (!boat) return;
   if (typeof (window as any).spendFishingBait === 'function' && !(window as any).spendFishingBait(1)) {
     if (typeof showToast === 'function') showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
-  const boat = sailBoat();
-  if (!boat) return;
   seaFishState = 'waiting';
   sailSetMobileActionHidden(false); // あわせ入力として「はなす」を戻す
   const attempt = ++seaFishAttempt;
@@ -7797,6 +7809,8 @@ function sailShowSeaFishCutin(caught: { name: string; sizeCm: number }): void {
 
 /** 海上釣りを中断する (帰港・上陸・海域遷移・航行終了の共通の後片付け) */
 function sailCancelSeaFishing(): void {
+  // 2026/12/25修正(周AP): 中断した投げのとくせいえさ倍率を次へ持ち越さない
+  if (typeof (window as any).clearLastCastPremiumBait === 'function') (window as any).clearLastCastPremiumBait();
   seaFishAttempt++;
   if (seaFishBiteTimer !== null) { window.clearTimeout(seaFishBiteTimer); seaFishBiteTimer = null; }
   if (seaFishState === 'bite') {

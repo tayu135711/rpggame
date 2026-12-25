@@ -71,7 +71,7 @@ for (let t = 0; t <= V.VICTORY_POSE_MS; t += 1000 / 60) {
 check(`ジャンプは2回で、細かく震えない (上下の向きの反転 ${rev}回 / 上限6) 高さ最大 ${maxY.toFixed(2)}`, rev <= 6 && maxY > 0.3 && maxY < 0.8);
 const ui = read('js/battle-ui.ts');
 const commands = read('js/battle-commands.ts');
-check('勝利の演出は、旧来の「1人ずつ順番に前へ出す」ではなく全員同時(振り返り・ジャンプ)', /victoryAnim = \{ start, delay: i \* stagger, i \}/.test(ui) && !/scale\.setScalar\(1\.18\)/.test(ui.slice(ui.indexOf('function showVictoryTeamPoseSequence'), ui.indexOf('function showPostBattlePopups'))));
+check('勝利の演出は、旧来の「1人ずつ順番に前へ出す」ではなく全員同時(振り返り・ジャンプ)', /victoryAnim = \{ start, delay: i \* stagger, i, fromX:/.test(ui) && !/scale\.setScalar\(1\.18\)/.test(ui.slice(ui.indexOf('function showVictoryTeamPoseSequence'), ui.indexOf('function showPostBattlePopups'))));
 check('勝利ポーズは毎フレームの更新に組み込まれている(updateAttackMotions)', /mesh\.userData\.victoryAnim/.test(eff));
 
 /* ---- ボス撃破後の島への戻り・会話 ---- */

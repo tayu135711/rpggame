@@ -3735,6 +3735,15 @@ let warehouse102SortChoiceOpen = false;
 let warehouse102BellInteract: LateStageInteractable | null = null;
 
 function clearWarehouse102Belts(): void {
+  // 2026/12/25修正(周BC): 仕分け2択を開いたまま場面が片付けられたら、
+  // モーダルと会話ロックも一緒に閉じる(103屋台の clearMarket103Rush と同じ)。
+  // 残すと次の場面でも入力が止まったままになる。
+  if (warehouse102SortChoiceOpen) {
+    const modal = document.getElementById('shrine-quiz-modal');
+    if (modal) modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    (window as any).dialogueOpen = false;
+  }
   warehouse102Belts = [];
   (window as any).warehouse102BeltCellKeys = new Set<string>();
   warehouse102CargoList = [];
@@ -6304,6 +6313,12 @@ function grantRecruitByName(typeName: string, joinedMarker: string, rarity: numb
     if (first && typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
   }
   if (typeof window.showToast === 'function') window.showToast(`${type.name}が なかまに なった！`);
+  // 2026/12/25修正(周BC): 加入保留(pendingRecruits)と加入記録(joinedMarker)を
+  // 同じセーブに必ず一緒に書く。103/104は報酬付与(保存済み)→加入→フィナーレ
+  // 会話の順で、会話中に再読み込みするとクリア回数・初回報酬だけが残り、
+  // 「精」は保存されずに消えていた(再クリアで取り戻せるが2回目扱いになる)。
+  // 101/102/麹の精も、加入後の倒れる演出中に再読み込みすると同じ形だった。
+  if (typeof window.saveGame === 'function') window.saveGame(false);
 }
 
 /** 麹の精を仲間にする(ステージ16のクリア報酬) */

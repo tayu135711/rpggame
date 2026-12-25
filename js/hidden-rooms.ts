@@ -996,12 +996,15 @@ function updateHiddenRooms(dt: number = 0.016): void {
  *  付与関数そのものにもガードを置く（2026/12/05 追加コンテンツ監査で追加）。 */
 function grantHiddenRoomQuizReward(room: HiddenRoom): void {
   if (room.quizDone || hasHiddenRoomFlag(room.id, ':quiz')) return;
+  // 2026/12/25修正(周AP): 受取記録を付与より先に残す。野いちご付与
+  // (addCompostBerries)や家具の節目判定は途中で保存するため、記録が
+  // 後だとその保存に「報酬あり・未受取」が入り、二重付与の余地があった。
+  markHiddenRoomFlag(room.id, ':quiz');
+  room.quizDone = true;
   // 2026/12/14 追加(隠し家具): 家具が報酬のステージ(14)は、コイン＋野いちごの
   // 代わりに家具1品だけを渡す(一宝箱一景品と同じ考え方)。
   if (HIDDEN_FURNITURE_BY_STAGE[room.stageNo]) {
     const label = grantHiddenRoomFurniture(room.stageNo);
-    markHiddenRoomFlag(room.id, ':quiz');
-    room.quizDone = true;
     if (typeof saveGame === 'function') saveGame(false);
     if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
       window.showToast(label
@@ -1016,8 +1019,6 @@ function grantHiddenRoomQuizReward(room: HiddenRoom): void {
   if (typeof window !== 'undefined' && typeof (window as any).coins === 'number') (window as any).coins += coins;
   if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
   if (typeof addCompostBerries === 'function') addCompostBerries(1);
-  markHiddenRoomFlag(room.id, ':quiz');
-  room.quizDone = true;
   if (typeof saveGame === 'function') saveGame(false);
   if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
     window.showToast(`クイズに せいかい！ コイン ${coins}と 野いちごを もらった！`);
@@ -1104,8 +1105,12 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   optsEl.innerHTML = (q.options || []).map((opt: any, i: number) =>
     `<button class="btn quiz-option-btn" data-idx="${i}">${escape(opt)}</button>`).join('');
   modal.style.display = 'flex';
+  // 2026/12/25修正(周AP): 答え合わせは1回だけ(結果表示が後勝ちで替わらない)
+  let hiddenQuizAnswered = false;
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
     btn.addEventListener('click', () => {
+      if (hiddenQuizAnswered) return;
+      hiddenQuizAnswered = true;
       const idx = Number(btn.dataset.idx);
       const { correct } = answerHiddenRoomQuiz(room, q, idx);
       // 2026/12/09 効果音見直し: かくし部屋クイズにも答え合わせの音を付けた

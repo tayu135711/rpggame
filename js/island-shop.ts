@@ -1665,16 +1665,17 @@ function openShopQuiz() {
   const quiz = (typeof getRandomQuizQuestion === 'function') ? getRandomQuizQuestion() : null;
   if (!quiz) return;
 
-  dailyQuizCount++;
-  if (typeof saveGame === 'function') saveGame(false);
-
   const modal    = document.getElementById('shop-quiz-modal')!;
   const titleEl  = document.getElementById('shop-quiz-title')!;
   const qEl      = document.getElementById('shop-quiz-question')!;
   const optsEl   = document.getElementById('shop-quiz-options')!;
   const resultEl = document.getElementById('shop-quiz-result')!;
   const closeBtn = document.getElementById('btn-shop-quiz-close')!;
+  // 2026/12/25修正(周AP): 出題画面を出せるときだけ挑戦回数を消費する。
+  // 以前は要素が無い環境でも回数だけ減って保存されていた。
   if (!modal || !qEl || !optsEl) return;
+  dailyQuizCount++;
+  if (typeof saveGame === 'function') saveGame(false);
 
   titleEl.textContent  = '豆知識クイズ';
   // 2026/12/03 追加(co): 問題文の前に問いかけ行を出す(回廊と同じ。問題文自体は説明文のまま)。
@@ -1687,8 +1688,13 @@ function openShopQuiz() {
   ).join('');
   modal.style.display = 'flex';
 
+  // 2026/12/25修正(周AP): 選択肢は once + 非表示で守っていたが、報酬付与
+  // そのものにも1回だけのガードを置く(隠し部屋クイズと同じ考え方)。
+  let shopQuizAnswered = false;
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
+      if (shopQuizAnswered) return;
+      shopQuizAnswered = true;
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
       resultEl.style.display = 'block';

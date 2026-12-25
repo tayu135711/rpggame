@@ -15206,6 +15206,8 @@ let mazeFishingAttemptId: number = 0;
 
 /** 迷路の釣りを中断する (2026/12/03 追加)。アタリ中のリングも片付ける。えさは戻さない */
 function cancelMazeFishing(): void {
+  // 2026/12/25修正(周AP): 中断した投げのとくせいえさ倍率を次へ持ち越さない
+  if (typeof (window as any).clearLastCastPremiumBait === 'function') (window as any).clearLastCastPremiumBait();
   if (mazeFishingState === 'idle') return;
   if (mazeFishingState === 'bite') {
     const modal = document.getElementById('fishing-ring-modal');
@@ -15407,6 +15409,8 @@ function triggerMazeFishingBite(rod: MazeFishingRod, biteGeneration: number | nu
     && (typeof mazeSceneGeneration === 'number')
     && mazeSceneGeneration !== biteGeneration;
   if (sceneChanged) {
+    // 2026/12/25修正(周AP): 場面切替で諦めた投げの倍率も持ち越さない
+    if (typeof (window as any).clearLastCastPremiumBait === 'function') (window as any).clearLastCastPremiumBait();
     mazeFishingState = 'idle';
     return;
   }

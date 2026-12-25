@@ -110,13 +110,14 @@ check('食べた後に一覧を描き直す(stomach.ts)',
   stomachSrc.includes('renderPartyRoster({ locked: explorationPartyLocked })')
   && stomachSrc.includes('renderBoxRoster()'));
 // loop55島追随: 戻るときは画面切替の入り印を付ける形になった(描き直しは不変)
+// 周AO追随: 探索中の編成ロックを保つため locked も渡す形になった
 check('装備変更から戻るときに編成画面を描き直す',
-  islandDexSrc.includes('onclick="renderPartyRoster({ justSwitched: true })"'));
+  islandDexSrc.includes('onclick="renderPartyRoster({ locked: explorationPartyLocked, justSwitched: true })"'));
 check('編成画面を開くときに描き直す(島メニュー・探索中メニュー)',
   islandDexSrc.includes("renderPartyRoster({ locked: false })")
   && islandDexSrc.includes("renderPartyRoster({ locked: true })"));
 check('自動そうびの後に描き直す',
-  /autoEquipAll\(\)[\s\S]{0,200}renderPartyRoster\(\)/.test(islandDexSrc));
+  /autoEquipAll\(\)[\s\S]{0,200}renderPartyRoster\(\{ locked: explorationPartyLocked \}\)/.test(islandDexSrc));
 
 // ---- D. テストチェーンへの登録 ----
 check('package.json のテストチェーンにこのテストが入っている',

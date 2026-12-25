@@ -314,6 +314,14 @@ let allyDrawOnRecruit: (() => void) | null = null;
  * (未指定なら onComplete を呼ぶ。小屋側の onComplete はセーブとラベル更新だけなので安全)。
  */
 let allyDrawOnCancel: (() => void) | null = null;
+
+/**
+ * 2026/12/25修正(周AY): このイベントで加入が確定したか。誕生リビール表示中は
+ * 完成処理のPromiseが解決して「できた！」のロックが外れるため、リビールや
+ * 会話の途中で例外・再タップがあっても2体目を作らないための印。
+ * startCharacterDrawEvent()で毎回戻す。
+ */
+let allyDrawRecruitedThisEvent = false;
 /** 属性ごとの必殺技の仮名 */
 const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
   fire:   'ラクガキファイア',
@@ -1769,6 +1777,10 @@ function refreshAllyDrawHintAfterStroke(): void {
 function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void, onCancel?: () => void, allowClose: boolean = true): void {
   const modal = document.getElementById('ally-draw-modal');
   if (!modal) { onComplete(); return; } // モーダルが無い環境では機能自体をスキップする
+  // 2026/12/25修正(周AY): 表示中(AI評価待ち・誕生リビール含む)に再開始すると
+  // 完了/加入コールバックが差し替わり、前の絵の加入が別のチャージを消費し得た
+  if (modal.classList.contains('show')) return;
+  allyDrawRecruitedThisEvent = false;
 
   allyDrawState.drawing = false;
   allyDrawState.drawnLength = 0;
@@ -1812,6 +1824,11 @@ window.startCharacterDrawEvent = startCharacterDrawEvent;
  * 導入(はじめての仲間)では閉じるボタン自体を出さないため、ここには来ない。
  */
 function closeAllyDrawEvent(): void {
+  // 2026/12/25修正(周AY): AI評価待ち・加入確定後(リビール/会話中)は閉じない。
+  // 閉じると onCancel/onComplete とリビール側の完了が二重に走り得た
+  const doneBtn = document.getElementById('btn-ally-draw-done') as HTMLElement | null;
+  if (doneBtn && doneBtn.dataset.finishing === '1') return;
+  if (allyDrawRecruitedThisEvent) return;
   const modal = document.getElementById('ally-draw-modal');
   if (modal) modal.classList.remove('show');
   const formEl = document.getElementById('ally-draw-form');
@@ -1847,6 +1864,7 @@ interface DrawnAllyRevealInfo {
   features: string[];   // 絵の特徴(最大3つ。AI無し時は空)
   growthLabel: string;  // 伸びた能力の表示(例「こうげきが伸びた！」。balanced・AI無しは空)
   aiUsed: boolean;      // AI評価が使えたか(使えないときはその旨を一言出す)
+  aiLimitReached?: boolean; // 1日5回の上限だったか(お休み中と表示を分ける)
 }
 
 function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInfo?: DrawnAllyRevealInfo): void {
@@ -1888,7 +1906,9 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     // 2026/12/09 追加: AI評価が使えなかったときは、ルール方式で決めた旨を一言出す。
     featuresEl.textContent = (revealInfo && revealInfo.features.length > 0)
       ? revealInfo.features.join('・')
-      : (revealInfo && !revealInfo.aiUsed ? 'AI評価はお休み中だったので、絵の色と形から決めたよ' : '');
+      : (revealInfo && revealInfo.aiLimitReached
+          ? '今日のAI評価は上限（1日5回）だったので、絵の色と形から決めたよ'
+          : (revealInfo && !revealInfo.aiUsed ? 'AI評価はお休み中だったので、絵の色と形から決めたよ' : ''));
   }
   if (growthEl) growthEl.textContent = revealInfo ? revealInfo.growthLabel : '';
   if (personalityEl) {
@@ -1979,7 +1999,9 @@ function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null
 const DRAWN_ALLY_AI_TIMEOUT_MS = 20000;
 const DRAWN_ALLY_AI_MAX_ATTEMPTS = 3;
 
-async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | null> {
+async function fetchDrawnAllyAiDescription(
+  imageDataUrl: string
+): Promise<{ body: any; limited: boolean } | null> {
   const cs = (window as any).CloudSave;
   if (!cs || !cs.isReady()) return null;
   const base64 = imageDataUrl.split(',')[1] || '';
@@ -1990,7 +2012,13 @@ async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | 
       const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
       const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), DRAWN_ALLY_AI_TIMEOUT_MS));
       const result: any = await Promise.race([request, timeout]);
-      if (result && result.status === 200) return result.body;
+      if (result && result.status === 200) {
+        // 形が違う応答はAI無しとしてルール方式へ(表示だけAI使用扱いにしない)
+        return (result.body && typeof result.body === 'object' && !Array.isArray(result.body))
+          ? { body: result.body, limited: false } : null;
+      }
+      // 2026/12/25修正(周AY): 上限(429)は「お休み中」と分けて表示するため伝える
+      if (result && result.status === 429) return { body: null, limited: true };
       // 再試行してよいのは、一時的な通信・中継エラーだけ
       const retryable = !result || result.status === 502 || result.status === 504;
       if (!retryable) return null;
@@ -2006,6 +2034,7 @@ async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | 
 // バックエンドの design API は互換のため残置し、クライアントは呼ばない。
 
 async function finishCharacterDraw(): Promise<void> {
+  if (allyDrawRecruitedThisEvent) return; // 加入確定後の再実行で2体目を作らない
   const modal = document.getElementById('ally-draw-modal');
   const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
   const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
@@ -2071,10 +2100,13 @@ async function finishCharacterDraw(): Promise<void> {
   // 2026/12/09 変更: 属性は色判定を主とし、AI属性が使った色の範囲内のときだけ採用する。
   // 能力の配分(statFocus)と技の型(skillEffect)はAI評価で寄せ、強さの合計予算は変えない。
   let ai: any = null;
+  let aiLimitReached = false;
   const aiImageDataUrl = cropped ? buildDrawnAllyAiImageDataUrl(cropped) : null;
   if (aiImageDataUrl) {
     if (typeof showToast === 'function') showToast('絵を見て考え中……');
-    ai = await fetchDrawnAllyAiDescription(aiImageDataUrl);
+    const aiResult = await fetchDrawnAllyAiDescription(aiImageDataUrl);
+    ai = aiResult ? aiResult.body : null;
+    aiLimitReached = !!(aiResult && aiResult.limited);
   }
   const aiElement = ai ? mapDrawnAllyAiElement(ai.element) : null;
   const picked = pickDrawnAllyElement(dom, aiElement);
@@ -2179,6 +2211,7 @@ async function finishCharacterDraw(): Promise<void> {
   allyDrawOnRecruit = null;
   if (onRecruit) onRecruit();
   if (typeof recruitDrawnAllyPermanently === 'function') recruitDrawnAllyPermanently(fighter);
+  allyDrawRecruitedThisEvent = true;
 
   const complete = allyDrawOnComplete;
   allyDrawOnComplete = null;
@@ -2194,7 +2227,7 @@ async function finishCharacterDraw(): Promise<void> {
     } else if (complete) {
       complete();
     }
-  }, { evaluation, features, growthLabel, aiUsed: !!ai });
+  }, { evaluation, features, growthLabel, aiUsed: !!ai, aiLimitReached });
 }
 
 /* ---------------------------------------------------------
@@ -2209,7 +2242,13 @@ async function finishCharacterDraw(): Promise<void> {
   const modal    = document.getElementById('ally-draw-modal');
   if (!canvas || !clearBtn || !doneBtn || !modal) return;
 
+  // 2026/12/25修正(周AY): AI評価待ちの間は絵・名前・道具を変えられないようにする。
+  // 解析と切り抜きは「できた！」時点の絵で確定しているため、待ち時間に描き足し・
+  // 消去・改名できると、見えている絵と加入する仲間が食い違っていた。
+  const isAllyDrawFinishing = () => (doneBtn as any).dataset.finishing === '1';
+
   canvas.addEventListener('pointerdown', (ev) => {
+    if (isAllyDrawFinishing()) return;
     const p = posFromAllyDrawEvent(canvas, ev);
     allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
     const ctx = canvas.getContext('2d');
@@ -2232,7 +2271,7 @@ async function finishCharacterDraw(): Promise<void> {
     clearAllyDrawBucketSamplesAlongSegment(canvas, p.x, p.y, p.x, p.y, getAllyDrawMarkRadius());
   });
   canvas.addEventListener('pointermove', (ev) => {
-    if (!allyDrawState.drawing) return;
+    if (isAllyDrawFinishing() || !allyDrawState.drawing) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const p = posFromAllyDrawEvent(canvas, ev);
@@ -2258,6 +2297,9 @@ async function finishCharacterDraw(): Promise<void> {
 
   document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (isAllyDrawFinishing()) return;
+      if (isAllyDrawFinishing()) return;
+      if (isAllyDrawFinishing()) return;
       const colorId = (btn as HTMLElement).dataset.color;
       if (!colorId) return;
       allyDrawState.selectedColor = colorId;
@@ -2290,6 +2332,7 @@ async function finishCharacterDraw(): Promise<void> {
   });
 
   clearBtn.addEventListener('click', () => {
+    if (isAllyDrawFinishing()) return;
     const doClear = () => {
       // 2026/12/10 誤タップ点検: 消す前の状態を「1手もどす」に残し、誤タップでも戻せるようにする
       saveAllyDrawUndoPoint(canvas);
@@ -2317,8 +2360,12 @@ async function finishCharacterDraw(): Promise<void> {
     });
   });
 
-  document.getElementById('btn-ally-draw-undo')?.addEventListener('click', undoAllyDraw);
-  document.getElementById('btn-ally-draw-redo')?.addEventListener('click', redoAllyDraw);
+  document.getElementById('btn-ally-draw-undo')?.addEventListener('click', () => {
+    if (!isAllyDrawFinishing()) undoAllyDraw();
+  });
+  document.getElementById('btn-ally-draw-redo')?.addEventListener('click', () => {
+    if (!isAllyDrawFinishing()) redoAllyDraw();
+  });
 
   // 2026/12/10 追加(実機指摘「開くと戻れない」): 描かずに戻れる「とじる」。
   // 描きかけがあるときは確認を挟み、完成処理中(AI評価待ち)は閉じられないようにする
@@ -2358,6 +2405,10 @@ async function finishCharacterDraw(): Promise<void> {
       return;
     }
     if ((doneBtn as any).dataset.finishing === '1') return;
+    if (allyDrawRecruitedThisEvent) {
+      if (typeof showToast === 'function') showToast('もう仲間になっているよ');
+      return;
+    }
     (doneBtn as any).dataset.finishing = '1';
     // 2026/12/09 追加: AI評価の待ち時間(数秒〜十数秒)が無反応に見えないよう、
     // 完了ボタンの文字を「みてるよ」表示に変えておく
@@ -2365,10 +2416,19 @@ async function finishCharacterDraw(): Promise<void> {
     const doneBtnLabel = doneBtn.textContent;
     doneBtn.textContent = 'AIが絵をみてるよ……';
     (doneBtn as HTMLButtonElement).disabled = true;
+    // 待ち時間は名前・消去・とじる・undo/redoも止める(上のisAllyDrawFinishingと二重に)
+    const lockEls = ['ally-draw-name-input', 'btn-ally-draw-clear', 'btn-ally-draw-close',
+      'btn-ally-draw-undo', 'btn-ally-draw-redo']
+      .map((id) => document.getElementById(id) as HTMLButtonElement | HTMLInputElement | null)
+      .filter((el): el is HTMLButtonElement | HTMLInputElement => !!el);
+    lockEls.forEach((el) => { el.disabled = true; });
+    allyDrawState.drawing = false;
     void finishCharacterDraw().finally(() => {
       (doneBtn as any).dataset.finishing = '';
       (doneBtn as HTMLButtonElement).disabled = false;
       doneBtn.textContent = doneBtnLabel;
+      lockEls.forEach((el) => { el.disabled = false; });
+      updateAllyDrawUndoButtons(); // undo/redoは履歴の有無に合わせて戻す
     });
   });
 })();

@@ -4077,6 +4077,14 @@ function showGateConfirm() {
     const moldedOnly = molded.filter((f) => f.molded);
     const spoiledOnly = molded.filter((f) => !f.molded);
     if (moldedOnly.length > 0) lacks.push(`🍄 ${moldedOnly.map((f) => f.name).join('・')}が かびて弱い`);
+    // 2026/12/25追加(周AE): 中盤(ステージ4〜11)は仲間前提の強さだが、パーティに
+    // 戦える仲間が1人もいないまま門をくぐっても何も伝わらなかった。12以降は
+    // 編成門番(ボス級/回復役)が同じ不足を伝えるため重ねない。案内だけ・判定不変。
+    const alivePartyCount = (typeof party !== 'undefined' && Array.isArray(party) ? party : [])
+      .filter((f: any) => typeof f.hp !== 'number' || f.hp > 0).length;
+    if (prepStageNo !== null && prepStageNo >= 4 && prepStageNo <= 11 && alivePartyCount === 0) {
+      lacks.push('👥 パーティに仲間が いない');
+    }
     if (spoiledOnly.length > 0) lacks.push(`🍄 ${spoiledOnly.map((f) => f.name).join('・')}が 傷んで弱い`);
     // 2026/12/24修正(周K): 平均Lvは戦える(HP>0)メンバーだけで数える。
     // 倒れた高Lv仲間を入れると平均が上がり、不足警告が出なかった。

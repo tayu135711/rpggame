@@ -3266,6 +3266,15 @@ function autoEquipAll(): number {
       // 他のキャラに付けても技が変わらない。自動そうびでは対象外の
       // キャラに付けず、本人のために残す(手動装備の可否は従来どおり)。
       const charaKey = getSkillChangeCharaKey(fighter);
+      // 2026/12/26修正(周CI): 本人が自分の特技変更装備を付けている部位は
+      // 自動そうびで付け替えない。数値(HP+攻撃)だけの評価で強い通常装備に
+      // 替えてしまうと、選んだとくぎが勝手に戻ってしまうため。
+      // 誤装備(他人の特技変更装備)は上の処理で本人へ回す従来どおり。
+      if (current && current.skillChangeKey) {
+        const currentDef = (typeof getSkillChangeEquipDef === 'function')
+          ? getSkillChangeEquipDef(current.skillChangeKey) : null;
+        if (currentDef && currentDef.forChara === charaKey) return;
+      }
       const usableByFighter = (it: EquipItemLike): boolean => {
         if (!it.skillChangeKey) return true;
         const def = (typeof getSkillChangeEquipDef === 'function')

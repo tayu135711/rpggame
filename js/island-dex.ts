@@ -88,7 +88,7 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
     btn.className = 'btn denpa-signature-btn';
     btn.dataset.focusKey = 'signature-unequip';
     btn.textContent = 'はずす';
-    btn.onclick = () => afterChange(typeof unequipSignatureItem === 'function' && unequipSignatureItem(fighter));
+    btn.onclick = () => { if (typeof battleState !== 'undefined' && battleState) return; afterChange(typeof unequipSignatureItem === 'function' && unequipSignatureItem(fighter)); }; // 周CI: 戦闘中の残留ボタンで付け替えない
     btnWrap.appendChild(btn);
   }
   owned.forEach(item => {
@@ -97,7 +97,7 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
     btn.className = 'btn denpa-signature-btn';
     btn.dataset.focusKey = 'signature-equip';
     btn.textContent = `${def.icon} ${escapeHtml(def.name)} をつける`;
-    btn.onclick = () => afterChange(typeof equipSignatureItem === 'function' && equipSignatureItem(fighter, item));
+    btn.onclick = () => { if (typeof battleState !== 'undefined' && battleState) return; afterChange(typeof equipSignatureItem === 'function' && equipSignatureItem(fighter, item)); }; // 周CI: 戦闘中の残留ボタンで付け替えない
     btnWrap.appendChild(btn);
   });
   if (!equipped && owned.length === 0) {
@@ -596,6 +596,8 @@ window.canDiscardFighter = canDiscardFighter;
 
 /** 詳細バーの「捨てる」ボタン。パーティ中は先に外す案内だけ出し、ボックス中は確認を挟んで捨てる */
 window.requestDiscardSelectedFighter = function(): void {
+  // 2026/12/26修正(周CI): 戦闘中に残留ボタンから捨てない(周BOの横展開)
+  if (typeof battleState !== 'undefined' && battleState) return;
   const sel = denpaSelectedFighter;
   if (!sel || !canDiscardFighter(sel)) return;
   const inParty = (typeof party !== 'undefined') && party.indexOf(sel) !== -1;
@@ -636,7 +638,10 @@ function renderDenpaPartyTray(): string {
   // MAX_PARTY は「主人公を除く仲間の上限」(config.ts)。主人公ぶんの1枠を足した数だけ枠を描く。
   // 以前は主人公込みの数として扱っていたため、仲間の3体目が編成バーに出なかった。
   // ゲスト参加(タケオ等)がいるときは getAllFighters() が上限を超えるので、人数ぶんは必ず枠を描く。
-  const maxParty = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1, partyFighters.length);
+  // 2026/12/26修正(周CI): ゲストは上限に数えないので、仲間が上限未満なら
+  // ゲストがいても空き枠を1つ出す(人数表示2/3なのに枠が埋まって見えていた)
+  const maxParty = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1,
+    partyFighters.length + (party.length < (typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) ? 1 : 0));
 
   let slotsHtml = '';
   for (let i = 0; i < maxParty; i++) {
@@ -706,6 +711,8 @@ function renderDenpaPartyTray(): string {
 }
 
 window.quickHealParty = function(): void {
+  // 2026/12/26修正(周CI): 戦闘中に残留ボタンから全回復しない(周BOの横展開)
+  if (typeof battleState !== 'undefined' && battleState) return;
   if (explorationPartyLocked) {
     showToast('出発前の全回復は島でだけだよ。探索中は もちものの道具や食事で回復してね');
     renderDenpaRosterView(undefined, false, false, true); // loop57島: 同じタブの再描画でスクロールを保つ
@@ -1897,7 +1904,9 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
   let partyCardsHtml = '';
   if (denpaRosterTab === 'party') {
     const partyFighters = getAllFighters();
-    const maxSlots = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1, partyFighters.length);
+    // 2026/12/26修正(周CI): ゲストがいても仲間が上限未満なら空き枠を出す(トレイと同じ)
+    const maxSlots = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1,
+      partyFighters.length + (party.length < (typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) ? 1 : 0));
     // 属性ごとの背景グラデーション色
     const ELEMENT_CARD_GRADIENTS: Record<string, string> = {
       fire:   'linear-gradient(170deg, #3a1008 0%, #8b2010 35%, #c84520 65%, #ff7a3d 100%)',
@@ -2388,6 +2397,8 @@ window.openBoxEatGuide = function(): void {
 };
 
 window.actionSendToBox = function(fighterIdx: number) {
+  // 2026/12/26修正(周CI): 戦闘中に残留ボタンから編成を変えない(周BOの横展開)
+  if (typeof battleState !== 'undefined' && battleState) return;
   if (explorationPartyLocked) {
     showToast('探索中は パーティを いれかえできません');
     return;
@@ -2653,6 +2664,9 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
 };
 
 window.actionDenpaAutoEquip = function(fighterIdx: number): void {
+  // 2026/12/26修正(周CI): 戦闘中に残留ボタンから装備を変えない
+  // (周BOで手動の付け外しは止めたが自動そうびが残っていた)
+  if (typeof battleState !== 'undefined' && battleState) return;
   let autoChanged = false; // loop51島: 実際に替わったときだけ印を付ける
   if (typeof autoEquipAll === 'function') {
     const count = autoEquipAll();
@@ -2926,6 +2940,8 @@ if (exploreMenuInvBtn) {
 const autoEquipBtn = document.getElementById('btn-auto-equip')!;
 if (autoEquipBtn) {
   autoEquipBtn.addEventListener('click', () => {
+    // 2026/12/26修正(周CI): 戦闘中に残留ボタンから装備を変えない
+    if (typeof battleState !== 'undefined' && battleState) return;
     const count = (typeof autoEquipAll === 'function') ? autoEquipAll() : 0;
     // 周AO: 探索中はこのボタン自体隠れるが、再描画でロックを外さない
     renderPartyRoster({ locked: explorationPartyLocked });

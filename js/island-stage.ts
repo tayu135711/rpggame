@@ -2985,7 +2985,8 @@ function openIslandOverlay() {
   // エンディングは本来「ボス撃破後に島へ戻る処理(returnToIslandAfterBoss)」から流れるが、宝箱を待たずに
   // リタイア等で自力で島へ戻ると、その処理を通らない。予約だけが残ると、あとで別のボスを倒した時に
   // 突然エンディングが出てしまう(上の保険タイマーの件と同じ種類の持ち越し)。閉じたあとに、もう一度この関数が呼ばれる。
-  if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(() => openIslandOverlay())) return;
+  (openIslandOverlay as any).__endingDedupeKey = 'island-return';
+  if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(openIslandOverlay)) return;
 
   // 2026/12/09 追加(ボスラッシュ20連戦): 挑戦中に島へ戻る経路(リタイア等)では挑戦を終えて記録を残す。
   // 制覇・全滅の正規経路では既に挑戦が閉じているので何もしない。

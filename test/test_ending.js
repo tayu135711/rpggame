@@ -181,7 +181,7 @@ check('src/main.ts・index.html・tsconfig・sw.js に ending が登録されて
 check('島を開く処理(openIslandOverlay)でも予約を確認する(自力で島へ戻っても、予約が別のボス撃破まで持ち越されない)', (() => {
   const isl = read('js/island-stage.ts');
   const fn = isl.slice(isl.indexOf('function openIslandOverlay()'));
-  const hook = fn.indexOf('window.playEndingIfPending(() => openIslandOverlay())');
+  const hook = fn.indexOf('window.playEndingIfPending(openIslandOverlay)');
   const timerClear = fn.indexOf('clearTimeout(bossReturnTimeoutId)');
   return hook > 0 && timerClear > 0 && timerClear < hook; // 保険タイマーを解除したあとに流す(エンディング中に二重に島が開かない)
 })());

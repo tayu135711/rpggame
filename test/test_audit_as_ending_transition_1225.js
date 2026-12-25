@@ -208,5 +208,40 @@ console.log('[QA残観点: 後処理例外と再生中フラグ滞留]');
   check('同じ閉じた後処理の重複登録は1回だけ実行される', closed === 1, `closed=${closed}`);
 }
 
+
+{
+  // 島帰還のように別々の関数でも同じキーなら1回だけ実行される
+  // (位置・向き・カメラ初期化や帰還ジングル・トーストの繰り返し防止)
+  const flags = {};
+  const { win, doc } = makeWorld(flags, ['stage-cleared:17']);
+  let islandOpens = 0;
+  const openA = () => islandOpens++;
+  const openB = () => islandOpens++;
+  openA.__endingDedupeKey = 'island-return';
+  openB.__endingDedupeKey = 'island-return';
+  win.queueEnding();
+  win.playEndingIfPending(openA);
+  win.playEndingIfPending(openB);
+  win.playEndingIfPending(openA);
+  doc.querySelector('.ending-skip').click();
+  check('同じキーの島帰還後処理は1回だけ実行される', islandOpens === 1, `islandOpens=${islandOpens}`);
+}
+{
+  // 先に素の島表示、後からジングル等を含む包み側が来たら包み側だけ実行される
+  const flags = {};
+  const { win, doc } = makeWorld(flags, ['stage-cleared:17']);
+  let plain = 0, wrapped = 0;
+  const openPlain = () => plain++;
+  const openWrapped = () => wrapped++;
+  openPlain.__endingDedupeKey = 'island-return';
+  openWrapped.__endingDedupeKey = 'island-return';
+  openWrapped.__endingDedupePriority = 2;
+  win.queueEnding();
+  win.playEndingIfPending(openPlain);
+  win.playEndingIfPending(openWrapped);
+  doc.querySelector('.ending-skip').click();
+  check('島帰還は包み側を優先して1回だけ実行される', plain === 0 && wrapped === 1, `plain=${plain} wrapped=${wrapped}`);
+}
+
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

@@ -82,7 +82,8 @@ const SAIL_PORTS: SailPortDef[] = [
   { stageNo: 6,  name: '魚介のしま',         x: 1160, z: 68,   landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
   // 第3海域「あらなみ海」
   { stageNo: 7,  name: '焼肉のしま',         x: 1864, z: -78,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0x9a7a5c, landColor: 0x6e5540 },
-  { stageNo: 8,  name: 'パン屋さんの島',     x: 2126, z: -112,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
+  // 2026/12/25修正(周AE): STAGES名「パン屋さんのしま」と表記をそろえる(港看板・上陸/解放発表で二つの名前になっていた)
+  { stageNo: 8,  name: 'パン屋さんのしま',     x: 2126, z: -112,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
   { stageNo: 9,  name: 'カニロードの城',     x: 1976, z: -204, landRadius: 9,  areaId: 3, kind: 'spire',  sandColor: 0x4a5568, landColor: 0x4a5568 },
   { stageNo: 11, name: '？？？',             x: 2163, z: 92,   landRadius: 15, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
   // 第4海域「しんかい・封印海域」

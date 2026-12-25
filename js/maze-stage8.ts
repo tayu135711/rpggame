@@ -738,7 +738,7 @@ function setupStage8Floor1(): void {
     spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
       kind: 'stairs',
       label: '2かいへ すすみますか？',
-      desc:  'パン屋さんの島 2かいへの かいだんだ',
+      desc:  'パン屋さんのしま 2かいへの かいだんだ', // 2026/12/25修正(周AE): ステージ名表記をそろえる
       nextAction: () => setupStage8Floor2(),
     });
 

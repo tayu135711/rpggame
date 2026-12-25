@@ -3558,7 +3558,36 @@ function pickFoodPoisonRandomAction(fighter: Fighter): { label: string; isDefend
   return candidates[Math.floor(Math.random() * candidates.length)]!;
 }
 
+// 2026/12/25追加(周BU): プレイヤーのコマンド確定を受け付けた時刻。
+// 二重押し・決定キー長押しの2回目が、次のキャラのコマンドとして
+// 入って行動を奪わないための短時間ガードに使う(自動行動は対象外)。
+let lastPlayerCommandQueuedAt = -1000;
+
 function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean; foodPoisonExempt?: boolean } = {}): void {
+  // 2026/12/25修正(周BU): 同じキャラの行動を1ラウンドに2件積まない。
+  // とくぎ対象選択の「えらぶ」を二重押しすると、閉じたパネルの残留
+  // ボタンから同じキャラがもう1件積まれ、nextActor が次のキャラを
+  // 飛ばしてその番を奪っていた(周BO道具確定の同系統)。消費済みの
+  // 道具・フォーク回数は refund で返す。
+  if (queuedFighters.includes(fighter)) {
+    if (opts.refund) opts.refund();
+    return;
+  }
+  // 2026/12/25修正(周BU): コマンド確定直後はボタンが次のキャラ用に
+  // すぐ有効化されるため、二重押し・決定キー長押しの2回目が次の
+  // キャラの同じコマンドになっていた。プレイヤー確定だけ短時間
+  // 受け付けず、連打が続く間は窓を延ばす(長押しで全員分入らない)。
+  // 自動行動(ゲスト・こんらん・おこり・ため発動)は対象外。
+  if (!opts.auto) {
+    const nowMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
+      ? performance.now() : Date.now();
+    if (nowMs - lastPlayerCommandQueuedAt < 250) {
+      lastPlayerCommandQueuedAt = nowMs;
+      if (opts.refund) opts.refund();
+      return;
+    }
+    lastPlayerCommandQueuedAt = nowMs;
+  }
   // 食中毒中: プレイヤーが選んだコマンドを実行時にランダム化する。
   // アイテム(薬)は逃げ道なので対象外。自動行動(ゲスト・こんらん等)も対象外。
   // ランダム化した行動は auto 扱いにして「もどる」で引き直せないようにする。
@@ -3598,6 +3627,8 @@ function undoLastQueuedAction(): void {
   // 2026/10/13 修正: アイテムは対象を選んだ時点で個数が減るので、取り消すときは返す
   const undone = pendingActions.pop();
   if (undone && undone.refund) undone.refund();
+  // 周BU: 「もどる」で選び直す操作は二重押しではないので連打ガードを解く
+  lastPlayerCommandQueuedAt = -1000;
   const lastFighter = queuedFighters.pop();
   if (!lastFighter) return;
 
@@ -3623,6 +3654,21 @@ if (btnCmdBack) {
   btnCmdBack.addEventListener('click', () => {
     undoLastQueuedAction();
   });
+}
+
+// 2026/12/25修正(周BU): 決定キー(Enter)長押しの keydown repeat で
+// 戦闘ボタンが繰り返し起動し、全員分のコマンドが勝手に入らないよう
+// 戦闘画面のボタンだけ repeat を止める(移動キー等の長押しは対象外)。
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (!event.repeat || !battleState) return;
+    const target = event.target as HTMLElement | null;
+    if (target && target.tagName === 'BUTTON'
+        && typeof target.closest === 'function' && target.closest('#battle-overlay')) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
 }
 
 /** 新しいラウンドを開始する (パーティ全員の行動キューを組み直す) */
@@ -3698,6 +3744,8 @@ function startRound(): void {
   });
   // ラウンド開始時は queuedFighters をクリアしておく
   queuedFighters = [];
+  // 周BU: 前ラウンド最後の確定が次ラウンド最初の選択を塞がないよう解く
+  lastPlayerCommandQueuedAt = -1000;
   // 2026/12/09 追加(みんなと対戦): コマンド選択の制限時間60秒を始める
   battlePresentationGuard('対戦の制限時間', () => startArenaCommandTimer());
   nextActor();

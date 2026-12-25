@@ -1,3 +1,4 @@
+
 # くうたび
 
 **食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG**
@@ -134,7 +135,7 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 ## クレジット
 
 - BGM: MusMus（https://musmus.main.jp）
-- 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
+- BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
 - BGM: PeriTune（https://peritune.com/）
 - BGM: 音楽の卵（https://ontama-m.com/）（takai）
 - 3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal

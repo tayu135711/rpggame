@@ -355,7 +355,7 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
     const predictedNutrient = status === FRESHNESS_STATUS.SPOILED ? null : getNutrientOfFighter(fighter);
     const eatBonus = predictedNutrient ? getEatStatOfFighter(fighter) : null;
     // 2026/12/25 修正(周AQ): 上限到達時は実際には伸びないので、確認でもそう出す
-    const bonusPreview = eatBonus && calcEatBonusGain(eatBonus, fighter) > 0
+    const bonusPreview = eatBonus && (typeof calcEatBonusGain !== 'function' || calcEatBonusGain(eatBonus, fighter) > 0)
       ? `<span style="color:var(--green);">伸びるステータス：あなたの ${EAT_STAT_NAMES[eatBonus]}</span>`
       : eatBonus
         ? `<span>伸びるステータス：なし（あなたの ${EAT_STAT_NAMES[eatBonus]}は さいだい）</span>`

@@ -473,8 +473,13 @@ document.addEventListener('keydown', (event) => {
     ['todo-modal', 'btn-todo-close'],
     ['inventory-modal', 'btn-inventory-close'],
     ['party-modal', 'btn-party-close'],
-    ['dex-modal', 'btn-dex-close'],
+    // 2026/12/26修正(周CH): 3Dビューアは図鑑より手前(z-modal+1)に出るため、
+    // Escapeはビューアから閉じる。従来は図鑑が先で、ビューア表示中に
+    // 背後の図鑑だけ閉じてビューアが残り、閉じたあと図鑑の場所を失っていた。
+    // 黄金の図鑑台も対象に入れ、閉じ経路(BGM復帰)を通す。
     ['dex-viewer-modal', 'btn-dex-viewer-close'],
+    ['dexstand-modal', 'btn-dexstand-close'],
+    ['dex-modal', 'btn-dex-close'],
     ['shop-quiz-modal', 'btn-shop-quiz-close'],
     ['fish-catch-modal', 'btn-fish-catch-close'],
     // 2026/12/03 整理(E-02): fishing-ring-modal はここに入れない。あわせのリングは

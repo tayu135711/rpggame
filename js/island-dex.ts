@@ -25,7 +25,15 @@ function restoreRosterFocus(root: HTMLElement, key: string | null): void {
     // そうび決定ボタンは決定後に消えるので、選んだ装備カードへ戻す
     || (key === 'equip-confirm'
       ? (root.querySelector<HTMLElement>('.denpa-equip-item-card.selected')
-        || root.querySelector<HTMLElement>('.denpa-equip-part-btn.active')) : null);
+        || root.querySelector<HTMLElement>('.denpa-equip-part-btn.active')) : null)
+    // 周BO: 専用装備は「つける」と「はずす」が入れ替わるので、もう一方へ寄せる
+    || (key === 'signature-equip' || key === 'signature-unequip'
+      ? root.querySelector<HTMLElement>('.denpa-signature-btn') : null)
+    // 周BO: 詳細を閉じる・パーティから外すと詳細バー自体が消えるのでカードへ寄せる
+    || (key.startsWith('detail-')
+      ? (root.querySelector<HTMLElement>('.party-portrait-card')
+        || root.querySelector<HTMLElement>('[data-focus-key^="roster-slot-"]')
+        || root.querySelector<HTMLElement>('[data-focus-key^="fridge-slot-"]')) : null);
   target?.focus({ preventScroll: true });
 }
 
@@ -56,6 +64,7 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
   const owned = (typeof signatureEquipInventory !== 'undefined' && Array.isArray(signatureEquipInventory))
     ? signatureEquipInventory.filter(it => it.key === def.key && !it.equippedTo) : [];
   box.style.display = 'block';
+  const prevFocusKey = captureRosterFocusKey(box); // 周BO: 作り直す前に控える
   box.innerHTML = `
     <div class="denpa-signature-title">専用装備（${escapeHtml(def.speciesName)}専用）</div>
     <div class="denpa-signature-current${justChanged ? ' just-changed' : ''}">${equipped ? `${def.icon} ${escapeHtml(def.name)} を装備中` : '（装備していない）'}</div>
@@ -63,8 +72,13 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
     <div class="denpa-signature-buttons"></div>`;
   const btnWrap = box.querySelector('.denpa-signature-buttons');
   if (!btnWrap) return;
-  const afterChange = () => {
-    renderDenpaSignatureBox(fighter, true);
+  // 2026/12/25修正(周BO): 再描画でボタンが作り直され、キーボード焦点が
+  // 外れて決定キーが効かなくなっていた(周AOの編成・そうび画面と同系統)。
+  // 付け外しが実際に成立したときだけ保存し、焦点は同じ役割のボタンへ戻す
+  // (「つける」↔「はずす」は入れ替わるので、無ければもう一方へ寄せる)。
+  const afterChange = (changed: boolean) => {
+    renderDenpaSignatureBox(fighter, changed);
+    if (!changed) return;
     if (typeof window.saveGame === 'function') window.saveGame(false);
     if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
   };
@@ -72,16 +86,18 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn denpa-signature-btn';
+    btn.dataset.focusKey = 'signature-unequip';
     btn.textContent = 'はずす';
-    btn.onclick = () => { if (typeof unequipSignatureItem === 'function') unequipSignatureItem(fighter); afterChange(); };
+    btn.onclick = () => afterChange(typeof unequipSignatureItem === 'function' && unequipSignatureItem(fighter));
     btnWrap.appendChild(btn);
   }
   owned.forEach(item => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn denpa-signature-btn';
+    btn.dataset.focusKey = 'signature-equip';
     btn.textContent = `${def.icon} ${escapeHtml(def.name)} をつける`;
-    btn.onclick = () => { if (typeof equipSignatureItem === 'function') equipSignatureItem(fighter, item); afterChange(); };
+    btn.onclick = () => afterChange(typeof equipSignatureItem === 'function' && equipSignatureItem(fighter, item));
     btnWrap.appendChild(btn);
   });
   if (!equipped && owned.length === 0) {
@@ -90,6 +106,7 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
     hint.textContent = `${def.speciesName} を たおしたり 弁当につめたりすると 手に入ることがあるよ`;
     btnWrap.appendChild(hint);
   }
+  restoreRosterFocus(box, prevFocusKey); // 周BO
 }
 window.renderDenpaSignatureBox = renderDenpaSignatureBox;
 
@@ -729,6 +746,8 @@ window.closePartyCardDetail = function(): void {
 };
 
 window.togglePartyMembership = function(f: Fighter): void {
+  // 2026/12/25修正(周BO): 戦闘中に残留ボタンから編成を変えない
+  if (typeof battleState !== 'undefined' && battleState) return;
   if (explorationPartyLocked) {
     showToast('探索中は パーティを いれかえできません');
     return;
@@ -1645,16 +1664,16 @@ window.fridgeWrapAction = function(action: 'judge' | 'unwrap' | 'rewrap'): void 
 function fridgeWrapDetailHtml(sel: Fighter, inBox: boolean): string {
   fridgeEnsure(sel);
   if (sel.wrapped) {
-    return `<button class="denpa-btn-act secondary" onclick="fridgeWrapAction('unwrap')" title="ラップをはずします。上乗せと腐りにくさは消えます">ラップをはずす</button>`;
+    return `<button class="denpa-btn-act secondary" data-focus-key="detail-wrap" onclick="fridgeWrapAction('unwrap')" title="ラップをはずします。上乗せと腐りにくさは消えます">ラップをはずす</button>`;
   }
   if (sel.wrapResult === 'success' || sel.wrapResult === 'great') {
-    return `<button class="denpa-btn-act secondary" onclick="fridgeWrapAction('rewrap')" title="同じ判定結果で、もう一度つつみます">もう一度つつむ</button>`;
+    return `<button class="denpa-btn-act secondary" data-focus-key="detail-wrap" onclick="fridgeWrapAction('rewrap')" title="同じ判定結果で、もう一度つつみます">もう一度つつむ</button>`;
   }
   if (sel.wrapResult === 'fail') {
     return `<span class="fridge-wrap-fail-note" title="ラッピング判定は1キャラ1回だけです">ラップ判定は失敗済み（再判定できません）</span>`;
   }
   if (!inBox) return '';
-  return `<button class="denpa-btn-act secondary" onclick="fridgeWrapAction('judge')" title="1回だけの判定です。大成功15%／成功55%／失敗30%">ラッピングする</button>`;
+  return `<button class="denpa-btn-act secondary" data-focus-key="detail-wrap" onclick="fridgeWrapAction('judge')" title="1回だけの判定です。大成功15%／成功55%／失敗30%">ラッピングする</button>`;
 }
 
 /* ---------- 期限探し(3D) ---------- */
@@ -2002,6 +2021,8 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
 
     const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(sel) : isTrainer;
 
+    // 2026/12/25修正(周BO): 詳細バーのボタンにも焦点キーを付ける。再描画で
+    // 作り直されてもキーボード焦点が外れない(周AOのカード・そうび画面と同系統)。
     let partyBtnHtml = '';
     let swapHintHtml = '';
     if (isParty) {
@@ -2010,37 +2031,37 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
       } else if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled">探索中入替不可（島にもどると入れかえできるよ）</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act swap remove" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)" title="パーティからはずして、ボックス（島でおるすばん）に預けます">❄️ パーティからはずす</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act swap remove" data-focus-key="detail-party-toggle" data-box-guide="send" onclick="togglePartyMembership(denpaSelectedFighter)" title="パーティからはずして、ボックス（島でおるすばん）に預けます">❄️ パーティからはずす</button>`;
       }
     } else {
       if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled">探索中入替不可（島にもどると入れかえできるよ）</span>`;
       } else {
-        partyBtnHtml = `<button class="denpa-btn-act swap" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)" title="この仲間を冒険パーティに入れます">⚔️ パーティへ入れる</button>`;
+        partyBtnHtml = `<button class="denpa-btn-act swap" data-focus-key="detail-party-toggle" data-box-guide="call" onclick="togglePartyMembership(denpaSelectedFighter)" title="この仲間を冒険パーティに入れます">⚔️ パーティへ入れる</button>`;
         if (partyCount >= maxParty) {
           swapHintHtml = `<span class="denpa-swap-hint">パーティが ${partyCount}/${maxParty} です。先に1体はずしてね</span>`;
         }
       }
     }
 
-    const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
+    const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" data-focus-key="detail-eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
     // 2026/12/18 追加(冷蔵庫仕様): 期限探しとラップ操作は詳細から(一画面一機能)
     const expiryBtnHtml = !isParty && !isTrainer
-      ? `<button class="denpa-btn-act secondary" onclick="openFridgeExpiryViewer()" title="3Dを回して期限の印字を探します">期限をさがす</button>` : '';
+      ? `<button class="denpa-btn-act secondary" data-focus-key="detail-expiry" onclick="openFridgeExpiryViewer()" title="3Dを回して期限の印字を探します">期限をさがす</button>` : '';
     const wrapBtnHtml = !isTrainer ? fridgeWrapDetailHtml(sel, !isParty) : '';
     // 2026/12/17 追加: 「捨てる」は腐った仲間とカビ系だけ。通常の仲間には出さない。
     const discardBtnHtml = canDiscardFighter(sel)
-      ? `<button class="denpa-btn-act remove" onclick="requestDiscardSelectedFighter()" title="この仲間を捨てます">捨てる</button>` : '';
+      ? `<button class="denpa-btn-act remove" data-focus-key="detail-discard" onclick="requestDiscardSelectedFighter()" title="この仲間を捨てます">捨てる</button>` : '';
     // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
     const shareBtnHtml = '';
-    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="openDenpaStatusFromRoster()">ステータス</button>`;
+    const statusBtnHtml = `<button class="denpa-btn-act secondary" data-focus-key="detail-status" onclick="openDenpaStatusFromRoster()">ステータス</button>`;
     // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
     // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
     // 装備できない仲間にはボタン自体が出ないので、目印も出ない。
     const equipGuideBadge = equipmentAllowed && partyIdx >= 0
       && typeof storyFlags !== 'undefined' && !storyFlags.seenTakeoEquipGuide && !storyFlags.seenEquipManager
       && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory) && playerEquipInventory.length > 0;
-    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary${equipGuideBadge ? ' equip-guide-new' : ''}" onclick="openEquipManager(${partyIdx}, false, true)">そうび変更${equipGuideBadge ? '<span class="equip-guide-new-badge">NEW</span>' : ''}</button>` : '';
+    const equipBtnHtml = equipmentAllowed && partyIdx >= 0 ? `<button class="denpa-btn-act secondary${equipGuideBadge ? ' equip-guide-new' : ''}" data-focus-key="detail-equip" onclick="openEquipManager(${partyIdx}, false, true)">そうび変更${equipGuideBadge ? '<span class="equip-guide-new-badge">NEW</span>' : ''}</button>` : '';
 
     const selFreshInfo = getDenpaFreshnessInfo(sel);
     const selFreshHint = selFreshInfo?.cls === 'spoiled'
@@ -2107,7 +2128,7 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
           ${shareBtnHtml}
           ${statusBtnHtml}
           ${equipBtnHtml}
-          ${denpaRosterTab === 'party' ? '<button class="denpa-btn-act secondary party-detail-close" onclick="closePartyCardDetail()" aria-label="詳細をとじる">とじる</button>' : ''}
+          ${denpaRosterTab === 'party' ? '<button class="denpa-btn-act secondary party-detail-close" data-focus-key="detail-close" onclick="closePartyCardDetail()" aria-label="詳細をとじる">とじる</button>' : ''}
         </div>
       </div>
     `;
@@ -2579,20 +2600,31 @@ window.selectEquipPreview = function(fighterIdx: number, part: EquipPartKey, ite
 };
 
 window.actionUnequip = function(fighterIdx: number, part: EquipPartKey): void {
+  // 2026/12/25修正(周BO): 戦闘中に残留ボタンから装備を変えない。
+  // 外せなかったときは成功のトーストも「替わった」印も出さない(表示と実態の一致)。
+  if (typeof battleState !== 'undefined' && battleState) return;
   const fighters = getAllFighters();
   const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
     showToast('そうびできるのは 主人公・タケオ・桜餅だけだよ'); // 2026/12/24修正(周K): canUseEquipmentは桜餅も可なのに案内が除外していた
     return;
   }
-  unequipItem(fighter, part);
-  if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
-  showToast(`${part}のそうびを はずした`);
+  const changed = unequipItem(fighter, part);
+  if (changed) {
+    if (typeof SFX !== 'undefined' && SFX.select) SFX.select();
+    showToast(`${part}のそうびを はずした`);
+  } else {
+    showToast('はずせるそうびが ないよ');
+  }
   equipmentPreviewItemId = null;
-  openEquipManager(fighterIdx, true); // loop51島
+  openEquipManager(fighterIdx, changed); // loop51島
 };
 
 window.actionEquip = function(fighterIdx: number, itemId: number) {
+  // 2026/12/25修正(周BO): 戦闘中に残留ボタンから装備を変えない。
+  // 誰かが付けている装備などで付けられなかったとき(周AOの実判定)は
+  // 成功のトーストも「替わった」印も出さない(表示と実態の一致)。
+  if (typeof battleState !== 'undefined' && battleState) return;
   const fighters = getAllFighters();
   const fighter = fighters[fighterIdx];
   if (!fighter || (typeof canUseEquipment === 'function' && !canUseEquipment(fighter))) {
@@ -2600,13 +2632,15 @@ window.actionEquip = function(fighterIdx: number, itemId: number) {
     return;
   }
   const item = playerEquipInventory.find(eq => eq.id === itemId);
-  if (item) { // loop51島: 実際に替わったときだけ印を付ける
-    equipItem(fighter, item);
+  const changed = !!item && equipItem(fighter, item);
+  if (changed && item) { // loop51島: 実際に替わったときだけ印を付ける
     equipmentPreviewItemId = null;
     if (typeof SFX !== 'undefined' && SFX.skillReady) SFX.skillReady();
     showToast(`${item.name} を そうびした！`);
+  } else if (item) {
+    showToast(`${item.name} は いま そうびできないよ`);
   }
-  openEquipManager(fighterIdx, !!item); // loop51島
+  openEquipManager(fighterIdx, changed); // loop51島
 };
 
 window.actionDenpaAutoEquip = function(fighterIdx: number): void {
@@ -3681,6 +3715,9 @@ function openFieldItemTarget(kind: string): void {
   list.classList.add('just-stepped');
 }
 function applyFieldItem(kind: string, fighterIdx: number): void {
+  // 2026/12/25修正(周BO): もちものの道具は戦闘外専用。戦闘中に残留ボタンから
+  // 使うと、行動を消費せずに回復できてしまう(戦闘中はアイテムコマンドを使う)。
+  if (typeof battleState !== 'undefined' && battleState) return;
   const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
   const target = fighters[fighterIdx];
   if (typeof consumables === 'undefined' || typeof consumableCount !== 'function') return;

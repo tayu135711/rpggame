@@ -1716,6 +1716,11 @@ function openShopQuiz() {
     btn.addEventListener('click', () => {
       if (shopQuizAnswered) return;
       shopQuizAnswered = true;
+      // 2026/12/25修正(周BQ・日付境界): 出題画面を開いたまま日付をまたいで
+      // 答えると前日分に数えられ、その直後に当日分が丸ごと戻って1回多く
+      // 挑戦できた(会話内クイズの周BD修正の横展開)。数える前に日付の
+      // 繰り越しを反映し、答えた日の分として数える(1日3回・報酬は不変)。
+      getRemainingQuizAttempts();
       dailyQuizCount++; // 周AZ: 答えた時点で1回消費し、報酬と一緒に保存する
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';

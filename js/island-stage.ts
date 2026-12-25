@@ -5532,6 +5532,9 @@ function selectExStage(exIdx: number, tileEl: any) {
 let exStageJustUnlockedAtMs = Number.NEGATIVE_INFINITY;
 if (btnExStageAction) {
   btnExStageAction.addEventListener('click', () => {
+    // 2026/12/25修正(周BI): 選択画面を閉じたあともボタンにフォーカスが
+    // 残り、Enter連打で隠れたボタンが再発火していた。閉じていたら受け付けない。
+    if (!exStageSelectOpen) return;
     if (selectedExIdx === null) return;
     const st = exStageState[selectedExIdx];
     if (!st) return;

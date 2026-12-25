@@ -90,6 +90,14 @@ let endingChainInProgress = false;
 let endingChainAfterCallbacks: Array<() => void> = [];
 let endingCloseCallbacks: Array<() => void> = [];
 
+// QA残観点対応: 後処理の1つが例外を投げても、残りの後処理(島帰還等)を
+// 必ず実行する。例外は握り潰さずコンソールへ残す。
+function runEndingCallbacks(callbacks: Array<() => void>): void {
+  callbacks.forEach(cb => {
+    try { cb(); } catch (e) { console.error('[ending] 後処理で例外', e); }
+  });
+}
+
 function buildEndingSections(): { heading: string; lines: string[] }[] {
   const sections: { heading: string; lines: string[] }[] = [
     { heading: 'たびのおわりに', lines: ENDING_MESSAGE_LINES },
@@ -175,7 +183,7 @@ function showEnding(onClose?: () => void): void {
     }
     const callbacks = endingCloseCallbacks;
     endingCloseCallbacks = [];
-    callbacks.forEach(cb => cb());
+    runEndingCallbacks(callbacks);
   };
   skipBtn.addEventListener('click', close);
   closeBtn.addEventListener('click', close);
@@ -318,7 +326,7 @@ function showFeastGroupPhoto(next: () => void): void {
     overlay.remove();
     const callbacks = feastPhotoNextCallbacks;
     feastPhotoNextCallbacks = [];
-    callbacks.forEach(cb => cb());
+    runEndingCallbacks(callbacks);
   };
   closeBtn.addEventListener('click', close);
 
@@ -389,12 +397,22 @@ function playEndingIfPending(after: () => void): boolean {
   endingPending = false;
   endingChainInProgress = true;
   endingChainAfterCallbacks = [after];
-  playFinalFeastThen(() => showEnding(() => {
+  try {
+    playFinalFeastThen(() => showEnding(() => {
+      endingChainInProgress = false;
+      const callbacks = endingChainAfterCallbacks;
+      endingChainAfterCallbacks = [];
+      runEndingCallbacks(callbacks);
+    }));
+  } catch (e) {
+    // QA残観点対応: 食卓開始で同期例外が出ても再生中フラグを滞留させず、
+    // 預かった島帰還等の後処理を実行して戻す。
+    console.error('[ending] エンディング開始で例外', e);
     endingChainInProgress = false;
     const callbacks = endingChainAfterCallbacks;
     endingChainAfterCallbacks = [];
-    callbacks.forEach(cb => cb());
-  }));
+    runEndingCallbacks(callbacks);
+  }
   return true;
 }
 

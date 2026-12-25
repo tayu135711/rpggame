@@ -7800,7 +7800,10 @@ function triggerSettleBounce(mesh: BattleObject3DLike, strength: number = 1): vo
   // 優先順位に埋もれて期限切れになっていた。被弾が残っている間は着地バウンドを
   // 生成せず、攻撃中に来た被弾は開始時刻を今へ繰り延べて攻撃後に見せる。
   const pendingHit = mesh.userData.hitAnim;
-  if (pendingHit) {
+  // loop15: 既に描画済みの被弾は古い残留として消し、着地バウンドを出す。
+  // 未描画(攻撃・連携中に受けた)ものだけ繰り延べて見せる。
+  if (pendingHit && pendingHit.displayed) delete mesh.userData.hitAnim;
+  else if (pendingHit) {
     // ここは攻撃・連携の終了時だけ呼ばれる。残っている被弾は攻撃中に表示
     // できなかったものなので、開始時刻を今へ繰り延べて攻撃後に見せ、
     // 着地バウンドは生成しない(被弾の方が情報として大事)。
@@ -8018,7 +8021,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   const hitProfile = (typeof characterMotionProfileForMesh === 'function')
     ? characterMotionProfileForMesh(mesh)
     : (mesh.userData.characterMotionProfile || { hitStyle: 'recoil', hitAmp: 1, spinDir: 1 });
-  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, startPartPose: capturePartPoseStart(mesh), /* loop9: 被弾パーツ開始角 */ big, critical: crit, weak, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
+  mesh.userData.hitAnim = { displayed: false, start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, startPartPose: capturePartPoseStart(mesh), /* loop9: 被弾パーツ開始角 */ big, critical: crit, weak, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
   try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
@@ -11044,6 +11047,7 @@ function updateAttackMotions() {
       }
     } else if (mesh.userData.hitAnim) {
       const h = mesh.userData.hitAnim;
+      h.displayed = true; // loop15: 描画済み被弾は繰り延べ再生しない
       const t = Math.min(1, (battleNow() - h.start) / h.duration);
       // 2026/12/03 追加: ひるみの倍率(おにぎりロードだけ triggerHitReaction で入る。
       // 小さいダメージ=0.12でほぼ動かず、大きいダメージ=1.25で大きくのけぞる。他は1=今まで通り)

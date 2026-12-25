@@ -3960,6 +3960,9 @@ function recordLoreBossDefeatForEnemy(e: BattleEnemy): void {
     && (window as any).isBossSpeciesForCapture(e);
   if (!e.isBoss && !e.isExBoss && !guardBossSpecies) return;
   if ((e as any).isTrainerBattle) return;
+  // loop15: 無限の島・ボスラッシュの撃破を本線の倒した記録へ混ぜない
+  // (初回捕獲ロックの先行解除・図鑑設定の先行解放・再戦セリフ混入)
+  if ((e as any).isInfiniteBoss || (e as any).isBossRush) return;
   if (typeof window !== 'undefined' && typeof window.recordLoreBossDefeat === 'function') {
     window.recordLoreBossDefeat(e.type.name);
   }

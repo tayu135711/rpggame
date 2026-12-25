@@ -77,7 +77,11 @@ function getStageLoadingInfo(stageNo: number): { name: string; species: string[]
   const mobs = w.STAGE_MOB_TYPE_IDX ? w.STAGE_MOB_TYPE_IDX[stageNo] : null;
   if (Array.isArray(mobs)) mobs.forEach(pushSpecies);
   const boss = w.STAGE_BOSS_TYPE_IDX ? w.STAGE_BOSS_TYPE_IDX[stageNo] : null;
-  if (Array.isArray(boss)) boss.forEach(pushSpecies);
+  // loop15: ステージ17はクリア前だけ仮の姿の題材にし、最終形態を先出ししない。
+  // ステージ11は表に無いためバーガーファイター(idx95)を補う。
+  if (stageNo === 17 && !(found && found.cleared)) pushSpecies(68);
+  else if (stageNo === 11) pushSpecies(95);
+  else if (Array.isArray(boss)) boss.forEach(pushSpecies);
   else pushSpecies(boss);
   return { name, species };
 }

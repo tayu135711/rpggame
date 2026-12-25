@@ -1812,6 +1812,51 @@ function updateTakeoPortExitWalk(dt: number): boolean {
   return true;
 }
 
+/**
+ * 2026/12/25修正(周AM): 島NPCも村人・トレーナーと同じく、話しかけたら
+ * 主人公と向かい合い、会話が終わったら元の向きの待機へ戻る。
+ * 以前はタケオ/ムキムキマンとも待機の固定向きのままで、背中側から
+ * 話しかけると背を向けたまま会話していた。向きだけを寄せ、会話内容・
+ * 判定・報酬は変えない。話しかけ向きは近接判定が talkFaceYaw に記録する。
+ */
+function blendIslandNpcYaw(current: number, target: number, dt: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * (1 - Math.exp(-8 * Math.max(0, dt)));
+}
+function islandNpcTalkTargetYaw(npc: any): number | null {
+  if (!(typeof dialogueOpen !== 'undefined' && dialogueOpen)) return null;
+  const yaw = npc && npc.userData ? npc.userData.talkFaceYaw : undefined;
+  return typeof yaw === 'number' ? yaw : null;
+}
+function updateIslandNpcTalkFacing(dt: number): void {
+  const talking = typeof dialogueOpen !== 'undefined' && dialogueOpen;
+  for (const npc of [takeoNPC, mukimukiNPC, islandPlayer]) {
+    if (!npc || !npc.userData) continue;
+    // タケオの港への退場歩行中は、歩行側が向きを決める(戻しと競合させない)
+    if (npc === takeoNPC && typeof (window as any).isTakeoPortExitWalking === 'function'
+      && (window as any).isTakeoPortExitWalking()) continue;
+    if (!talking) {
+      // 終了後の記録は次の会話へ持ち越さない。NPCは元の向きへ戻す
+      // (メニュー表示中で待機アニメが止まっていても、話しかけた向きのまま固まらない)
+      const hadTalkYaw = typeof npc.userData.talkFaceYaw === 'number';
+      delete npc.userData.talkFaceYaw;
+      if (hadTalkYaw && npc !== islandPlayer) npc.userData.talkReturnHome = true;
+      if (npc.userData.talkReturnHome) {
+        const homeYaw = npc === takeoNPC ? Math.PI * 0.3 : MUKIMUKI_ROT_Y;
+        npc.rotation.y = blendIslandNpcYaw(npc.rotation.y, homeYaw, dt);
+        const diff = Math.abs(Math.atan2(
+          Math.sin(homeYaw - npc.rotation.y), Math.cos(homeYaw - npc.rotation.y)));
+        if (diff < 0.02) delete npc.userData.talkReturnHome;
+      }
+      continue;
+    }
+    delete npc.userData.talkReturnHome;
+    const yaw = islandNpcTalkTargetYaw(npc);
+    if (yaw !== null) npc.rotation.y = blendIslandNpcYaw(npc.rotation.y, yaw, dt);
+  }
+}
+(window as any).updateIslandNpcTalkFacing = updateIslandNpcTalkFacing;
+
 /** タケオさんの待機アニメ (落ち着いた呼吸 + まばたき + 頷き + 腕のゆらめき) */
 function updateTakeoIdle(dt: number) {
   if (updateTakeoPortExitWalk(dt)) return; // 退場歩行中は待機に戻さない
@@ -1839,9 +1884,10 @@ function updateTakeoIdle(dt: number) {
     }
   }
 
-  // 2. 呼吸バウンスと体の向き
+  // 2. 呼吸バウンスと体の向き(会話中は主人公、終了後は元の向きへ寄せる。周AM)
   takeoNPC.position.y = (0.5 + 0.5 * Math.sin(takeoIdleTime * 1.5)) * 0.025; // 地面へ沈まない呼吸の上下動
-  takeoNPC.rotation.y = Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.4) * 0.05;
+  takeoNPC.rotation.y = blendIslandNpcYaw(takeoNPC.rotation.y,
+    islandNpcTalkTargetYaw(takeoNPC) ?? (Math.PI * 0.3 + Math.sin(takeoIdleTime * 0.4) * 0.05), dt);
 
   // 3. 頭部の頷き・首の動き (headGroup)
   if (ud.headGroup) {
@@ -1925,6 +1971,9 @@ function updateTakeoProximity() {
   if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
   if (performance.now() < takeoCooldownUntil) return;
   takeoCooldownUntil = performance.now() + 800;
+  // 周AM: 会話の間は向かい合う(村人と同じ作法。終了後は待機の向きへ戻る)
+  takeoNPC.userData.talkFaceYaw = Math.atan2(islandPlayer.position.x - TAKEO_POS.x, islandPlayer.position.z - TAKEO_POS.z);
+  islandPlayer.userData.talkFaceYaw = Math.atan2(TAKEO_POS.x - islandPlayer.position.x, TAKEO_POS.z - islandPlayer.position.z);
 
   // 初回はまずタケオとの正式な初対面を済ませてから、島と戦闘の操作チュートリアルへ進む。
   // 先にチュートリアルを出すと metTakeo が立たないまま実習ツアーが始まり、船の前で
@@ -2068,7 +2117,10 @@ function updateMukimukiIdle(dt: number) {
     if (ud.armL) ud.armL.rotation.x = idleArmL + (0.3 - idleArmL) * hammerBlend;
     const idleY = (0.5 + 0.5 * Math.sin(mukimukiIdleTime * 1.5)) * 0.025;
     mukimukiNPC.position.y = idleY + (Math.abs(Math.sin(hammerElapsed * 16)) * 0.05 - idleY) * hammerBlend;
-    mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05 * (1 - hammerBlend);
+    // 工事中でも会話中は主人公を向く(周AM)。それ以外は従来の向きへ寄せる
+    mukimukiNPC.rotation.y = blendIslandNpcYaw(mukimukiNPC.rotation.y,
+      islandNpcTalkTargetYaw(mukimukiNPC)
+        ?? (MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05 * (1 - hammerBlend)), dt);
     if (ud.headGroup) {
       ud.headGroup.rotation.x = Math.sin(mukimukiIdleTime * 1.5) * 0.03 + (Math.max(0, Math.sin(mukimukiIdleTime * 0.5) - 0.8) / 0.2) * 0.08;
       ud.headGroup.rotation.y = Math.sin(mukimukiIdleTime * 0.6) * 0.06;
@@ -2076,9 +2128,10 @@ function updateMukimukiIdle(dt: number) {
     return;
   }
 
-  // 2. 呼吸バウンスと体の向き (広場の方を向いたまま)
+  // 2. 呼吸バウンスと体の向き (会話中は主人公、終了後は広場の方へ戻る。周AM)
   mukimukiNPC.position.y = (0.5 + 0.5 * Math.sin(mukimukiIdleTime * 1.5)) * 0.025; // 地面へ沈まない呼吸の上下動
-  mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05;
+  mukimukiNPC.rotation.y = blendIslandNpcYaw(mukimukiNPC.rotation.y,
+    islandNpcTalkTargetYaw(mukimukiNPC) ?? (MUKIMUKI_ROT_Y + Math.sin(mukimukiIdleTime * 0.4) * 0.05), dt);
 
   // 3. 頭部の頷き・首の動き
   if (ud.headGroup) {
@@ -2127,6 +2180,9 @@ function updateMukimukiProximity() {
   if (isAnyIslandConfirmOpen()) return; // 他の確認ダイアログと重ねて出さない
   if (performance.now() < mukimukiCooldownUntil) return;
   mukimukiCooldownUntil = performance.now() + 800;
+  // 周AM: 会話の間は向かい合う(村人と同じ作法。終了後は待機の向きへ戻る)
+  mukimukiNPC.userData.talkFaceYaw = Math.atan2(islandPlayer.position.x - MUKIMUKI_POS.x, islandPlayer.position.z - MUKIMUKI_POS.z);
+  islandPlayer.userData.talkFaceYaw = Math.atan2(MUKIMUKI_POS.x - islandPlayer.position.x, MUKIMUKI_POS.z - islandPlayer.position.z);
 
   talkToMukimukiMan();
 }

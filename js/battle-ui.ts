@@ -952,8 +952,19 @@ function currentBattleFleeChance(): { chance: number; partyLevel: number; enemyL
 
 function setCmdLabel(btn: HTMLButtonElement | null, label: string, reason = ''): void {
   if (!btn) return;
-  const el = btn.querySelector('span:last-child') as HTMLElement | null;
-  if (el && el.id !== 'magic-fork-count') el.textContent = reason ? `${label}・${reason}` : label;
+  // 2026/12/25 修正(周AL・表示一致): 総攻撃ボタンはラベル span の後ろに
+  // 栄養バッジ span(#all-out-nutrient、常時非表示)があるため、
+  // span:last-child だと理由表示(仲間がたりない等)が隠れたバッジへ
+  // 書かれてボタンに出なかった。アイコン・バッジ・回数表示を除いた
+  // 最後の span をラベルとして扱う。
+  const labelSpans = Array.from(btn.querySelectorAll('span')).filter((sp) => {
+    const el = sp as HTMLElement;
+    return !el.classList.contains('cmd-icon')
+      && el.id !== 'all-out-nutrient' && el.id !== 'magic-fork-count'
+      && el.id !== 'skill-element-badge';
+  });
+  const el = (labelSpans[labelSpans.length - 1] as HTMLElement | undefined) || null;
+  if (el) el.textContent = reason ? `${label}・${reason}` : label;
   btn.title = reason;
   if (reason) btn.setAttribute('aria-label', `${label}（${reason}）`); else btn.removeAttribute('aria-label');
 }

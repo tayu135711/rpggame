@@ -15099,6 +15099,45 @@ function clearStageObjects(): void {
     const minimapZoomEl = document.getElementById('minimap-zoom-overlay');
     if (minimapZoomEl) minimapZoomEl.style.display = 'none';
   }
+  // 2026/12/25 修正(周BN・ギミック遷移残留2巡目): 入口アリーナだけの
+  // ステージ9紋章は決戦アリーナ1〜4でも判定が残り、見えない紋章を
+  // 調べて隠し宝箱をアリーナへ出現させられた。場面切替で捨てる
+  // (入口アリーナは片付けの後に buildStage9Crests で置き直す。
+  // 宝箱ID・順番・報酬は不変)。
+  if (typeof stage9Crests !== 'undefined') stage9Crests = [];
+  if (typeof stage9CrestProgress !== 'undefined') stage9CrestProgress = 0;
+  if (typeof stage9CrestChestSpawned !== 'undefined') stage9CrestChestSpawned = false;
+  // 同系統: ステージ16トロッコは乗車フラグだけ下ろし、乗車本体・経路・
+  // 粒子が残っていたため、村へ入り直すと旧線路へ主人公が同期され
+  // 続けていた。乗車ごと解いて参照を捨てる(迷宮セットアップは
+  // この後に stage16SetupTrolley で置き直す)。
+  if (typeof stage16Ride !== 'undefined') stage16Ride = null;
+  if (typeof stage16Nodes !== 'undefined') stage16Nodes = [];
+  if (typeof stage16Edges !== 'undefined') stage16Edges = [];
+  if (typeof stage16Carts !== 'undefined') stage16Carts = [];
+  if (typeof stage16SignArrows !== 'undefined') stage16SignArrows = [];
+  if (typeof stage16WalkZones !== 'undefined') stage16WalkZones = [];
+  if (typeof stage16ThreadPoints !== 'undefined') stage16ThreadPoints = null;
+  if (typeof stage16ThreadParticles !== 'undefined') stage16ThreadParticles = [];
+  if (typeof stage16WindPoints !== 'undefined') stage16WindPoints = null;
+  if (typeof stage16WindParticles !== 'undefined') stage16WindParticles = [];
+  // 同系統: ステージ17封印の松明・発酵は決戦ロードとボスの間では
+  // 片付いていたが村では残り、村で見えない松明が点火して霧・色が
+  // 発酵演出へ引かれていた。場面切替で捨てる(決戦ロードは片付けの
+  // 後に置き直す。点火順・判定距離は不変)。
+  if (typeof stage17SealingTorches !== 'undefined') stage17SealingTorches = [];
+  if (typeof resetStage17Fermentation === 'function') resetStage17Fermentation();
+  // 同系統の残り: ステージ1橋・ろうそくの炎、ステージ13香り粒子・
+  // 記憶の扉板は参照が捨てられず、村・別場面で破棄済みメッシュを
+  // 書き続けていた(周Uの干し場・光運びと同じ形で参照だけ捨てる。
+  // スイッチ記録 pressedSwitchIds はセーブ側の記録なので触らない)。
+  if (typeof stage1BridgeGroup !== 'undefined') stage1BridgeGroup = null;
+  if (typeof stage1CandleFlames !== 'undefined') stage1CandleFlames = [];
+  if (typeof stage13ScentPoints !== 'undefined') stage13ScentPoints = null;
+  if (typeof stage13ScentParticles !== 'undefined') stage13ScentParticles = [];
+  if (typeof stage13MemoryDoorPanel !== 'undefined') stage13MemoryDoorPanel = null;
+  if (typeof stage13MemoryDoorPanelAnim !== 'undefined') stage13MemoryDoorPanelAnim = null;
+  if (typeof stage13MemoryDoorSockets !== 'undefined') stage13MemoryDoorSockets = [];
   // 悪夢ピエロ登場の幕と停止旗も場面を跨いで残さない
   // (遅延タイマーの世代不一致でも解除されるが、幕が開いたままの間を作らない)。
   (window as any).nightmareStagingActive = false;

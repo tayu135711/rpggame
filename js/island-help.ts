@@ -52,6 +52,10 @@ helpModal?.addEventListener('click', (event) => {
 });
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (helpModal?.style.display !== 'flex') return;
+  // 2026/12/26修正(周BZ): 実習(捕獲/ラッピング/期限探し)を見直し表示中は、
+  // Escapeは実習のキャンセル専用。背後のあそびかたまで一緒に閉じない
+  // (同じwindowのcapture登録順でこちらが先に走るため、ここで止める)。
+  if (document.querySelector('.fridge-practice-overlay')) return;
   const key = event.key.toLowerCase();
   if (key !== 'escape' && key !== 'x') return;
   event.preventDefault();

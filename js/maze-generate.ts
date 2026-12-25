@@ -11428,8 +11428,12 @@ let corridorReturnState: any = null;
 
 function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
+  const hasPendingBox = typeof (window as any).hasCorridorRewardPending === 'function'
+    && (window as any).hasCorridorRewardPending(c.stageNo);
   const opened = openConfirmDialog({
-    message: '学びの回廊に 入場しますか？\n鳥居をくぐって 3つの クイズに 挑戦しよう',
+    message: hasPendingBox
+      ? '学びの回廊に 入場しますか？\nまだ受け取っていない ごほうび箱があるよ'
+      : '学びの回廊に 入場しますか？\n鳥居をくぐって 3つの クイズに 挑戦しよう',
     onYes: () => {
       c.promptOpen = false;
       // 2026/10/07 追加: 入場の確認で出していた体験型ガイドの指を消す(次は最初のクイズで出る)
@@ -15637,10 +15641,20 @@ function setupShrineArena(stageNo: number): void {
   const fieldPartyModels: any[] = window.fieldPartyModels || [];
   // 2026/12/14 修正(全ステージ点検): 2・3体目が南壁(z=15)の外に出ていた。
   // 壁の内側0.9で止め、重ならないよう横にもずらす。
-  fieldPartyModels.forEach((m, i) => m.position.set((i - 1) * 0.7, 0, Math.min(13 + 1.2 * (i + 1), pathLen / 2 - 0.9)));
+  fieldPartyModels.forEach((m, i) => {
+    m.position.set((i - 1) * 0.7, 0, Math.min(13 + 1.2 * (i + 1), pathLen / 2 - 0.9));
+    // 入場時は仲間も奥(本殿)を向いた待機姿勢へそろえる
+    m.rotation.x = 0;
+    m.rotation.y = Math.PI;
+  });
 
   if (typeof window.initShrineQuizzes === 'function') {
     window.initShrineQuizzes(stageNo);
+  }
+  // 2026/12/25修正(周AJ): 全問正解後に箱を選ぶ前に離脱・再読み込みした場合、
+  // 同じ回廊へ入り直したら扉と箱を復元する(クイズのやり直しは不要)
+  if (typeof (window as any).restoreCorridorRewardPending === 'function') {
+    (window as any).restoreCorridorRewardPending(stageNo);
   }
 }
 window.setupShrineArena = setupShrineArena;

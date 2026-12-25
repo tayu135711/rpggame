@@ -102,7 +102,17 @@ function runEndingCallbacks(callbacks: Array<() => void>): void {
 // (島帰還のような後処理が二重に走る再発防止。別の関数として渡された
 // ものは従来どおりそれぞれ実行する)。
 function pushEndingCallback(callbacks: Array<() => void>, cb: () => void): void {
-  if (!callbacks.includes(cb)) callbacks.push(cb);
+  // 島帰還のように別々の関数で渡されても同じ後処理とみなす場合は、
+  // 呼び出し側が __endingDedupeKey を付ける。キーか参照が一致したら1回だけ。
+  const key = (cb as any).__endingDedupeKey;
+  const dupIndex = callbacks.findIndex((c) => c === cb
+    || (key && (c as any).__endingDedupeKey === key));
+  if (dupIndex < 0) { callbacks.push(cb); return; }
+  // 同じ後処理でも、帰還ジングルやクリア演出まで含む包み側を優先する
+  // (先に素の島表示だけが登録されていた場合に包み側へ差し替える)。
+  const priority = (cb as any).__endingDedupePriority || 0;
+  const existingPriority = (callbacks[dupIndex] as any).__endingDedupePriority || 0;
+  if (priority > existingPriority) callbacks[dupIndex] = cb;
 }
 
 function buildEndingSections(): { heading: string; lines: string[] }[] {

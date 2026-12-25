@@ -180,6 +180,9 @@ function buildSlimeHeroModel(opts?: { colorIndex?: number }): any {
   );
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
   // 体と顔をまとめるグループ (歩行の上下動はこのグループごと動かす)
   const bodyGroup = new THREE.Group();
@@ -301,6 +304,9 @@ function buildGolemHeroModel(opts?: { colorIndex?: number }): any {
   );
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
 
   // 体・顔・腕をまとめるグループ (歩行の上下動はこのグループごと動かす)
@@ -438,6 +444,9 @@ function buildGhostHeroModel(opts?: { colorIndex?: number }): any {
   );
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
 
   // 体と顔をまとめるグループ (浮遊の上下動はこのグループごと動かす)
@@ -775,6 +784,9 @@ function buildTrainerModel(opts?: { clothed?: boolean; hatless?: boolean; bootle
   const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.35, 20), shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
 
   // 2. 短い脚 (ちび体型)
@@ -1181,6 +1193,9 @@ function buildTakeoNPC(opts?: { hatless?: boolean; muscular?: boolean }) {
   const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.38, 20), shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
 
   // 2. 下半身 (ズボン・足)
@@ -1419,6 +1434,9 @@ function buildMukimukiManNPC() {
   const shadowMesh = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), shadowMat);
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
 
   // 2. 下半身 (ズボン・足)
@@ -1835,6 +1853,9 @@ function buildSweetPotatoNPC(options?: { ally?: boolean; hatless?: boolean; ligh
     shadowMesh.position.set(Q.shadow.x, Q.shadow.y, Q.shadow.z);
     shadowMesh.scale.set(1, Q.shadow.radiusZ / Q.shadow.radiusX, 1);
   }
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
 
   // 輪郭線 (濃い紫。裏面だけ表示する少し大きい複製で、全部のパーツにそろえる。

@@ -4355,6 +4355,12 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
   const bScene = window.battleScene;
   if (!on) {
     const g = mesh.userData.chargeGlow;
+    // loop19: 解放時に構え姿勢を控え、待機復帰ブレンドで腕・武器を寄せる
+    if (g && (g.poseBlend || 0) > 0.05 && !mesh.userData.fainted && !mesh.userData.defeatAnim
+      && typeof captureIdleReturnPose === 'function') {
+      mesh.userData._idleReturnBlend = { start: battleNow(), from: captureIdleReturnPose(mesh) };
+      mesh.userData._idleReturnWasIdle = true;
+    }
     if (g) {
       if (g.group && bScene) { try { bScene.remove(g.group); if (window.disposeModel) window.disposeModel(g.group); } catch (e) {} }
       delete mesh.userData.chargeGlow;

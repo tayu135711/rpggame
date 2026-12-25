@@ -6303,6 +6303,8 @@ function coopFinishBattle(): void {
     coopHeldTimeout(() => {
       if (!coopAlive()) return;
       if (typeof w.showVictoryTeamPoseSequence === 'function') {
+        // loop19: 協力勝利でも勝利音を鳴らす
+        if (typeof w.SFX !== 'undefined' && w.SFX && typeof w.SFX.victory === 'function') w.SFX.victory();
         w.showVictoryTeamPoseSequence(() => coopShowResultPanel());
       } else {
         coopShowResultPanel();

@@ -1103,6 +1103,9 @@ function buildDarkMontBlanc(opts: { ally?: boolean } = {}) {
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.set(0, 0.015, 0.02);
   shadowMesh.userData.skipCharacterPolish = true;
+  shadowMesh.name = 'ground-shadow';
+  shadowMesh.userData.isGroundShadow = true;
+  shadowMesh.userData.skipCharacterPolish = true;
   g.add(shadowMesh);
   g.userData.shadow = shadowMesh; // 仕上げで接触影を重ねない
 

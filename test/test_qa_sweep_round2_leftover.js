@@ -347,6 +347,9 @@ check('(e) 栄養装備: ステージ10前は購入ボタンが無く「ステ�
   ev('document.getElementById("btn-buy-nutrition-equip-head")') === null
   && ev('document.getElementById("diamond-shop-list") ? document.getElementById("diamond-shop-list").textContent.includes("ステージ10で買えるよ") : document.body.textContent.includes("ステージ10で買えるよ")') === true);
 ev('openedChestIds.add("stage-cleared:9");');
+// 2026/12/25修正(周AZ): 購入はダイヤショップが開いている間だけ成立する。
+// 実フローと同じく店を開いた状態にしてから買う。
+ev('document.getElementById("diamond-shop-screen").style.display = "block";');
 ev('renderDiamondShopList();');
 ev('document.getElementById("btn-buy-nutrition-equip-head").click()');
 check('(e) 栄養装備: 確認ダイアログが出る', ev('confirmDialogOpen') === true);

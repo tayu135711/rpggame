@@ -2365,7 +2365,7 @@ function animate() {
   const diamondShopVisible = document.getElementById('diamond-shop-screen')?.style.display === 'block';
   // 2026/08/13 追加: 食材合成屋画面もここに登録しないと開いても真っ暗になる
   const fusionShopVisible = document.getElementById('fusion-shop-screen')?.style.display === 'block';
-  // フィールド敵の実時間タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予)が
+  // フィールド敵の実時間タイマー(突進の保険・壁ミミックの溜め・戦闘直後の猶予・逃走後の再追跡猶予)が
   // 会話・確認・メニュー中に消費されないよう、止まっていた分だけ期限を繰り延べる。
   {
     const fieldUiBlocked = !roomBattleActive && !islandVisible && !shopVisible && !diamondShopVisible && !fusionShopVisible
@@ -2390,6 +2390,10 @@ function animate() {
     for (const e of enemies) {
           if (typeof e.chargeStartedAt === 'number' && e.chargeStartedAt > 0) e.chargeStartedAt += shiftMs;
           if (typeof e.chaseStartAt === 'number' && e.chaseStartAt > 0) e.chaseStartAt += shiftMs;
+          // 2026/12/26修正(周CF): 逃走後の再追跡猶予だけ繰り延べから
+          // 漏れ、逃げた直後にメニューを開くと閉じた瞬間に猶予が消えて
+          // いた(エンカウント猶予と同じ長さで付く決まりなのに食い違う)。
+          if (typeof e.fleeGraceUntil === 'number' && e.fleeGraceUntil > 0) e.fleeGraceUntil += shiftMs;
         }
       }
     }

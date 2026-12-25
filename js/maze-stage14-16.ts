@@ -2642,6 +2642,13 @@ function updateStage16Trolley(dt: number): void {
     if (stage16Ride) { stage16Ride = null; (window as any).stage16TrolleyRiding = false; }
     return;
   }
+  // 2026/12/25 修正(周BN): 村も currentMapMode='stage' のため、迷宮を
+  // 出て村へ入り直すと旧線路の乗車・粒子が村でも進んでいた。
+  // トロッコは迷宮内だけに効かせる(徒歩範囲の村除外と同系統)。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) {
+    if (stage16Ride) { stage16Ride = null; (window as any).stage16TrolleyRiding = false; }
+    return;
+  }
   // 会話・メニュー・戦闘で止まっていた間のキー操作を、復帰フレームで
   // 発車・降車・進路選択の押下として拾わない(長押しの加減速は従来どおり)
   {
@@ -5887,6 +5894,10 @@ function lightStage17SealingTorch(entry: { group: any; z: number; lit: boolean }
 function updateStage17SealingTorches(dt: number = 1 / 60): void {
   if (!stage17SealingTorches.length) return;
   if (currentStageNo !== 17 || currentMapMode !== 'stage') return;
+  // 2026/12/25 修正(周BN): 村も currentMapMode='stage' のため、決戦
+  // ロードを出て村へ入り直すと見えない松明が村で点火し、発酵演出が
+  // 村の霧・色を引いていた。松明は決戦ロード内だけに効かせる。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   const p = (window as any).player;
   if (!p || !p.position) return;
   // 環境時計基準(会話・メニュー・戦闘復帰時に炎の位相が跳ばない)

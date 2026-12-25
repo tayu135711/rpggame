@@ -1427,6 +1427,10 @@ function openNutritionTrialEvent(): void {
       const dir = keyMap[e.key];
       if (dir) { keys.add(dir); e.preventDefault(); return; }
       if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+        // 2026/12/26修正(周BR): E/Enterの押しっぱなし連射で、証拠を調べた
+        // 直後の次のプロンプトまで勝手に実行されていた。決定は1回の
+        // 押下で1回だけにする(Enterは周AAの連射ガード対象だがEは対象外)。
+        if (e.repeat) { e.preventDefault(); return; }
         const btn = promptEl.querySelector<HTMLElement>('[data-nt-action]');
         if (btn) { btn.click(); e.preventDefault(); }
       }
@@ -1435,10 +1439,17 @@ function openNutritionTrialEvent(): void {
       const dir = keyMap[e.key];
       if (dir) keys.delete(dir);
     };
-    const onBlur = () => { keys.clear(); target = null; };
+    const onBlur = () => {
+      keys.clear(); target = null;
+      playerEl.classList.remove('walking');
+    };
+    // 2026/12/26修正(周BR): 非表示の間にキーを離すと keyup を取りこぼし、
+    // 戻ったあとも歩行入力と歩行ポーズが残っていた。blurと同じく落とす。
+    const onVisibility = () => { if (document.visibilityState === 'hidden') onBlur(); };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
     fieldEl.addEventListener('pointerdown', (e) => {
       if ((e.target as HTMLElement).closest('[data-nt-dir]')) return;
       const rect = fieldEl.getBoundingClientRect();
@@ -1466,6 +1477,7 @@ function openNutritionTrialEvent(): void {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   };
 

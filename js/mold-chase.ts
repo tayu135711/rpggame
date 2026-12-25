@@ -109,12 +109,21 @@ function runMoldChase(onDone: (r: MoldChaseResult) => void): void {
     if (k.indexOf('arrow') === 0 || k === ' ') e.preventDefault();
     e.stopImmediatePropagation(); // 後ろの画面(探索)のキー操作を止める
   };
+  // 2026/12/26修正(周BR): 画面を離れている間にキー/指を離すと
+  // keyup/pointerupを取りこぼし、戻ったあとも動き続けていた。
+  const onAway = (): void => {
+    for (const k of Object.keys(keys)) keys[k] = false;
+    ptr = null;
+  };
+  const onVisibility = (): void => { if (document.visibilityState === 'hidden') onAway(); };
   ov.addEventListener('pointerdown', onDown);
   window.addEventListener('pointermove', onMove);
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onKey, true);
+  window.addEventListener('blur', onAway);
+  document.addEventListener('visibilitychange', onVisibility);
 
   const sfxBeep = (f: number, d: number, type: string, gain: number): void => {
     if (typeof beep === 'function') beep(f, d, type as any, gain);
@@ -148,6 +157,8 @@ function runMoldChase(onDone: (r: MoldChaseResult) => void): void {
     window.removeEventListener('pointercancel', onUp);
     window.removeEventListener('keydown', onKey, true);
     window.removeEventListener('keyup', onKey, true);
+    window.removeEventListener('blur', onAway);
+    document.removeEventListener('visibilitychange', onVisibility);
     ov.style.opacity = '0';
     window.setTimeout(() => {
       ov.remove();

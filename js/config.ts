@@ -63,6 +63,38 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 // [input-repeat-guard:end]
 
 /* ---------------------------------------------------------
+   縦持ちゲート中のキーボード遮断 (2026/12/26 周BR)
+   縦持ち案内中は入力を止める遮断は main.ts にあったが、main.ts は
+   コア集合の最後に読み込まれるため、それより前に capture で登録された
+   確認ダイアログ・モーダルのTab循環・引き継ぎダイアログ・あそびかた・
+   図鑑実習・カビ追跡へキー入力が先に届いていた。実測では縦持ち中に
+   Enter を押すと確認ダイアログ(安全側)がそのまま実行され、横に戻した
+   ときには確認が消えていた。遮断は全画面より先に読み込まれる config で
+   登録し、後ろの全リスナーへ届かないようにする(main.ts 側の遮断と
+   焦点の控え/復帰は従来どおり)。判定は main.ts と同じ
+   (orientation: portrait) と、同期済みの body クラス/フラグを見る。
+--------------------------------------------------------- */
+// [portrait-keyboard-block:start]
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  const isPortraitGateActive = (): boolean => {
+    if ((window as any).portraitOrientationBlocked === true) return true;
+    if (typeof document !== 'undefined' && document.body
+      && document.body.classList.contains('portrait-orientation-blocked')) return true;
+    try {
+      return !!(window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
+    } catch (e) { return false; }
+  };
+  const blockPortraitKeyboard = (event: KeyboardEvent) => {
+    if (!isPortraitGateActive()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  window.addEventListener('keydown', blockPortraitKeyboard, true);
+  window.addEventListener('keyup', blockPortraitKeyboard, true);
+}
+// [portrait-keyboard-block:end]
+
+/* ---------------------------------------------------------
    型定義 (2026/08/24 フェーズ2で追加)
    このファイルはクラシックスクリプトのまま(import/export無し)なので、
    ここで定義した interface/type は他ファイルからは暗黙のグローバルとしては
@@ -451,6 +483,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
   }, { passive: true });
   const releasePointerDash = (e: PointerEvent) => { pointerDashPointerIds.delete(e.pointerId); };
   const clearPointerDash = () => { pointerDashPointerIds.clear(); };
+  // 2026/12/26修正(周BR): マウスを窓の外で離して戻ると pointerup を
+  // 取りこぼし、押していないのにダッシュが残っていた(ジョイスティックの
+  // 周AA修正と同系統)。ボタンが離れている移動を見たらその指を落とす。
+  document.addEventListener('pointermove', (e: PointerEvent) => {
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) releasePointerDash(e);
+  }, { passive: true });
   document.addEventListener('pointerup', releasePointerDash, { passive: true });
   document.addEventListener('pointercancel', releasePointerDash, { passive: true });
   window.addEventListener('blur', clearPointerDash);

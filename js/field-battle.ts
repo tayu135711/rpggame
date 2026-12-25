@@ -912,6 +912,17 @@ function fbBuildOverlay(): void {
   };
   stickBase.addEventListener('pointerup', stickEnd);
   stickBase.addEventListener('pointercancel', stickEnd);
+  // 2026/12/26修正(周BR): 画面を離れている間に指を離すと pointerup を
+  // 取りこぼし、戻ったあともスティックが倒れたままになっていた。
+  const stickAway = () => {
+    fbStickPointerId = null;
+    fbHeld.mx = 0; fbHeld.mz = 0;
+    stickKnob.style.transform = 'translate(-50%,-50%)';
+  };
+  window.addEventListener('blur', stickAway);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') stickAway();
+  });
 
   // 右: ボタン群
   const buttons = fbEl('div',

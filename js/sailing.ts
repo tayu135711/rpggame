@@ -1060,6 +1060,18 @@ document.addEventListener('keyup', e => {
     if (sailSalvageEls) sailSalvageEls.hold.classList.remove('is-holding');
   }
 }, true);
+// 2026/12/26修正(周BR): スペース長押し/ボタン長押しのまま画面を離れると
+// keyup/pointerupを取りこぼし、戻ったあとも巻き続けてロープが切れていた。
+// 離れた時点で長押しを解く(押し直せば再開できる)。
+const sailSalvageReleaseHoldOnAway = () => {
+  if (!sailSalvageOpen) return;
+  sailSalvageHolding = false;
+  if (sailSalvageEls) sailSalvageEls.hold.classList.remove('is-holding');
+};
+window.addEventListener('blur', sailSalvageReleaseHoldOnAway);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') sailSalvageReleaseHoldOnAway();
+});
 
 /** 巨大生物の初回遭遇を記録する (初回だけ true) */
 function sailGiantMarkSeen(id: string): boolean {

@@ -539,8 +539,8 @@ console.log('--- ムキムキマンの紹介 ---');
 // ---------- ログインボーナスの「あとで」の再表示 ----------
 console.log('--- ログインボーナスの再表示 ---');
 {
-  check('「あとで」で今日の日付を記録する(loginBonusDismissedDate)',
-    loginBonusSrc.includes('loginBonusDismissedDate = getLoginBonusDate()'));
+  check('「あとで」で開いた日の日付を記録する(loginBonusDismissedDate・周BX)',
+    loginBonusSrc.includes('loginBonusDismissedDate = loginBonusOpenedDate || getLoginBonusDate()'));
   check('同じ日はログインボーナスを出さない',
     loginBonusSrc.includes('if (loginBonusDismissedDate === getLoginBonusDate()) return;'));
   check('「あとで」の日付をセーブしてから閉じる',

@@ -15,6 +15,13 @@ const ONLINE_PRESENT_GRANTED_KEY = 'kuutabi_present_granted_v1';
  * save.ts 側で取り込んで移行する(旧セーブは項目なし=空として読む)。
  */
 let claimedPresentIds: Set<string> = new Set();
+// 2026/12/26修正(周BX): 受け取り通信中のプレゼントID。再描画でボタンが
+// 作り直されるとボタン単位の無効化だけでは同じIDへ並行POSTできていた。
+const onlinePresentClaimingIds = new Set<string>();
+// 2026/12/26修正(周BX): 一覧描画の世代。閉じて開き直したとき等に、古い
+// 応答が新しい一覧を上書きしたり、見ていないお知らせを既読にしたりしない。
+let onlineAnnouncementsRenderGen = 0;
+let onlinePresentsRenderGen = 0;
 // 2026/12/10 追加(みんなと対戦の勝利節目報酬): 受け取り済みの節目(セーブ側の記録)
 let claimedArenaRewardMilestones: Set<number> = new Set();
 
@@ -246,6 +253,7 @@ card.insertBefore(onlineAnnouncementImg(imageUrl), bodyEl);
 }
 
 async function onlineRenderAnnouncements(body: HTMLElement): Promise<void> {
+const renderGen = ++onlineAnnouncementsRenderGen;
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知らせです。'));
 const list = onlineFeatureEl2('div', 'announce-list');
@@ -255,6 +263,16 @@ let result: { status: number; body: any };
 try { result = await onlineApi('GET', '/api/v1/announcements?includeImages=false'); }
 catch { result = { status: 0, body: null }; }
 const items = onlineAnnouncementItems(result);
+// 周BX: 古い描画の応答は捨てる。応答前に画面を閉じていたら、見ていない
+// お知らせを既読にせず、未読バッジだけ実状態に合わせる。
+if (renderGen !== onlineAnnouncementsRenderGen) return;
+if (typeof onlineFeatureEls !== 'undefined' && onlineFeatureEls.announcements && onlineFeatureEls.announcements.hidden) {
+if (result.status === 200 && items) {
+const readNow = onlineLoadJsonSet(ONLINE_READ_KEY);
+onlineUpdateBadges(items.some((item: any) => !readNow.has(String(item.id))));
+}
+return;
+}
 list.textContent = '';
 if (result.status !== 200 || !items) {
 list.append(onlineStateCard('お知らせを取得できませんでした。', { onRetry: () => { void onlineRenderAnnouncements(body); } }));
@@ -432,6 +450,7 @@ void onlineRenderPresents(body);
 }
 
 async function onlineRenderPresents(body: HTMLElement): Promise<void> {
+const renderGen = ++onlinePresentsRenderGen;
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '受け取れるプレゼントの一覧です。'));
 const list = onlineFeatureEl2('div', 'present-list');
@@ -442,6 +461,8 @@ let result: { status: number; body: any };
 try { result = await onlineApi('GET', '/api/v1/presents'); }
 catch { result = { status: 0, body: null }; }
 const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
+// 周BX: 古い描画の応答で新しい一覧を上書きしない(受け取り済みボタン復活防止)
+if (renderGen !== onlinePresentsRenderGen) return;
 list.textContent = '';
 if (result.status !== 200 || !items) {
 list.append(onlineStateCard(result.status === 401
@@ -502,8 +523,10 @@ actions.append(claimBtn);
 card.append(actions);
 list.append(card);
 }
+const hasUnreadAnnouncements = await onlineHasUnreadAnnouncements();
+if (renderGen !== onlinePresentsRenderGen) return; // 周BX: 古い描画でバッジを戻さない
 onlineUpdateBadges(
-await onlineHasUnreadAnnouncements(),
+hasUnreadAnnouncements,
 // 2026/12/14 修正(リリース前点検): カードの期限切れ表示(期限日基準)と
 // バッジ判定(expired フラグだけ)が食い違い、受け取れないのにバッジが
 // 残ることがあった。表示と同じ基準で未受取を数える。
@@ -1332,6 +1355,10 @@ function onlinePresentPayloadForRescue(item: any, resultBody: any): any | null {
 async function onlineClaimPresent(item: any, btn?: HTMLButtonElement): Promise<void> {
 // 通信中はボタンを止めて「受け取り中…」と出す(二重押しの手応えなしを防ぐ)。
 // 付与の仕組み自体は変えない(サーバー側の二重付与防止は従来どおり)。
+// 2026/12/26修正(周BX): 再描画で別ボタンになっても同じIDへ並行POSTしない
+// よう、ID単位でも通信中を記録する(閉じて開き直した場合も含む)。
+const claimId = String(item && item.id);
+if (onlinePresentClaimingIds.has(claimId)) return;
 let restoreBtn: (() => void) | null = null;
 if (btn) {
 if (btn.disabled) return;
@@ -1345,6 +1372,7 @@ btn.removeAttribute('aria-busy');
 btn.textContent = label;
 };
 }
+onlinePresentClaimingIds.add(claimId);
 try {
 const result = await onlineApi('POST', `/api/v1/presents/${item.id}/claim`, {});
 if (result.status === 200) {
@@ -1419,6 +1447,7 @@ showToast('受け取れませんでした。少し待ってから試してね');
 } catch (err) {
 showToast('通信に失敗しました。少し待ってから試してね');
 } finally {
+onlinePresentClaimingIds.delete(claimId);
 if (restoreBtn) restoreBtn();
 }
 }

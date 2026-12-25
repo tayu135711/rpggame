@@ -47,6 +47,10 @@ let loginBonusFinaleTimer: { cancel: () => void } | null = null;
 // 2026/12/03 追加(小バグ): 「あとで」で閉じた日(JSTの日付)。同じ日の再表示を抑える。
 // 受け取った日(loginBonusLastDate)とは別に持つ。セーブにも残す(save.ts)。
 let loginBonusDismissedDate = '';
+// 2026/12/26修正(周BX): モーダルを開いた日(JST)。日付境界をまたいで閉じたとき、
+// 閉じた日を「あとで」の記録にすると翌日の自動表示まで消えてしまうため、
+// 「あとで」の記録は開いた日で付ける。
+let loginBonusOpenedDate = '';
 
 function getLoginBonusDate(): string {
   return new Intl.DateTimeFormat('sv-SE', {
@@ -99,7 +103,10 @@ function closeLoginBonus(): void {
   // 2026/12/03 修正(小バグ): 「あとで」で閉じたら、今日はもう出さない。
   // 以前は受け取った日しか記録せず、閉じるたびに島へ戻るたびまた出ていた。
   // 受け取り済みの日は loginBonusLastDate が今日なので、ここで上書きしても害はない。
-  loginBonusDismissedDate = getLoginBonusDate();
+  // 2026/12/26修正(周BX): 記録するのは閉じた日ではなく開いた日。23:59に開いて
+  // 翌日0:01に「あとで」で閉じると、翌日の分まで自動表示が消えていた。
+  loginBonusDismissedDate = loginBonusOpenedDate || getLoginBonusDate();
+  loginBonusOpenedDate = '';
   if (typeof saveGame === 'function') saveGame(false);
   // 2026/12/06 追加(タイトル作り込み): お知らせキューの次へ進む。
   // メニューから手動で開いた場合はキューと無関係なので、active のときだけ進む。
@@ -290,6 +297,7 @@ function setupLoginBonusModal(viewOnly: boolean): void {
   const modal = document.getElementById('login-bonus-modal');
   if (!modal) return;
   loginBonusOpen = true;
+  loginBonusOpenedDate = getLoginBonusDate(); // 周BX: 「あとで」の記録は開いた日で付ける
   renderLoginBonusCards();
   // ムキムキのタケオのポートレート。店のNPCポートレートと
   // 同じ仕組み(getPortraitIconUrl)で、ムキムキ版タケオの3Dモデルを画像化して載せる。
@@ -374,9 +382,16 @@ let dailyNoticeActive: DailyNoticeKind | null = null;
 let dailyNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
 let dailyNoticeCardLines: string[] = [];
 let dailyNoticeCardMarks: (() => void)[] = [];
+// 2026/12/26修正(周BX): カードの文面を積んだ日(JST)。会話・メニュー待ちの間に
+// 日付境界をまたぐと「きょうは◯◯デー」が翌日に古い文面のまま出て、記録も
+// 前日の日付で付いていた。表示直前に日付が変わっていたら破棄して判定し直す。
+let dailyNoticeCardQueuedDate = '';
 
 function canShowDailyNotice(): boolean {
   if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return false;
+  // 2026/12/26修正(周BX): 島メニューからタイトルへ戻っても islandOverlayOpen は
+  // 立ったままのため、待ちキューがタイトル画面の上で発火し得た。タイトルでは待つ。
+  if (typeof titleScreenOpen !== 'undefined' && titleScreenOpen) return false;
   // 2026/12/10 追加(実機指摘の横展開): 航行中にお知らせカードが割り込むと
   // 操船入力が遮断されるため、島へ戻るまで表示を待つ (キューは保持される)
   if (typeof (window as any).isSailingActive === 'function' && (window as any).isSailingActive()) return false;
@@ -405,6 +420,14 @@ function pumpDailyNoticeQueue(): void {
   const kind = dailyNoticeQueue.shift()!;
   dailyNoticeActive = kind;
   if (kind === 'login-bonus') {
+    // 2026/12/26修正(周BX): 積んだ後にセーブが替わった場合(タイトル→はじめから等)に
+    // checkLoginBonus の入口条件(チュートリアル完了・「あとで」記録)を素通りしない
+    // よう、表示直前に再判定する。条件を満たさなければ捨て、次の島到着で判定し直す。
+    if (typeof storyFlags === 'undefined' || !storyFlags.seenTakeoIslandTutorial
+      || loginBonusDismissedDate === getLoginBonusDate()) {
+      finishDailyNotice('login-bonus');
+      return;
+    }
     openLoginBonus();
     // openLoginBonus が開かなかった場合(受け取り済み等)は次へ進む
     if (!loginBonusOpen) finishDailyNotice('login-bonus');
@@ -435,6 +458,7 @@ function finishDailyNotice(kind: DailyNoticeKind): void {
 
 /** 今日のお知らせカードへ1行分の素材を積む。markShown は表示した瞬間に呼ぶ。 */
 function queueDailyNoticeCardLine(html: string, markShown?: () => void): void {
+  if (dailyNoticeCardLines.length === 0) dailyNoticeCardQueuedDate = getLoginBonusDate();
   dailyNoticeCardLines.push(html);
   if (markShown) dailyNoticeCardMarks.push(markShown);
   enqueueDailyNotice('daily-card');
@@ -443,11 +467,38 @@ function queueDailyNoticeCardLine(html: string, markShown?: () => void): void {
 function showDailyNoticeCard(): void {
   const modal = document.getElementById('daily-notice-modal');
   const body = document.getElementById('daily-notice-body');
+  // 2026/12/26修正(周BX): 積んだ日と表示する日が違う文面は出さない(曜日案内の
+  // 古い文面・前日付の記録防止)。破棄したうえで今日の分を判定し直す。
+  if (dailyNoticeCardQueuedDate !== '' && dailyNoticeCardQueuedDate !== getLoginBonusDate()) {
+    dailyNoticeCardLines = [];
+    dailyNoticeCardMarks = [];
+    dailyNoticeCardQueuedDate = '';
+    finishDailyNotice('daily-card');
+    if (typeof (window as any).checkEventWeekdayNotice === 'function') (window as any).checkEventWeekdayNotice();
+    return;
+  }
   if (!modal || !body || dailyNoticeCardLines.length === 0) {
     dailyNoticeCardLines = [];
     dailyNoticeCardMarks = [];
+    dailyNoticeCardQueuedDate = '';
     finishDailyNotice('daily-card');
     return;
+  }
+  // 2026/12/26修正(周BX): 積んだ後にセーブが替わると、前のセーブで解放済みの
+  // イベント名が未解放のセーブへ漏れ、記録もそちらへ付いていた。表示直前に
+  // 現在のセーブで文面を判定し直し、出せなければ捨てる(文面が変われば差し替える)。
+  if (typeof (window as any).getEventWeekdayNoticeText === 'function') {
+    const currentText = (window as any).getEventWeekdayNoticeText() as string | null;
+    if (!currentText) {
+      dailyNoticeCardLines = [];
+      dailyNoticeCardMarks = [];
+      dailyNoticeCardQueuedDate = '';
+      finishDailyNotice('daily-card');
+      return;
+    }
+    if (dailyNoticeCardLines.length === 1 && dailyNoticeCardLines[0] !== currentText) {
+      dailyNoticeCardLines = [currentText];
+    }
   }
   body.innerHTML = dailyNoticeCardLines
     .map(line => `<div class="daily-notice-item">${line}</div>`)
@@ -461,6 +512,7 @@ function showDailyNoticeCard(): void {
   const marks = dailyNoticeCardMarks;
   dailyNoticeCardLines = [];
   dailyNoticeCardMarks = [];
+  dailyNoticeCardQueuedDate = '';
   marks.forEach(mark => { try { mark(); } catch (e) { /* 記録に失敗してもカードは出す */ } });
 }
 

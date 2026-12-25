@@ -2620,7 +2620,20 @@ function animate() {
       playerAngle = player.rotation.y;
       window.playerAngle = playerAngle;
     }
-    const hasMovement = movingInput || Math.hypot(driftX, driftZ) > 0.01;
+    // 2026/12/25 修正(周AN): ゼリー/濡れ/氷床の滑りは入力を離しても
+    // 床を出るか壁に当たるまで続ける。移動ロック(トロッコ・宝箱演出・
+    // 回復・落下・突進イベント)中は従来どおり止める。
+    const fieldMoveLocked = !!((window as any).fieldEventLock
+      || (window as any).stage16TrolleyRiding
+      || (window as any).surprisePitfallFalling
+      || (player && player.userData && (player.userData.chestOpenAnim
+        || player.userData.fieldHealMotionUntil > performance.now())));
+    const jellySliding = !fieldMoveLocked && !!player
+      && typeof (window as any).isJellySliding === 'function'
+      && (window as any).isJellySliding(player.position.x, player.position.z);
+    let slideFacingX = 0;
+    let slideFacingZ = 0;
+    const hasMovement = movingInput || jellySliding || Math.hypot(driftX, driftZ) > 0.01;
     if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
@@ -2676,6 +2689,13 @@ function animate() {
       if (typeof (window as any).getJellySlideVelocity === 'function') {
         const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ, dt);
         velX = jellyVel.x; velZ = jellyVel.z;
+        // 滑り中は入力方向ではなく滑る向きを向く(逆入力で後ろ向きに
+        // 滑り、止まったあとも逆を向いたままになっていた)
+        if (typeof (window as any).isJellySliding === 'function'
+          && (window as any).isJellySliding(player.position.x, player.position.z)) {
+          slideFacingX = velX;
+          slideFacingZ = velZ;
+        }
       }
       // わな・ギミックのノックバックは driftX/driftZ 側で加算済み
       const moveX = velX * dt;
@@ -2732,8 +2752,10 @@ function animate() {
       nz = player.position.z;
       // 2026/12/12 追加(詰み防止): めり込み状態で入力しても動けない場合の脱出救済
       recoverFieldWedgeIfNeeded(dt, movingInput, Math.hypot(nx - prevX, nz - prevZ));
-      if (movingInput) {
-        const targetAngle = Math.atan2(dx, dz);
+      if (movingInput || slideFacingX !== 0 || slideFacingZ !== 0) {
+        const targetAngle = (slideFacingX !== 0 || slideFacingZ !== 0)
+          ? Math.atan2(slideFacingX, slideFacingZ)
+          : Math.atan2(dx, dz);
         let angleDelta = targetAngle - playerAngle;
         while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
         while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
@@ -2756,7 +2778,16 @@ function animate() {
     // 2026/12/12 追加(詰み不具合4): 入力が無くても、動く壁などが
     // 食い込んできた場合は押し出して解消する(立てる場所では何もしない)
     if (!hasMovement) depenetrateFieldPosition();
-    updateWalkAnimation(player, dt, Math.hypot(dx * PLAYER_SPEED + driftX, dz * PLAYER_SPEED + driftZ) > 0.05);
+    // 滑り・チョコ川・ベルトで運ばれている間も待機姿勢のまま滑らない
+    // (運搬はこの後の更新で位置が動く。壁で止まれば実変位判定で待機へ戻る)
+    const carriedByFlow = !!player && !fieldMoveLocked && (
+      jellySliding || slideFacingX !== 0 || slideFacingZ !== 0
+      || (typeof (window as any).getChocoRiverDriftAt === 'function'
+        && !!(window as any).getChocoRiverDriftAt(player.position.x, player.position.z))
+      || (typeof (window as any).getStage6BeltDriftAt === 'function'
+        && !!(window as any).getStage6BeltDriftAt(player.position.x, player.position.z)));
+    updateWalkAnimation(player, dt, carriedByFlow
+      || Math.hypot(dx * PLAYER_SPEED + driftX, dz * PLAYER_SPEED + driftZ) > 0.05);
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(player, performance.now());
     if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(player, camera);
     updateFieldFollowers(dt);
@@ -3674,7 +3705,15 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
   // 突進イベントの敵は、戦闘が始まった時点で突進を終え、入力ロックも解く。
   if (e?.eventStoryKey) {
     enemies.forEach((fe: any) => {
-      if (fe && fe.eventStoryKey === e.eventStoryKey) fe.chargeToPlayer = false;
+      if (fe && fe.eventStoryKey === e.eventStoryKey) {
+        fe.chargeToPlayer = false;
+        // 2026/12/25 修正(周AN): 戦闘にならなかった同行敵も突進終了後の
+        // 姿勢に戻す。「！」を残すと逃げた後も追われているように見えた。
+        if (fe !== e) {
+          fe.alertMarkerOn = false;
+          fe.wasChasing = false;
+        }
+      }
     });
   }
   if ((window as any).fieldEventLock) (window as any).fieldEventLock = false;
@@ -3821,7 +3860,11 @@ const enemyLabelProjV = typeof THREE !== 'undefined' ? new THREE.Vector3() : nul
  * 変わったときだけ再判定する(毎フレーム全敵に重い判定をしない)。
  * 迷宮の外(島・船など)では従来の壁AABB判定にフォールバックする。
  */
-function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } | null): boolean {
+function isEnemyVisibleFromPlayer(
+  e: any,
+  playerCell: { r: number; c: number } | null,
+  dynamicWallRects?: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>,
+): boolean {
   const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
   const inMaze = typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
     && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage) && !!grid && !!playerCell;
@@ -3839,7 +3882,23 @@ function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } |
       e.__losKey = losKey;
       e.__losClear = (window as any).mazeGridLineOfSightClear(grid, cols, rows, pc.r, pc.c, ec.r, ec.c);
     }
-    return !!e.__losClear;
+    if (!e.__losClear) return false;
+    // 2026/12/25 修正(周AN): グリッドの辺が開いていても、スイッチゲート・
+    // 壁ミミック・動くチョコ壁など後付けの壁で塞がれている場合は壁越し。
+    // ミニマップが壁として描く矩形一覧を共用し、表示と一致させる
+    // (開閉で変わるためセル単位のキャッシュには入れず毎回見る)。
+    if (dynamicWallRects && dynamicWallRects.length
+      && typeof player !== 'undefined' && player
+      && typeof lineIntersectsAABB === 'function') {
+      for (const rect of dynamicWallRects) {
+        if (lineIntersectsAABB(
+          player.position.x, player.position.z,
+          e.mesh.position.x, e.mesh.position.z,
+          rect.minX, rect.maxX, rect.minZ, rect.maxZ,
+        )) return false;
+      }
+    }
+    return true;
   }
   if (typeof isLineOfSightClear === 'function' && typeof player !== 'undefined' && player) {
     return isLineOfSightClear(player.position.x, player.position.z, e.mesh.position.x, e.mesh.position.z);
@@ -3872,6 +3931,8 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
   // プレイヤーのセルは1回だけ求め、敵ごとの視線判定はセル変化時のみ行う。
   const playerCell = (typeof player !== 'undefined' && player && typeof worldToCell === 'function')
     ? worldToCell(player.position.x, player.position.z) : null;
+  const dynamicWallRects = (typeof (window as any).minimapGateWallRects === 'function')
+    ? (window as any).minimapGateWallRects() : [];
 
   let shown = 0;
   for (const e of enemies) {
@@ -3880,7 +3941,7 @@ function updateEnemyLevelLabels(dt: number = 0.016) {
     if ((!e.alive || !e.mesh) && !(typeof e.__labelFade01 === 'number' && e.__labelFade01 > 0)) continue;
     let wantLabel = false;
     if (e.alive && e.mesh) {
-      const losClear = isEnemyVisibleFromPlayer(e, playerCell);
+      const losClear = isEnemyVisibleFromPlayer(e, playerCell, dynamicWallRects);
       const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
         ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
         : losClear;

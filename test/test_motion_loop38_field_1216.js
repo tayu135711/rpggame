@@ -55,7 +55,7 @@ const mazeRender = read('js/maze-render.ts');
   const labels = main.slice(main.indexOf('function updateEnemyLevelLabels'),
     main.indexOf('function pushEnemyAway'));
   check('1b 表示判定は従来どおり即時(視線・表示希望・カメラ前方)',
-    labels.includes('isEnemyVisibleFromPlayer(e, playerCell)')
+    labels.includes('isEnemyVisibleFromPlayer(e, playerCell, dynamicWallRects)')
     && labels.includes('shouldShowEnemyFieldLabel')
     && labels.includes('if (v.z <= 1)'));
   check('1c 消える側は最後の位置・文言で薄め、文言と色分けは不変',

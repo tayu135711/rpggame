@@ -645,6 +645,7 @@ function decorationBlocksLane(radius: number, x: number, z: number, islandRadius
 }
 
 function canMoveDecorationTo(target: { id: string; radius: number }, x: number, z: number): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(target.radius)) return false;
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   const isBoundaryRock = target.id.startsWith('boundary-rock-');
   if (!isBoundaryRock && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return false;
@@ -659,6 +660,12 @@ function canMoveDecorationTo(target: { id: string; radius: number }, x: number, 
 
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
+
+  // 2026/12/25 修正(周AR): じゆう配置側(canPlaceFreeDecorationAt)は
+  // 可動飾りとの重なりを避けるのに、逆向き(可動飾りをじゆう配置の上へ
+  // 動かす)は素通りで、噴水等が置いた家具に重なって置けていた。
+  if (freeDecorations.some(rec => Math.hypot(x - rec.x, z - rec.z)
+      < target.radius + (DECORATION_OBSTACLE_RADII[rec.itemKey] || 0.72) + 0.2)) return false;
 
   if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return false;
 
@@ -1750,6 +1757,7 @@ function getFreeDecorationPlacementIssue(radius: number, x: number, z: number, i
 }
 
 function getMovablePlacementIssue(target: { id: string; radius: number }, x: number, z: number): string {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(target.radius)) return `置ける場所を${decorationTapVerb()}してね`;
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   if (!target.id.startsWith('boundary-rock-') && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return '島の外には置けないよ';
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
@@ -1759,6 +1767,10 @@ function getMovablePlacementIssue(target: { id: string; radius: number }, x: num
   if (lane === 'fishing') return '釣り場への道をふさいでしまうよ';
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return 'ほかの飾りと重なってしまうよ';
+  // 2026/12/25 修正(周AR): canMoveDecorationTo と同じく、じゆう配置との
+  // 重なりも理由として出す(判定と表示を一致させる)。
+  if (freeDecorations.some(rec => Math.hypot(x - rec.x, z - rec.z)
+      < target.radius + (DECORATION_OBSTACLE_RADII[rec.itemKey] || 0.72) + 0.2)) return 'ほかの飾りと重なってしまうよ';
   if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return 'スポットの近くには置けないよ';
   return 'この場所には置けないよ';
 }
@@ -2449,6 +2461,14 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     if (typeof showToast === 'function') showToast('まだ 解放されていないスポットだよ');
     return;
   }
+  // 2026/12/25 修正(周AR): 置いてあるスポットへの上書きを止める。
+  // UIの判定(evaluateDecorationPlacement)は占有を弾くが、ここを通ると
+  // 前の家具が在庫へ戻らず消え、古いメッシュも残っていた
+  // (moveDecorationToSlot / convertFreeDecorationToSlot と同じ占有判定)。
+  if (placedDecorations[slotId]) {
+    if (typeof showToast === 'function') showToast('このスポットにはもう置いてあるよ');
+    return;
+  }
 
   decorationInventory[itemKey] = (decorationInventory[itemKey] || 0) - 1;
   placedDecorations[slotId] = itemKey;
@@ -2468,7 +2488,10 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     : buildDecorationMesh(itemDef, `slot:${slotId}`);
   mesh.position.set(slot.x, 0, slot.z);
   mesh.visible = true; // プレビュー中に隠していた場合に備えて明示的に戻す
-  mesh.rotation.y = (typeof rotationOverride === 'number') ? rotationOverride : Math.atan2(-slot.x, -slot.z);
+  // 2026/12/25 修正(周AR): 向きの保存側と同じく有限値だけ受ける
+  // (NaN を渡すと保存は消えるのに見た目だけ NaN 回転で消えていた)。
+  mesh.rotation.y = (typeof rotationOverride === 'number' && Number.isFinite(rotationOverride))
+    ? rotationOverride : Math.atan2(-slot.x, -slot.z);
   islandScene.add(mesh);
   decorationPlacedMeshes[slotId] = mesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {

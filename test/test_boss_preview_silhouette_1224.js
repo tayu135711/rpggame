@@ -61,7 +61,7 @@ check('ステージ別の目印を左右奥に置く', fn.includes('sideSpots') 
   && fn.includes('addTree') && fn.includes('addTower') && fn.includes('addHouse'));
 check('目印は中央(|x|<2.6)を空ける', fn.includes('[-3.55, -2.9, 1.15], [3.55, -2.9, 1.15]'));
 check('地面の模様と飛び石は左右だけ', fn.includes('patchMat') && fn.includes('[-1.62, 1.62]'));
-check('接地の楕円影がある', fn.includes('blob.scale.set(1, 0.62, 1)') && fn.includes('opacity: 0.28'));
+check('接地の楕円影がある', fn.includes('blob.scale.set(1, 0.62, 1)') && fn.includes('opacity: 0.14'));
 check('シルエットが霧を受けて奥行きになじむ', fn.includes('fog: true,'));
 check('シルエット材質が骨変形を引き継ぐ(構えが描かれる)', fn.includes('skinning: !!(mat && mat.skinning)'));
 check('素材未到着の仮姿をキャッシュに固定しない', fn.includes('if (!hasAssetFallback) stageDioramaUrlCache[cacheKey]'));

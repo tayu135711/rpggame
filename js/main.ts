@@ -2418,6 +2418,10 @@ function animate() {
   // 新しい押下なしで開いていた。探索以外ではキー状態だけ同期する。
   if (!fieldVisualActive) {
     chestInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+    // 周BY: スイッチ・栄養の扉・ひび割れ・ステージ秘密・隠し壁も同じく同期する
+    const mazeKeyDown = !!(keys['z'] || keys['enter']);
+    if (typeof (window as any).syncMazeInteractKeyState === 'function') (window as any).syncMazeInteractKeyState(mazeKeyDown);
+    if (typeof (window as any).syncHiddenRoomInteractKeyState === 'function') (window as any).syncHiddenRoomInteractKeyState(mazeKeyDown);
   }
   const fieldVisualDt = fieldVisualActive ? dt : 0;
   if (typeof (window as any).updateStage14Fridge === 'function') (window as any).updateStage14Fridge(dt, fieldVisualDt);
@@ -3372,7 +3376,11 @@ function animate() {
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
       // 2026/12/03 追加(dj): 落とし穴で落下中はエンカウントしない(落下の遷移を壊さないため)
       // 2026/12/13 追加: 壁ミミックの溜め(chaseStartAt)中は接触しても戦闘にならない
+      // 2026/12/26修正(周BY): 宝箱の開封モーション中に敵が接触すると、報酬会話が
+      // 戦闘画面に重なっていた(ミミックは記録だけ残って消える経路もあった)。
+      // モーションが終わるまでエンカウントを待つ(敵はその場に残るので戦闘自体は起きる)。
       if (distToPlayer < ENCOUNTER_DIST && performance.now() > encounterGraceUntil && !(window as any).surprisePitfallFalling
+        && !(player.userData && player.userData.chestOpenAnim)
         && !(window as any).stage16TrolleyRiding
         && !(typeof e.chaseStartAt === 'number' && performance.now() < e.chaseStartAt)) {
         // 2026/10/07 追加: 敵の背後から接触した場合に「先制こうげきチャンス！」

@@ -2111,7 +2111,7 @@ const _toastQueue: Array<{ msg: string; opts: ToastOptions }> = [];
 let _toastShownAt = 0;
 function showToast(msg: string, opts: ToastOptions = {}): void {
   const nowMs = Date.now();
-  if (!opts.suspense && _toastShownAt && nowMs - _toastShownAt < 50 && _toastQueue.length < 5) {
+  if (!opts.suspense && /(解放|節目|手に入れた|コンプリート|新しい道|描けるようになった|宝箱が出現|ダイヤ)/.test(msg) && _toastShownAt && nowMs - _toastShownAt < 900 && _toastQueue.length < 5) {
     _toastQueue.push({ msg, opts });
     return;
   }

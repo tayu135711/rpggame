@@ -4146,7 +4146,9 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
   const total = poseMs + stagger * (models.length - 1) + 120;
   const start = battleNow();
   models.forEach((m: any, i: number) => {
-    m.userData.victoryAnim = { start, delay: i * stagger, i };
+    // loop16: かばう戻り途中の残留を消し、開始位置から定位置へ寄せる
+    delete m.userData.coverAnim; delete m.userData.counterAnim; delete m.userData.hitAnim;
+    m.userData.victoryAnim = { start, delay: i * stagger, i, fromX: m.position.x, fromZ: m.position.z };
   });
   // loop46: きらめきだけ実時間タイマー(280+i*stagger)で、ポーズ本体の
   // 仮想時計(battleNow、基準0.75×倍速)とずれていた。1倍速では跳び開始
@@ -4598,6 +4600,8 @@ window.showEvolutionModal = showEvolutionModal;
 /** 戦闘が終わったとき、探索していた場所のBGMに戻す (2026/07/26 追加) */
 function resumeExplorationBgm(): void {
   if (typeof window.playBgm !== 'function') return;
+  // loop16: ボス勝利直後は stageClear を上書きせず、ボス曲へ戻さない
+  if ((window as any).__bossVictoryBgmHold) { (window as any).__bossVictoryBgmHold = false; return; }
   if (currentMapMode === 'bossArena') {
     // 2026/12/17 修正: おこげ龍のアリーナでは、戦闘後に通常ボス曲へ戻さず
     // 赤いゲート入場時からのどす黒い曲を続ける。

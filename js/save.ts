@@ -2004,9 +2004,9 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/03 修正(第1周B): 壊れた要素(null・番号無し)が1つあるだけで
     // sd.no の参照が投げてロード全体が失敗していた。壊れた要素は読み飛ばす。
     if (!sd || typeof sd !== 'object' || typeof sd.no !== 'number') return;
-    const st = STAGES.find(s => s.no === sd.no);
     // 2026/12/26 修正(周CA): 型違いの unlocked(文字列 "false"・数値1)で
     // 未解放ステージが開かないよう、真偽値 true のときだけ解放する
+    const st = STAGES.find(s => s.no === sd.no);
     if (st) st.unlocked = sd.unlocked === true;
   });
   // 2026/12/15 修正(セーブ夜間点検): 全ステージ未解放のセーブでは出発先が無くなるため、

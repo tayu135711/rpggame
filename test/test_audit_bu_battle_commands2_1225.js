@@ -3,7 +3,9 @@
 //  1. とくぎ対象選択「えらぶ」の二重押しで同じキャラの行動が2件積まれ、
 //     次のキャラの番を飛ばしていた(queueActionに二重登録ガードが無かった)。
 //  2. コマンド確定直後はボタンが次のキャラ用に有効化されるため、
-//     二重押し・決定キー長押しの2回目が次のキャラの同じコマンドになっていた。
+//     二重押し(detail>=2)・決定キー長押し(repeat)の2回目が次のキャラの
+//     同じコマンドになっていた。時間ガードは素早い通常入力と自動検証の
+//     連打まで塞いだため、detail/repeat の精密ガードにした。
 //  3. とくぎ「つかう」はパネルが閉じていても確定でき、残留ボタンの
 //     Enter連打で次のキャラのとくぎまで確定していた(周BO道具確定の同系統)。
 // 数値・判定・報酬・解放条件・セーブ形式は変えない(入力ガードのみ)。
@@ -33,14 +35,11 @@ function check(name, ok, detail) {
 function setupQueue() {
   const pendingActions = [];
   const queuedFighters = [];
-  let nowMs = 100000;
   let nextCalls = 0;
   const ctx = {
     console,
     pendingActions,
     queuedFighters,
-    lastPlayerCommandQueuedAt: -1000,
-    performance: { now: () => nowMs },
     isFoodPoisonBattleActive: () => false,
     setActionButtons: () => {},
     nextActor: () => { nextCalls++; },
@@ -53,7 +52,6 @@ function setupQueue() {
   const queueAction = loadActualFunction('js/battle-ui.ts', 'queueAction', ctx).invoke;
   return {
     queueAction, pendingActions, queuedFighters,
-    advance: (ms) => { nowMs += ms; },
     nextCalls: () => nextCalls,
   };
 }
@@ -64,7 +62,6 @@ function setupQueue() {
   // 同じキャラの二重登録(対象選択の二重押し再現)
   let s = setupQueue();
   s.queueAction(A, () => {});
-  s.advance(1000);
   let refunded = 0;
   s.queueAction(A, () => {}, { refund: () => { refunded++; } });
   check('同じキャラは1ラウンドに1件だけ積まれる', s.pendingActions.length === 1
@@ -72,36 +69,23 @@ function setupQueue() {
     `pending=${s.pendingActions.length} next=${s.nextCalls()}`);
   check('二重登録を弾いたとき消費済みは返却される', refunded === 1);
 
-  // 二重押し: A確定直後のB確定は受け付けない(次のキャラの行動を奪わない)
+  // 二重押しの2回目(detail>=2)と決定キー長押し(repeat)は入口で止める。
+  // queueAction自体に時間ガードは入れない(素早い通常入力を塞がない)。
   s = setupQueue();
   s.queueAction(A, () => {});
-  s.advance(80);
-  refunded = 0;
-  s.queueAction(B, () => {}, { refund: () => { refunded++; } });
-  check('確定直後(80ms)の次のキャラ確定は受け付けない',
-    s.pendingActions.length === 1 && s.queuedFighters[0] === A && refunded === 1,
-    `pending=${s.pendingActions.length}`);
+  s.queueAction(B, () => {});
+  check('素早い通常の確定は妨げない(時間ガードなし)', s.pendingActions.length === 2);
+  check('二重押し(detail>=2)はコマンド列とパネルのボタンだけ止める',
+    battleUi.includes('if (event.detail < 2 || !battleState) return;')
+    && battleUi.includes("'btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-capture'")
+    && battleUi.includes("button.closest('#skill-panel') || button.closest('#item-panel')"));
 
-  // 長押し連打: 弾いた試行でも窓が延び、連打が続く間は入らない
-  s.advance(200);
-  s.queueAction(B, () => {});
-  s.advance(200);
-  s.queueAction(B, () => {});
-  check('連打が続く間は次のキャラ確定が入らない', s.pendingActions.length === 1);
-  s.advance(300);
-  s.queueAction(B, () => {});
-  check('連打が止んでから押せば次のキャラも確定できる',
-    s.pendingActions.length === 2 && s.queuedFighters[1] === B);
-
-  // 自動行動(ゲスト・こんらん・ため発動)は連打ガード対象外
+  // 自動行動(ゲスト・こんらん・ため発動)も積まれる
   s = setupQueue();
   s.queueAction(A, () => {});
   s.queueAction(B, () => {}, { auto: true });
-  check('自動行動は確定直後でも積まれる', s.pendingActions.length === 2);
+  check('自動行動も積まれる', s.pendingActions.length === 2);
 
-  // 「もどる」・ラウンド開始でガードを解く(選び直しを塞がない)
-  check('もどる/ラウンド開始で連打ガードを解く',
-    (battleUi.match(/lastPlayerCommandQueuedAt = -1000;/g) || []).length >= 3);
   // 決定キー長押しの repeat は戦闘ボタンだけ止める
   check('決定キー長押し(repeat)は戦闘ボタンを再起動しない',
     battleUi.includes("if (!event.repeat || !battleState) return;")

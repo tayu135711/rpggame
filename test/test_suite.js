@@ -866,8 +866,12 @@ test('executeBossUltimateSkill(仲間の必殺技)は引き続きtriggerSkillCut
 
 test('unlockNextStageAndSave: どうぐや解放通知がnextStage.no===3(ステージ2クリア時)で発火する', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
-  const fnMatch = src.match(/function unlockNextStageAndSave[\s\S]*?\n}\n/);
-  assert.ok(fnMatch, 'unlockNextStageAndSave関数が見つかること');
+  // 周BK: 記録の確定(commitStageClearRecords)と表示(presentStageClear)に分割したため、
+  // 解放通知は表示側で確認する。unlockNextStageAndSave は両方を呼ぶ入口として残る。
+  assert.ok(/function unlockNextStageAndSave[\s\S]*?commitStageClearRecords\(\);[\s\S]*?presentStageClear\(\);/.test(src),
+    'unlockNextStageAndSaveが確定と表示の両方を呼ぶこと');
+  const fnMatch = src.match(/function presentStageClear[\s\S]*?\n}\n/);
+  assert.ok(fnMatch, 'presentStageClear関数が見つかること');
   assert.ok(fnMatch[0].includes("nextStage.no === 3 && typeof window.isItemShopUnlocked"),
     'どうぐや解放通知がnextStage.no===3で判定されていること(===2は誤り)');
 });
@@ -2293,7 +2297,7 @@ test('捕獲した個体は戦闘中は保留にし、パーティ/ボックス�
   const cap = cmd.slice(cmd.indexOf('async function executeCapture'), cmd.indexOf('let pendingRecruits'));
   assert.ok(cap.includes('pendingRecruits.push('), '捕獲時に保留へ入れていない');
   assert.ok(!/partyList\.push\(captured\)|boxList\.push\(captured\)/.test(cap), '捕獲した瞬間にパーティ/ボックスへ入れている');
-  const end = ui.slice(ui.indexOf('function endBattle'), ui.indexOf('function endBattle') + 4000);
+  const end = ui.slice(ui.indexOf('function endBattle'), ui.indexOf('function endBattle') + 6000); // 周BK: 冒頭の片付け追加で範囲を広げた
   assert.ok(end.includes('flushPendingRecruits()'), 'endBattleで加えていない');
   assert.strictEqual((ui.match(/flushPendingRecruits\(\);/g) || []).length, 2, 'endBattleと戦闘開始の2か所で呼ぶ');
 });

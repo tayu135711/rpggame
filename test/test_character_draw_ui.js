@@ -65,6 +65,39 @@ const checks = [
     && draw.includes('analyzeAllyCanvas(canvas).totalInk < ALLY_DRAW_MIN_INK_SAMPLES')],
   ['スマホ横持ちで筆が7列に収まる', css.includes('grid-template-columns: repeat(7, minmax(0, 1fr))')],
 ];
+
+// Geminiへ送る絵は対辺256px以下。maxSideが将来変わったら気づけるよう、
+// 実関数を取り出して大きな絵・小さい絵の両方で寸法を固定する。
+{
+  const fnMatch = draw.match(/function buildDrawnAllyAiImageDataUrl[\s\S]*?\n\}/);
+  let aiImageSizeOk = false;
+  let aiImageDetail = '関数が見つからない';
+  if (fnMatch) {
+    const fnSrc = fnMatch[0].replace(
+      'function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null',
+      'function buildDrawnAllyAiImageDataUrl(cropped)');
+    const makeCanvas = (width, height) => ({
+      width, height,
+      getContext: () => ({ drawImage: () => {} }),
+      toDataURL: function () { return `data:image/png;${this.width}x${this.height}`; },
+    });
+    const documentMock = { createElement: () => makeCanvas(0, 0) };
+    const build = new Function('document', `${fnSrc}; return buildDrawnAllyAiImageDataUrl;`)(documentMock);
+    const cases = [
+      [1024, 512, 'data:image/png;256x128'],
+      [512, 1024, 'data:image/png;128x256'],
+      [200, 100, 'data:image/png;200x100'],
+      [256, 256, 'data:image/png;256x256'],
+    ];
+    const results = cases.map(([w, h]) => build(makeCanvas(w, h)));
+    aiImageSizeOk = cases.every(([, , expected], i) => results[i] === expected)
+      && draw.includes('const maxSide = 256;');
+    aiImageDetail = results.join(', ');
+  }
+  checks.push(['AIへ送る絵は対辺256px以下に縮小される', aiImageSizeOk]);
+  if (!aiImageSizeOk) console.error(`  AI画像寸法の実測: ${aiImageDetail}`);
+}
+
 let failed = 0;
 for (const [label, ok] of checks) {
   if (ok) console.log(`  [PASS] ${label}`);

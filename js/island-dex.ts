@@ -4798,8 +4798,15 @@ function closeDex3DViewer() {
 window.openMonster3DViewer = function(idx: number, isEvolved: boolean) {
   const type = ENEMY_TYPES[idx];
   if (!type) return;
-  const name = isEvolved && type.evolvedName ? type.evolvedName : type.name;
-  const buildFn = (isEvolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
+  // 2026/12/26修正(周CH): 入口のガードを詳細側とそろえる。未捕獲では
+  // 実名・姿を出さず、進化形は捕獲済み+進化見済みのときだけ出す
+  // (従来は入口にガードが無く、詳細の伏せ表示と食い違っていた)。
+  const caught = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
+  if (!caught.has(type.name)) return;
+  const evolvedSeen = (typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : new Set();
+  const useEvolved = !!isEvolved && evolvedSeen.has(type.name);
+  const name = useEvolved && type.evolvedName ? type.evolvedName : type.name;
+  const buildFn = (useEvolved && type.evolvedBuild) ? type.evolvedBuild : type.build;
   openDex3DViewer({
     name: name || '',
     element: (type.element as ElementKey) || 'nature',
@@ -4818,6 +4825,8 @@ window.openTakeo3DViewer = function() {
 };
 
 window.openSweetPotato3DViewer = function() {
+  // 2026/12/26修正(周CH): 加入前は開かない(詳細側 openSweetPotatoDexDetail と同じガード)
+  if (typeof storyFlags === 'undefined' || !storyFlags.sweetPotatoJoined) return;
   const profile = (typeof ALLY_DEX_PROFILES !== 'undefined') ? ALLY_DEX_PROFILES['桜餅'] : null;
   openDex3DViewer({
     name: profile ? profile.name : '桜餅',

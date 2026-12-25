@@ -7402,8 +7402,17 @@ function sailUpdatePromptButton(key: string | null): void {
   if (btn.textContent !== label) btn.textContent = label;
 }
 
+/** 釣果カットイン (つれた！) が表示中か (2026/12/26追加・周BW) */
+function sailFishCatchModalOpen(): boolean {
+  return typeof document !== 'undefined'
+    && document.getElementById('fish-catch-modal')?.style.display === 'flex';
+}
+
 function sailMaybeShowPrompt(): void {
   if (sailTurtleWalkActive) return; // 甲羅の島を歩いている間は船の確認を出さない (歩行側がボタンを管理)
+  // 2026/12/26修正(周BW): 釣果カットイン表示中は案内を重ねない。
+  // 呼び出し側の blocked 判定 (isIslandMenuOpen 経由) 頼みにせず入口でも止める。
+  if (sailFishCatchModalOpen()) { sailUpdatePromptButton(null); return; }
   if (sailChartOpen) { sailUpdatePromptButton(null); return; } // 海図を開いている間は上陸確認を重ねない
   if (sailTransitioning) { sailUpdatePromptButton(null); return; }
   if (seaFishState !== 'idle') { sailUpdatePromptButton(null); return; } // 釣りの最中は他の確認を出さない
@@ -7463,6 +7472,9 @@ function sailMaybeShowPrompt(): void {
 function sailOpenPromptFromButton(): void {
   if (sailTurtleWalkActive) { sailTurtleReboard(); return; }
   if (!sailingActive || sailTransitioning || sailChartOpen) return;
+  // 2026/12/26修正(周BW): 釣果カットイン表示中は、閉じる決定キーや
+  // 焦点の残った案内ボタンから次の釣り・上陸確認を始めない。
+  if (sailFishCatchModalOpen()) return;
   if (seaFishState !== 'idle' || sailSalvageOpen) return;
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
@@ -7859,6 +7871,13 @@ function sailCancelSeaFishing(): void {
   if (seaFishAnim) {
     sailDisposeObject(seaFishAnim.fish);
     seaFishAnim = null;
+    // 2026/12/26修正(周BW): 魚が跳ねる演出の途中で帰港・戦闘・遷移に
+    // 中断されると結果ダイアログが出ず、レシピ通知の待ち行列が次の
+    // 釣果を閉じるまで残っていた。島側 (cancelFishingAnims) と同じく
+    // 中断時に通知を出して片付ける (魚自体は在庫・セーブ済み)。
+    if (typeof (window as any).flushFishRecipeNotices === 'function') {
+      (window as any).flushFishRecipeNotices();
+    }
   }
   // 中断は場面遷移を伴うため、釣りカメラの寄りも残さない
   sailResetSeaFishingCameraFocus();

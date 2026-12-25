@@ -834,6 +834,12 @@ function enterExArena(exIdx: number) {
   // 2026/12/25修正(周Y): 入口(鳥居・島のEX選択)の表示だけに頼らず、
   // 未解放の試練はここでも受け付けない(証をささげずに挑めないように)。
   if (!exStageState[exIdx]?.unlocked) return;
+  // 2026/12/25修正(周BI): 既にEXアリーナの中・戦闘中なら入場し直さない。
+  // 島のEX選択を閉じたあとも「いどむ」ボタンにフォーカスが残り、Enter
+  // 連打で入場処理が再発火してアリーナとボスを作り直せていた。
+  // 祭壇・島へ戻ると currentMapMode は altar/stage へ戻るため再挑戦は可能。
+  if (currentMapMode === 'bossArena' && currentStageNo === 10) return;
+  if ((window as any).battleState) return;
   // 前のEX戦の自動帰還が残っていたら止める(新しいアリーナから祭壇へ戻されない)
   cancelAltarReturnTimer();
   clearAltarUnlockEffects(); // 鍵をあけた直後に入っても、光の輪をアリーナへ持ち込まない

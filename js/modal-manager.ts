@@ -449,7 +449,12 @@ function isAnyModalOpen(): boolean {
 // インライン指定のまま変えないためクラスは付けない)。
 // 2026/12/25修正(周BG): 村の店モーダルもコード生成で .modal-overlay が無く、
 // 共通検出・焦点範囲・場面遷移の掃除から漏れていた。屋台と同じくIDで載せる。
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #village-shop-modal, #nutrition-trial-overlay';
+// 2026/12/26修正(周BZ): 実習オーバーレイ(捕獲/ラッピング/期限探し)も
+// コード生成で .modal-overlay が無く、共通検出・焦点範囲・掃除から漏れて
+// いた。表示中もTab/Enterで背後のあそびかた・戦闘コマンドを操作でき、
+// X/Escapeで背後の画面だけ閉じ、場面遷移後も実習が残って「本番へ進む」が
+// 遅れて発火し得た。クラスで走査対象へ載せる(見た目のCSSは変えない)。
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #village-shop-modal, #nutrition-trial-overlay, .fridge-practice-overlay';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
@@ -462,6 +467,10 @@ function isOverlayElementVisible(el: Element): boolean {
   // inline display が空のため走査対象へ載せただけでは「見えていない」判定になり、
   // 裏の島が動き続けていた。存在していれば表示中として扱う。
   if (e.id === 'nutrition-trial-overlay') return true;
+  // 2026/12/26修正(周BZ): 実習オーバーレイも開いている間だけDOMに存在し、
+  // 表示はCSS(.fridge-practice-overlay{display:flex})で決まる。
+  // 存在していれば表示中として扱う(イベント106と同じ)。
+  if (e.classList.contains('fridge-practice-overlay')) return true;
   // 2026/12/08 追加(重なり不具合): hidden属性の付け外しで開閉するモーダル
   // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
   // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
@@ -629,6 +638,16 @@ function closeAllVisibleOverlays(): number {
     // 必ず「やめる」と同じ閉じ経路を通す(投げる前ならイベント未消費)。
     if (e.id === 'clown-theater-modal' && typeof (window as any).cancelClownTheater === 'function') {
       (window as any).cancelClownTheater();
+      closed++;
+      continue;
+    }
+    // 2026/12/26修正(周BZ): 実習は「とばす」を押すと済み扱いになって本番
+    // (捕獲・ラップ判定・期限探し)へ進んでしまうため、掃除では必ず
+    // キャンセル経路(済みにしない・本番を消費しない)で閉じる。
+    if (e.classList.contains('fridge-practice-overlay')) {
+      const cancelPractice = (e as any).__practiceCancel;
+      if (typeof cancelPractice === 'function') cancelPractice();
+      else e.remove();
       closed++;
       continue;
     }

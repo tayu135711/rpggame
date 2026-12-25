@@ -1180,6 +1180,9 @@ function openWrapPractice(onProceed: (() => void) | null): void {
     window.removeEventListener('keydown', onPracticeKeyDown, true);
     overlay.remove();
   };
+  // 2026/12/26修正(周BZ): 場面遷移の掃除(closeAllVisibleOverlays)と
+  // 戦闘終了が、済み・本番消費なしで閉じられるよう取消口を付ける。
+  (overlay as any).__practiceCancel = cancel;
   const onPracticeKeyDown = (keyEvent: KeyboardEvent) => {
     if (keyEvent.key !== 'Escape') return;
     keyEvent.preventDefault();
@@ -1399,6 +1402,9 @@ function openCapturePractice(onProceed: (() => void) | null): void {
     window.removeEventListener('keydown', onPracticeKeyDown, true);
     overlay.remove();
   };
+  // 2026/12/26修正(周BZ): 場面遷移の掃除(closeAllVisibleOverlays)と
+  // 戦闘終了が、済み・本番消費なしで閉じられるよう取消口を付ける。
+  (overlay as any).__practiceCancel = cancel;
   const onPracticeKeyDown = (keyEvent: KeyboardEvent) => {
     if (keyEvent.key !== 'Escape') return;
     keyEvent.preventDefault();
@@ -1503,6 +1509,9 @@ function openExpiryPractice(onProceed: (() => void) | null): void {
     window.removeEventListener('keydown', onPracticeKeyDown, true);
     overlay.remove();
   };
+  // 2026/12/26修正(周BZ): 場面遷移の掃除(closeAllVisibleOverlays)と
+  // 戦闘終了が、済み・本番消費なしで閉じられるよう取消口を付ける。
+  (overlay as any).__practiceCancel = cancel;
   const onPracticeKeyDown = (keyEvent: KeyboardEvent) => {
     if (keyEvent.key !== 'Escape') return;
     keyEvent.preventDefault();

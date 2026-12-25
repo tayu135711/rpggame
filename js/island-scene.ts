@@ -1685,7 +1685,12 @@ function updateIslandTutorialPractice() {
         startCharacterDrawEvent(() => {
           storyFlags.drawnFirstAlly = true;
           if (typeof saveGame === 'function') saveGame(false);
-        }, undefined, undefined, false);
+        }, () => {
+          // 2026/12/25修正(周AY): 加入と同じセーブにフラグを乗せる。誕生リビールや
+          // 会話の途中でリロードすると、仲間だけ加入済みでフラグ未使用のセーブが残り、
+          // おえかき小屋でもう1体描けてしまっていた(小屋側のチャージと同じ扱い)
+          storyFlags.drawnFirstAlly = true;
+        }, undefined, false);
       });
     }
   };

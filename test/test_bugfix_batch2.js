@@ -514,6 +514,9 @@ console.log('--- E3: 合成の確認 ---');
       confirmCalls: [],
       openConfirmDialog: (opts) => { ctx.confirmCalls.push(opts); return true; },
     };
+    // 周AY: 実行時に手持ち・資格を再検証するため、素材は実際に手持ちへ入れる
+    ctx.party.push(ctx.fusionSelectedA);
+    ctx.box.push(ctx.fusionSelectedB);
     vm.createContext(ctx);
     const fn = runJsIn(ctx, 'js/island-fusion.ts', fnSrc, 'executeFusion');
     fn();

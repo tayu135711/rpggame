@@ -1204,6 +1204,14 @@ function minimapGateWallRects(): Array<{ minX: number; maxX: number; minZ: numbe
   if (stageNo === 3 && typeof stage3FakeRoom !== 'undefined' && stage3FakeRoom && stage3FakeRoom.entryHandle) {
     pushHandle(stage3FakeRoom.entryHandle);
   }
+  // 2026/12/25 追加(周AN): 動くチョコ壁も上がっている間は壁として描く。
+  // グリッド上は開いた辺のため、描かないと「通れる」表示のまま壁に
+  // 塞がれていた。敵Lv/「！」の視線判定もこの一覧を共用する。
+  if (typeof movingChocolateWalls !== 'undefined' && Array.isArray(movingChocolateWalls)) {
+    for (const wall of movingChocolateWalls) {
+      if (wall.colliderActive && wall.collider) rects.push(wall.collider);
+    }
+  }
   return rects;
 }
 window.minimapGateWallRects = minimapGateWallRects;

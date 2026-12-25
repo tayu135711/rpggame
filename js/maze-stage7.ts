@@ -741,7 +741,7 @@ function resetStage7Gimmicks(): void {
   stage7GrillWasOn = false;
   stage7GrillOffTimer = 0;
   stage7GrillHintShown = false;
-  stage7LuredEnemies = [];
+  releaseStage7LuredEnemies();
   stage7Popcorns = [];
   stage7PopcornClock = 0;
   stage7PopcornFlight = null;
@@ -1043,7 +1043,13 @@ function triggerStage7Grill(g: Stage7GrillCell): void {
 /** 寄せた敵を通常の徘徊に戻す */
 function releaseStage7LuredEnemies(): void {
   for (const e of stage7LuredEnemies) {
-    if (e) e.stage7Lured = false;
+    if (!e) continue;
+    e.stage7Lured = false;
+    // 2026/12/25 修正(周AN): 追跡中だけ点く「！」も一緒に消す。消さないと
+    // 徘徊に戻っても背中越しに「！」が残り、追われているように見えた。
+    // wasChasing も戻し、次に本当に追跡が始まった遷移で点き直せるようにする。
+    e.alertMarkerOn = false;
+    e.wasChasing = false;
   }
   stage7LuredEnemies = [];
 }

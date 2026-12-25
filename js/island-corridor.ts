@@ -656,6 +656,10 @@ function exitShrineArena() {
     player.rotation.y = corridorReturnState.rotY;
     if (corridorReturnState.exploredCells && typeof exploredCells !== 'undefined') {
       exploredCells = corridorReturnState.exploredCells.map((row: any) => row.slice());
+      // 2026/12/25 修正(周AN): 探索状況を差し替えたら版数を進める。
+      // 進めないとミニマップの静的キャッシュが再生成直後の未探索表示の
+      // まま残り、戻した探索済み範囲が新しいマスを踏むまで描かれなかった。
+      if (typeof exploredCellsVersion !== 'undefined') exploredCellsVersion++;
       if (typeof renderMinimap === 'function') renderMinimap();
     }
     corridorReturnState = null;

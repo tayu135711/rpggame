@@ -101,7 +101,9 @@ console.log('--- ボスの間の進行条件 (stage2MochiGateBlocked) ---');
 
 console.log('--- 突進と入力ロック (main.ts) ---');
 check('接触時にイベントフラグを立てない', !main.includes('window.storyFlags[e.eventStoryKey] = true'));
-check('戦闘開始で突進を止める', main.includes('if (fe && fe.eventStoryKey === e.eventStoryKey) fe.chargeToPlayer = false;'));
+// 2026/12/25 追随(周AN): 同行敵の「！」も一緒に消す形になった
+check('戦闘開始で突進を止める', main.includes('if (fe && fe.eventStoryKey === e.eventStoryKey) {')
+  && main.includes('fe.chargeToPlayer = false;') && main.includes('fe.alertMarkerOn = false;'));
 check('戦闘開始で入力ロックを解く', main.includes('if ((window as any).fieldEventLock) (window as any).fieldEventLock = false;'));
 check('入力ロック中は移動入力を0にする',
   main.includes('if ((window as any).fieldEventLock) {') && main.includes('desiredDx = 0; desiredDz = 0;'));

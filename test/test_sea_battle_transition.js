@@ -69,6 +69,10 @@ function toJs(tsSlice) {
 
 const triggerEncounterJs = toJs(extractFunction(mainTs, 'triggerEncounter'));
 const startSeaBattleJs = toJs(extractFunction(sailing, 'startSeaBattle'));
+// 周BH: startSeaBattle が使う航行ダイアログ一括クローズの依存
+const sailCloseDialogsJs = toJs(
+  sailing.slice(sailing.indexOf('const SAIL_DIALOG_IDS'), sailing.indexOf('];', sailing.indexOf('const SAIL_DIALOG_IDS')) + 2)
+  + '\n' + extractFunction(sailing, 'sailCloseDialogs'));
 const sailAbortSeaBattleJs = toJs(extractFunction(sailing, 'sailAbortSeaBattle'));
 const sailRestoreContextJs = toJs(extractFunction(sailing, 'sailRestoreSeaBattleContext'));
 const sailRestoreViewJs = toJs(extractFunction(sailing, 'sailRestoreIslandViewAfterBattle'));
@@ -152,6 +156,7 @@ function makeWorld(opts = {}) {
   vm.runInContext(sailRestoreContextJs, sandbox);
   vm.runInContext(sailRestoreViewJs, sandbox);
   vm.runInContext(sailAbortSeaBattleJs, sandbox);
+  vm.runInContext(sailCloseDialogsJs, sandbox);
   vm.runInContext(startSeaBattleJs, sandbox);
 
   function advance(ms) {

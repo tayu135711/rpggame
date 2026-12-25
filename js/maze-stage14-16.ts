@@ -6026,6 +6026,21 @@ function buildStage17BossStatue(typeIdx: number, x: number, z: number, registerT
       if (model.userData && model.userData.foodMixer && typeof model.userData.foodMixer.update === 'function') {
         model.userData.foodMixer.update(0.6);
       }
+      // loop18: 影・輪郭・非表示部品を石像にしない(石の円盤・膨らみ防止)
+      const statueRemove: any[] = [];
+      model.traverse((child: any) => {
+        if (!child || !child.isMesh) return;
+        let excluded = false;
+        for (let cur = child; cur; cur = cur.parent) {
+          const u = cur.userData || {};
+          if (cur.visible === false || u.isGroundShadow || u.characterOutline || u.isFootAuraRing
+            || cur.name === 'character-contact-shadow' || cur.name === 'drawn-ally-shadow'
+            || cur.name === 'foot-aura-ring' || cur.name === 'ground-shadow') { excluded = true; break; }
+          if (cur === model) break;
+        }
+        if (excluded) statueRemove.push(child);
+      });
+      statueRemove.forEach((child: any) => { if (child.parent) child.parent.remove(child); });
       model.traverse((child: any) => {
         if (child && child.isMesh) {
           child.material = child.isSkinnedMesh ? stoneSkinMat : stoneMat;

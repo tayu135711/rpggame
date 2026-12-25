@@ -88,6 +88,9 @@ function captureIdleReturnPose(mesh: any): any {
 }
 function beginIdleReturnBlend(mesh: any): void {
   if (!mesh || !mesh.userData) return;
+  // loop18: 加算式モーションだけが動いている間は復帰ブレンドを始めない
+  // (前フレーム姿勢を控え直して加算が複利で積み上がっていた)
+  if (mesh.userData._additiveOnlyThisFrame) return;
   if (mesh.userData._idleReturnWasIdle === false && !mesh.userData._idleReturnBlend) {
     mesh.userData._idleReturnBlend = { start: battleNow(), from: captureIdleReturnPose(mesh) };
   }
@@ -99,6 +102,7 @@ function markNonIdleForReturnBlend(mesh: any): void {
   delete mesh.userData._idleReturnBlend;
 }
 function applyIdleReturnBlend(mesh: any): void {
+  if (mesh && mesh.userData && mesh.userData._additiveOnlyThisFrame) return; // loop18
   const blend = mesh && mesh.userData ? mesh.userData._idleReturnBlend : null;
   if (!blend) return;
   if (applyPoseBlendFrom(mesh, blend, 420)) delete mesh.userData._idleReturnBlend;
@@ -9291,6 +9295,12 @@ function updateAttackMotions() {
       && !mesh.userData.enterAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim
       && !mesh.userData.counterAnim && !mesh.userData.coverAnim && !mesh.userData.coverGatherAnim
       && !mesh.userData.chargeStartAnim && !mesh.userData.mimicAnim && !mesh.userData.bossSkillChargeAnim
+      && !(mesh.userData.overlayMotionCount > 0) && !mesh.userData.sakuramochiBuffMotionActive;
+    // loop18: 本体モーション無しで加算式だけの間は待機の絶対値書きを成立させる
+    mesh.userData._additiveOnlyThisFrame = !idleOnly
+      && !mesh.userData.atkAnim && !mesh.userData.hitAnim && !mesh.userData.defendAnim
+      && !mesh.userData.settleAnim && !mesh.userData.defeatAnim && !mesh.userData.fainted
+      && !mesh.userData.enterAnim && !mesh.userData.coopAnim && !mesh.userData.victoryAnim
       && !(mesh.userData.overlayMotionCount > 0) && !mesh.userData.sakuramochiBuffMotionActive;
     if (!idleOnly && typeof markNonIdleForReturnBlend === 'function') markNonIdleForReturnBlend(mesh);
     const targetBlend = residentBlend(mesh, '_targetBlend',

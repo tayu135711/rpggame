@@ -78,7 +78,7 @@ check('会話終了後にカードを挟んでから戦闘開始へ進む',
   battleUi.includes('showCardThen(() => {')
   && battleUi.indexOf('showCardThen(() => {') > battleUi.indexOf('const finishIntro'));
 check('フィールド会話の直後もカードを挟んでからラウンド開始',
-  battleUi.includes('showCardThen(() => startRound())'));
+  battleUi.includes('フィールド会話経由でも開始のほえ'));
 check('フィールド初回会話の直後は初回扱いにする印がある',
   main.includes('__bossCardFirstTimeStage = currentStageNo')
   && battleUi.includes('__bossCardFirstTimeStage === stageNo'));

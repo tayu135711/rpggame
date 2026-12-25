@@ -364,7 +364,7 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
     check('お礼の宝箱は自動帰島(ボス報酬扱い)にならない', !ev("chests.find(c => c.id === 'village-1-thanks').isBossReward"));
     check('クリア後は「とっておき」が解放される', ev("vtShopKind = 'arms'; vtStageNo = 1; vtWares('arms', vtShopTheme).find(w => w.key === 'best').locked") === false);
     const decoBefore = ev('stageDecorations.length');
-    ev("vtBuy('best');");
+    ev("vtShopOpen = true; vtBuy('best'); vtShopOpen = false;"); // 周BG: 購入は開店中だけ成立する
     check('クリア後は「とっておき」を買える(星2の服。序盤の段階分けで上限は星2)', ev("openedChestIds.has('vshop:1:best')") && ev("playerEquipInventory[playerEquipInventory.length-1].rarity") === 2);
     ev("openChest(chests.find(c => c.id === 'village-1-thanks'));");
     // 金箱の付与は720ms後。村を作り直す前に開封記録の確定を待つ(付与前に作り直すと判定が競合する)
@@ -551,8 +551,8 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
       return bad.length ? bad.join(',') : 'ok';
     })()`) === 'ok');
     // 買うと所持数が増える
-    ev("vtShopKind = 'item'; vtStageNo = 13; vtShopTheme = VILLAGE_THEMES[13]; coins = 1000; consumables.potionM = 0; consumables.potionMax = 0;");
-    ev("vtBuy('potionM'); vtBuy('potionMax');");
+    ev("vtShopKind = 'item'; vtStageNo = 13; vtShopTheme = VILLAGE_THEMES[13]; coins = 1000; consumables.potionM = 0; consumables.potionMax = 0; vtShopOpen = true;");
+    ev("vtBuy('potionM'); vtBuy('potionMax'); vtShopOpen = false;"); // 周BG: 購入は開店中だけ成立する
     check('いいきずぐすり・まんたんぐすりを買うと所持数が増え、コインが減る', ev('consumables.potionM') === 1 && ev('consumables.potionMax') === 1 && ev('coins') === 1000 - 40 - 180, ev('coins'));
     ev('vtCloseShop();');
     // 戦闘での回復量(純粋な計算)

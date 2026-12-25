@@ -447,7 +447,9 @@ function isAnyModalOpen(): boolean {
 // コード生成で .modal-overlay クラスが無く、共通検出から漏れて表示中も
 // フィールド時間が進んでいた。IDで走査対象へ載せる(見た目のCSSは
 // インライン指定のまま変えないためクラスは付けない)。
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #nutrition-trial-overlay';
+// 2026/12/25修正(周BG): 村の店モーダルもコード生成で .modal-overlay が無く、
+// 共通検出・焦点範囲・場面遷移の掃除から漏れていた。屋台と同じくIDで載せる。
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #village-shop-modal, #nutrition-trial-overlay';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
@@ -600,6 +602,13 @@ function closeAllVisibleOverlays(): number {
     // 残るため、自身の閉じ経路(ラッシュ中は中断)を通す。
     if (e.id === 'market-stall-modal' && typeof (window as any).closeMarketStallModal === 'function') {
       (window as any).closeMarketStallModal();
+      closed++;
+      continue;
+    }
+    // 村の店も display を直接消すと vtShopOpen / 購入確認が残るため、
+    // 自身の閉じ経路(購入確認の取消つき)を通す(周BG)。
+    if (e.id === 'village-shop-modal' && typeof (window as any).vtCloseShop === 'function') {
+      (window as any).vtCloseShop();
       closed++;
       continue;
     }

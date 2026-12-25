@@ -1609,6 +1609,8 @@ function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
   const shopEl = vtShopEl();
   const wasHidden = shopEl.style.display === 'none';
   shopEl.style.display = 'flex';
+  // 2026/12/25修正(周BG): 閉店フェードで止めた入力受付を開店で戻す
+  shopEl.style.pointerEvents = 'auto';
   if (wasHidden) {
     shopEl.style.opacity = '0';
     // 1フレーム置いてから可視化し、遷移を始める(閉じ直されていたら出さない)
@@ -1627,7 +1629,10 @@ function vtCloseShop(): void {
   if (el && el.style.display !== 'none') {
     // 消える側もフェードし、遷移後に畳む(開き直されたら畳まない)。
     // 畳む待ちも縦持ち・タブ非表示では消費しない。
+    // 2026/12/25修正(周BG): フェード中(180ms)は見えなくてもボタンが
+    // 押せて閉店後に購入が成立していた。屋台と同じく入力を受けない。
     el.style.opacity = '0';
+    el.style.pointerEvents = 'none';
     const fold = () => { if (!vtShopOpen) el.style.display = 'none'; };
     const schedule = (window as any).scheduleHeldTimeout as
       ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
@@ -1636,7 +1641,14 @@ function vtCloseShop(): void {
   }
   vtSuppressUntil = performance.now() + 400;
 }
+// 2026/12/25修正(周BG): 場面遷移の共通掃除(closeAllVisibleOverlays)から
+// 自身の閉じ経路を通せるよう公開する(屋台の closeMarketStallModal と同じ)
+window.vtCloseShop = vtCloseShop;
 function vtBuy(key: string): void {
+  // 2026/12/25修正(周BG): 店が開いている間だけ購入を成立させる。
+  // 閉店フェード中・場面遷移後の残留ボタン/キーボード焦点から買えない
+  // (周AI/AZの島の店・ダイヤショップと同系統。価格・上限・ツケは不変)。
+  if (!vtShopOpen) return;
   const w = vtWares(vtShopKind, vtShopTheme).find(x => x.key === key);
   if (!w) return;
   const flag = `vshop:${vtStageNo}:${w.key}`;
@@ -1654,6 +1666,8 @@ function vtBuy(key: string): void {
     return;
   }
   const doVtBuy = () => {
+    // 2026/12/25修正(周BG): 確認中に閉店・場面遷移していたら買わない
+    if (!vtShopOpen) return;
     // 確認中に条件が変わっていたら買わない(再チェック)
     const stockRecheck = vtWareStock(w);
     if (w.locked || (w.once && openedChestIds.has(flag)) || (coins < w.price && !canCredit())
@@ -2090,6 +2104,9 @@ window.updateVillageTown = updateVillageTown;
 
 /** ステージが切り替わる時(clearStageObjects)に呼ぶ。村の状態と画面部品を片付ける */
 function resetVillageTown(): void {
+  // 2026/12/25修正(周BG): 購入確認を開いたまま場面が切り替わると確認だけ
+  // 残り、次の場面で装備購入が成立していた。閉店時と同じく取り消す。
+  if (typeof (window as any).closeConfirmDialog === 'function') (window as any).closeConfirmDialog('village-buy-confirm');
   vtRestoreAtmo();
   vtResetMaterials();
   vtTutSig = '';
@@ -2103,7 +2120,7 @@ function resetVillageTown(): void {
   (window as any).vtPendingKeepers = [];
   vtHideHint();
   const shop = document.getElementById('village-shop-modal');
-  if (shop) { shop.style.display = 'none'; shop.style.opacity = '0'; }
+  if (shop) { shop.style.display = 'none'; shop.style.opacity = '0'; shop.style.pointerEvents = 'none'; }
   const fade = document.getElementById('village-fade');
   if (fade) fade.style.opacity = '0';
 }

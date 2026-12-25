@@ -4468,7 +4468,11 @@ function openMarketStallIntro(): void {
     window.showDialogue([
       { name: '屋台のマカロンの精', text: 'いらっしゃい！ おかし工房の市場の屋台だよ' },
       { name: '屋台のマカロンの精', text: '旅のどうぐを売っているよ。豆知識クイズで値引き交渉もできるから、やってみてね' },
-    ], () => openMarketStallModal());
+    ], () => {
+      // 2026/12/25修正(周BG): 会話中に場面が切り替わっていたら次の場面で開店しない
+      if (typeof currentStageNo !== 'undefined' && currentStageNo !== 103) return;
+      openMarketStallModal();
+    });
   } else {
     openMarketStallModal();
   }
@@ -4606,6 +4610,10 @@ function closeMarketStallModal(): void {
 (window as any).closeMarketStallModal = closeMarketStallModal;
 
 function buyMarketStallItem(id: string): void {
+  // 2026/12/25修正(周BG): 屋台が開いている間だけ購入を成立させる。
+  // 閉店フェード中のキーボード焦点・場面遷移後の残留ボタンから買えない
+  // (周AI/AZと同系統。価格・99こ上限・ツケ上限は不変)。
+  if (!marketStallOpen) return;
   const item = MARKET_STALL_ITEMS.find(i => i.id === id);
   if (!item) return;
   const price = marketStallPrice(item.basePrice());
@@ -4642,6 +4650,7 @@ function buyMarketStallItem(id: string): void {
 (window as any).buyMarketStallItem = buyMarketStallItem;
 
 function startMarketStallHaggle(): void {
+  if (!marketStallOpen) return; // 周BG: 閉店後の残留ボタンで1フロア1回を消費しない
   if (marketStallHaggleUsed || marketStallDiscount) return;
   const quiz = typeof getRandomQuizQuestion === 'function' ? getRandomQuizQuestion() : null;
   if (!quiz) return;
@@ -4652,6 +4661,7 @@ function startMarketStallHaggle(): void {
 (window as any).startMarketStallHaggle = startMarketStallHaggle;
 
 function answerMarketStallQuiz(btn: HTMLElement): void {
+  if (!marketStallOpen) return; // 周BG: 閉店後に残った選択肢で値引きを成立させない
   if (!marketStallQuiz || marketStallQuiz.answered) return;
   const chosen = btn.textContent || '';
   marketStallQuiz.answered = true;
@@ -4790,7 +4800,10 @@ function updateMarketStallVendorIdle(): void {
 }
 
 function clearMarket103Rush(): void {
-  if (market103Rush.state === 'running') {
+  // 2026/12/25修正(周BG): ラッシュ中だけでなく買い物中(state=done)・
+  // 交渉クイズ中でも場面片付けで屋台を畳む。以前は買い物モーダルと
+  // 割引・クイズが次の場面に残り、そのまま購入・値引きが成立していた。
+  if (market103Rush.state === 'running' || marketStallOpen) {
     const modal = document.getElementById('market-stall-modal');
     // 場面の片付けでは即時に畳む。次回開くときに一瞬見えないよう
     // 不透明度と入力受付も閉じた姿勢へ戻す。
@@ -4800,8 +4813,11 @@ function clearMarket103Rush(): void {
       modal.style.pointerEvents = 'none';
     }
     marketStallOpen = false;
-    market103SetDialogueOpen(false);
+    if (market103Rush.state === 'running') market103SetDialogueOpen(false);
   }
+  marketStallDiscount = false;
+  marketStallHaggleUsed = false;
+  marketStallQuiz = null;
   market103Rush = freshMarket103Rush();
   marketStallInteract = null;
   marketStallVendor = null;
@@ -4840,7 +4856,11 @@ function refreshMarket103RushGuide(force: boolean): void {
 /** 屋台を調べたとき(ラッシュ前): ルールを2行だけ伝えてラッシュ開始 */
 function openMarket103RushIntro(): void {
   if (market103Rush.state !== 'idle') return;
-  const begin = () => beginMarket103Rush();
+  // 2026/12/25修正(周BG): 会話中に場面が切り替わっていたら次の場面で始めない
+  const begin = () => {
+    if (typeof currentStageNo !== 'undefined' && currentStageNo !== 103) return;
+    beginMarket103Rush();
+  };
   if (typeof window.showDialogue === 'function') {
     window.showDialogue([
       { name: '屋台のマカロンの精', text: '今日は市場デー！ 「屋台ラッシュ」の時間だよ' },
@@ -4943,6 +4963,8 @@ function renderMarket103Rush(): void {
 /** 品物を渡す。正解は売上+コンボ、間違えるとコンボが切れる */
 function serveMarket103Item(idx: number): void {
   const rush = market103Rush;
+  // 周BG: モーダルを閉じている間は時計が止まるため、残留ボタンで売上だけ進めない
+  if (!marketStallOpen) return;
   if (rush.state !== 'running' || rush.phase !== 'choice' || rush.quiz || !rush.current) return;
   const item = rush.current.items[idx];
   if (!item) return;
@@ -4975,6 +4997,7 @@ function serveMarket103Item(idx: number): void {
 /** 値引き交渉のクイズに答える。正解で客足アップ(間隔短縮+売上2割増し) */
 function answerMarket103RushQuiz(idx: number): void {
   const rush = market103Rush;
+  if (!marketStallOpen) return; // 周BG: 閉じた後の残留選択肢で客足アップを成立させない
   if (rush.state !== 'running' || !rush.quiz) return;
   const q = rush.quiz;
   const chosen = q.options[idx];

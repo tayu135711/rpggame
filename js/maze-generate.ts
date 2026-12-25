@@ -10815,10 +10815,14 @@ function openClownTheaterDarts(elder: any): boolean {
     draggingPointerId = null;
     onThrowCancel();
   };
+  // 2026/12/26修正(周BR): 非表示の間にキーを離すと keyup を取りこぼし、
+  // 戻ったあとも照準が動き続けていた。blurと同じく入力を落とす。
+  const onVisibility = () => { if (document.visibilityState === 'hidden') onWindowBlur(); };
   const onCancel = () => finishClownTheater(null);
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
   window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onVisibility);
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
@@ -10834,6 +10838,7 @@ function openClownTheaterDarts(elder: any): boolean {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('keyup', onKeyUp, true);
     window.removeEventListener('blur', onWindowBlur);
+    document.removeEventListener('visibilitychange', onVisibility);
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);
     canvas.removeEventListener('pointerup', onPointerUp);

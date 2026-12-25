@@ -497,6 +497,10 @@ function gfxCloseSettings(): void {
   if (!modal) return;
   modal.classList.remove('show');
   modal.setAttribute('aria-hidden', 'true');
+  // 2026/12/25修正(周AT): 設定の中でセーブが増減しても、閉じボタン以外の
+  // 経路(Esc・外側タップ)ではタイトルの「つづきから」表示が古いままだった。
+  // 閉じ処理を一本化したここで、どの経路でも出し分けを合わせ直す。
+  if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
   const prev = gfxSettingsPreviouslyFocused;
   gfxSettingsPreviouslyFocused = null;
   if (prev && document.contains(prev)

@@ -5972,6 +5972,18 @@ function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number,
 }
 if (typeof window !== 'undefined') (window as any).getJellySlideVelocity = getJellySlideVelocity;
 
+/**
+ * 滑りの途中か (2026/12/25 追加・周AN)。main.ts の移動判定は入力が
+ * 無いと移動処理自体を止めるため、キーを離すと入力の平滑化が切れた
+ * 約0.5秒で滑りが止まり、氷床の途中でも普通に歩けてしまっていた
+ * (「入力では止まれない」「雪の岸で止まる」と食い違う)。滑り方向が
+ * 決まっていて床の上にいる間は、入力が無くても移動を続ける。
+ */
+function isJellySliding(x: number, z: number): boolean {
+  return !!jellySlideDir && !!jellyRectAt(jellyRects, x, z);
+}
+if (typeof window !== 'undefined') (window as any).isJellySliding = isJellySliding;
+
 /** ゼリーの滑りの終了判定と落とし穴の再武装 (毎フレーム呼び出す) */
 function updateJellyFloors(dt: number = 0.016): void {
   if (currentMapMode !== 'stage') return;
@@ -14785,6 +14797,14 @@ function clearStageObjects(): void {
   }
   // 2026/12/09 追加(Phase 0): 前フロアの配置台帳を持ち越さない
   currentPlacementLedger = null;
+  // 2026/12/25 修正(周AN・迷宮の状態遷移): グリッド迷宮の壁情報と探索状況も
+  // 場面切替で捨てる。手作りマップ(4・9・10・12)・村・ボスの間・回廊は
+  // resetExploration を通らないため、前ステージのグリッドが残り、敵Lv/「！」の
+  // 壁越し判定・追跡/帰宅の経路探索・探索更新が前の迷宮の壁で判定されていた。
+  // グリッドのあるステージはこの後の resetExploration で置き直される。
+  if (typeof currentMazeGrid !== 'undefined') currentMazeGrid = null;
+  if (typeof exploredCells !== 'undefined') { exploredCells = []; exploredCellsVersion++; }
+  if (typeof currentMazeFloorIdx !== 'undefined') currentMazeFloorIdx = 0;
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
   // 2026/12/07 追加(ステージ2もち兵隊): 突進イベントの入力ロックは場面切替で必ず解く
   // (イベントの途中で場面が変わっても、移動できないまま残らないように)。
@@ -14926,7 +14946,7 @@ function clearStageObjects(): void {
   if (typeof crackedSecrets !== 'undefined') crackedSecrets = [];
   if (typeof hiddenPitfalls !== 'undefined') hiddenPitfalls = [];
   if (typeof returnLadders !== 'undefined') returnLadders = [];
-  if (typeof jellyRects !== 'undefined') { jellyRects = []; jellySlideDir = null; jellyPitfallTiles = []; jellyHintShown = false; }
+  if (typeof jellyRects !== 'undefined') { jellyRects = []; jellySlideDir = null; jellySlideSpeedNow = 0; jellySlideStuckT = 0; jellyPitfallTiles = []; jellyHintShown = false; }
 
   // 2026/09/18追加: ステージ6の干潮/満潮バッジ(#stage6-tide-badge)がstopStage6TideCycle()
   // を呼ぶ場所が無く、一度表示されると島マップ等に戻っても最後の表示("満潮"等)が

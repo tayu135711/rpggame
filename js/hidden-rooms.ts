@@ -130,6 +130,12 @@ interface HiddenRoom {
 
 let hiddenRooms: HiddenRoom[] = [];
 let hiddenRoomInteractUntil = 0;
+// 2026/12/26修正(周BY): 隠し壁もZ押しっぱなし判定だったため、会話・メニューを
+// Z保持で閉じると新しい押下なしで壁が壊れていた。宝箱(周AW)と同じ押下エッジにし、
+// 探索以外では main.ts がキー状態を同期する(syncHiddenRoomInteractKeyState)。
+let hiddenRoomKeyWasDown = false;
+function syncHiddenRoomInteractKeyState(down: boolean): void { hiddenRoomKeyWasDown = down; }
+if (typeof window !== 'undefined') (window as any).syncHiddenRoomInteractKeyState = syncHiddenRoomInteractKeyState;
 let hiddenRoomKenneyCheckUntil = 0;
 
 interface HiddenRoomDebris {
@@ -894,6 +900,8 @@ function updateHiddenRooms(dt: number = 0.016): void {
   const player = (typeof window !== 'undefined') ? window.player : null;
   const keys = (typeof window !== 'undefined' && window.keys) ? window.keys : {};
   if (!player || !player.position) return;
+  const hiddenRoomJustPressed = !!(keys['z'] || keys['enter']) && !hiddenRoomKeyWasDown;
+  hiddenRoomKeyWasDown = !!(keys['z'] || keys['enter']);
   const now = performance.now();
 
   // 102: 壊し済みの部屋のKenney壁の見た目を、1秒ごとに探して隠す（非同期読み込み対策）
@@ -973,7 +981,7 @@ function updateHiddenRooms(dt: number = 0.016): void {
     // 2026/12/16: 「壁の向こうから音」の手がかり表示は外した
     // 壁の近くでのヒントとZ破壊
     if (dist > HIDDEN_ROOM_BREAK_RANGE) continue;
-    if ((keys['z'] || keys['enter']) && now > hiddenRoomInteractUntil) {
+    if (hiddenRoomJustPressed && now > hiddenRoomInteractUntil) {
       if (isHiddenRoomBreakable(room)) {
         hiddenRoomInteractUntil = now + 900;
         breakHiddenRoomWall(room);

@@ -165,9 +165,11 @@ check('協力勝利(coopFinishBattle の勝利側)で決着戻しを呼ぶ',
   /function coopFinishBattle[\s\S]{0,1600}settleBattleEndPoses/.test(coop));
 check('協力切断(異常終了パネル前)で決着戻しを呼ぶ',
   /function coopHandleDisconnect[\s\S]{0,1200}settleBattleEndPoses/.test(coop));
-// 逃走成功は逃走モーション自体が見せ場なので決着戻しで止めない
-check('逃走成功モーションは決着戻しで止めない',
-  !/うまく にげきれた[\s\S]{0,900}settleBattleEndPoses/.test(commands));
+// 逃走成功も決着の一種(周CGで修正)。settle(true)は本体モーションを保持
+// するので逃走モーションは止まらず、常駐表示だけ消える。逃走モーションは
+// 決着戻しの後に付けること。
+check('逃走成功は settle(true) で常駐表示だけ消し逃走モーションは後付け',
+  /うまく にげきれた[\s\S]{0,900}settleBattleEndPoses\(true\)[\s\S]{0,900}triggerAttackMotion\(model, \{ x: 0, z: 1 \}, 'flee'/.test(commands));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

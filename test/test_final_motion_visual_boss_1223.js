@@ -16,8 +16,10 @@ const enemyTypes = read('js/models-enemy-types.ts');
 const pkg = read('package.json');
 
 // 1. 裏ボス/ボスラッシュで別ボスの再戦セリフを出さない
-ok(/!isDragonBoss && !isGolemBoss && !\(enemy as any\)\.isBossRush/.test(battleUi),
-  '龍/ゴーレム/ボスラッシュではステージ番号引きの再戦セリフを出さない');
+// 2026/12/25 周AF: 龍/ゴーレムは専用の短い2行を出し、ボスラッシュだけ出さない
+ok(/getHiddenBossRematchLines/.test(battleUi)
+  && /!\(enemy as any\)\.isBossRush/.test(battleUi),
+  '龍/ゴーレムは専用再戦セリフ、ボスラッシュではステージ番号引きの再戦セリフを出さない');
 
 // 2. 武器召喚はボス必殺だけ(棘の通常/とくぎ/全体/アリーナ/味方)
 ok(!/spikeAttack\) \{[\s\S]{0,900}spawnUltimateWeaponFX\(mesh, 'spikes'/.test(battleUi),

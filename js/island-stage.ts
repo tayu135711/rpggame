@@ -5178,15 +5178,16 @@ if (btnSailDepartEl) {
 }
 
 /**
- * 最終章(ステージ14〜17)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
- * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。ステージ14〜17を足す前に
+ * 終盤ステージ(12〜17)の解放を、保存済みの「クリアした」記録(stage-cleared:N)から補う。
+ * ステージの解放は本来「前のステージのボスを倒した瞬間」にだけ起きる。次ステージを足す前に
  * 前のステージをクリア済みのセーブでは、その瞬間がもう過ぎているため、何もしないと次が開かないままになる。
- * 何度呼んでも安全。(2026/11/20 追加、2026/12/04(eb) ステージ17まで拡張)
+ * 何度呼んでも安全。(2026/11/20 追加、2026/12/04(eb) ステージ17まで拡張、
+ * 2026/12/25 周AFでステージ11・12クリア済みセーブも対象に拡張)
  */
 function reconcileLateStageUnlocks(): void {
   if (typeof STAGES === 'undefined' || typeof openedChestIds === 'undefined') return;
   let newlyUnlocked = false;
-  for (let no = 13; no <= 16; no++) {
+  for (let no = 11; no <= 16; no++) {
     if (!openedChestIds.has(`stage-cleared:${no}`)) continue;
     const next = STAGES.find(s => s.no === no + 1);
     if (next && !next.unlocked) { next.unlocked = true; newlyUnlocked = true; }

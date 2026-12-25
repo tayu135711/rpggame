@@ -5721,7 +5721,11 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
       for (let i = 0; i < stage17Ferment.statueTotal; i++) {
         if (flags[`stage17StatueRead${i + 1}`]) read++;
       }
+      // 2026/12/25修正(周AF): 石像が14体だった頃に全読み会話を見たセーブで
+      // 15体目(バーガーファイター)を読むと、既読会話も件数トーストも出ず
+      // 読み終えたことが分からなかった。既読なら件数トーストを出す。
       if (stage17StatuesAllRead(read, stage17Ferment.statueTotal)
+        && !flags.stage17StatueAllRead
         && typeof showDialogueOnce === 'function'
         && typeof STORY !== 'undefined' && (STORY as any).stage17StatueAllRead) {
         showDialogueOnce('stage17StatueAllRead', (STORY as any).stage17StatueAllRead);

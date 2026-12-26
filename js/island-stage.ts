@@ -3355,6 +3355,9 @@ window.closeIslandOverlay = closeIslandOverlay;
    グリッドで並べ、選ぶと下部に説明+出発ボタンが出る。
 --------------------------------------------------------- */
 let stageSelectOpen = false;
+// 2026/12/26追加(周DQ): セーブ置き換えの世代。ボス素材待ちの再撮影
+// タイマーが置き換えを跨いで、置き換え後の選択を選び直さないようにする。
+let stageSelectSaveEpoch = 0;
 // 2026/12/26修正(周CN): 探索プレビューのジオラマ撮影結果キャッシュ。
 // 以前は selectStage 関数内のローカルで、選択のたびに作り直されて
 // キャッシュが効かず、毎回3D撮影(WebGL生成/破棄)が走っていた。
@@ -3575,7 +3578,10 @@ function renderEventStageCard(): void {
     } else {
       card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>🌙 きょうはお休み・つぎは${getEventNextOpenLabel(event.no)}</small>`;
     }
-    card.addEventListener('click', () => selectDirectEventStage(event.no, card));
+    card.addEventListener('click', () => {
+      if (!stageSelectOpen || isSelectScreenActionBlocked()) return; // 周DQ
+      selectDirectEventStage(event.no, card);
+    });
     stageSelectGridEl.appendChild(card);
     // 2026/12/07: オアシスカードの自動選択の代わりに、先頭の101を選んでおく
     if (event.no === 101) selectDirectEventStage(101, card);
@@ -3783,6 +3789,7 @@ function renderStageSelectGrid(justSwitched = false) { // loop53島: メイン/�
       <div class="stage-item-text">${st.no}. ${st.name}</div>
     `;
     item.addEventListener('click', () => {
+      if (!stageSelectOpen || isSelectScreenActionBlocked()) return; // 周DQ
       if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
       selectStage(st, item);
     });
@@ -4052,7 +4059,11 @@ function scheduleStagePreviewBossRetry(stageNo: number, reselect: () => void): v
     ? (w.__stagePreviewBossRetryCount || 0) + 1 : 1;
   w.__stagePreviewBossRetryStage = stageNo;
   if (w.__stagePreviewBossRetryCount > 15) return;
-  setTimeout(reselect, 2000);
+  const epochAtSchedule = stageSelectSaveEpoch; // 周DQ: 置き換え前の再撮影は捨てる
+  setTimeout(() => {
+    if (epochAtSchedule !== stageSelectSaveEpoch) return;
+    reselect();
+  }, 2000);
 }
 
 function selectStage(st: any, tileEl: any) {
@@ -5157,6 +5168,9 @@ function commitStageEntryDeparture(req: StageEntryDepartureRequest): void {
 // セットアップが二重に走らないようにする。印は選択画面を開き直すときに解く。
 let stageDepartureLaunchInProgress = false;
 btnDepart.addEventListener('click', () => {
+  // 2026/12/26修正(周DQ): 出発だけ周CNのガードが無く、選択画面を閉じた後や
+  // 見送り会話中の焦点連打で、置き換え前の選択のまま出発が走り得た。
+  if (!stageSelectOpen || isSelectScreenActionBlocked()) return;
   if (!guardTutorialPortDeparture()) return;
   if (stageDepartureLaunchInProgress) return; // 周CM: 確定済みの出発を連打で二重にしない
   const launchingEvent = selectedEventStage;
@@ -5542,7 +5556,10 @@ function renderExStageSelectGrid(justUnlockedIdx?: number) { // loop54島: 解�
         <span class="stage-tile-no">試練 ${i + 1}</span>
       </div>
       <div class="stage-tile-name">${st.unlocked ? ex.name : '？？？'}</div>`;
-    tile.addEventListener('click', () => selectExStage(i, tile));
+    tile.addEventListener('click', () => {
+      if (!exStageSelectOpen || isSelectScreenActionBlocked()) return; // 周DQ
+      selectExStage(i, tile);
+    });
     exStageSelectGridEl.appendChild(tile);
   });
   if (justUnlockedIdx !== undefined) exStageSelectGridEl.scrollTop = prevExGridScrollTop; // loop56島
@@ -5722,6 +5739,94 @@ function closeExStageSelectScreen() {
     if (io) io.style.display = 'block';
   }
 }
+
+/**
+ * 2026/12/26追加(周DQ): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから・つづきから)のときに、ステージ選択・試練選択・イベント選択と
+ * 探索プレビューを畳む。開き直しで描き直されるため見た目は隠れていたが、
+ * 選択・タブ・プレビューのDOM(ボスの姿・名前札・敵名)・出発確定印・
+ * ボス素材待ちの再撮影タイマーは置き換え前の冒険のまま残っていた。
+ * 設定モーダルから置き換える経路があるため closeAllVisibleOverlays は
+ * 呼ばない(設定まで巻き添えで閉じない)。ジオラマの撮影キャッシュは
+ * キーが姿/シルエットで分かれているため、未クリアの冒険へ実姿は出ず、
+ * そのまま残す(周CNの性能対策を戻さない)。
+ */
+function resetStageSelectStateForSaveRestore(): void {
+  stageSelectSaveEpoch++;
+  const w = window as any;
+  w.__stagePreviewBossPending = null;
+  w.__stagePreviewBossRetryCount = 0;
+  w.__stagePreviewBossRetryStage = null;
+  const wasOpen = stageSelectOpen || exStageSelectOpen;
+  stageSelectOpen = false;
+  exStageSelectOpen = false;
+  if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'none';
+  if (exStageSelectScreenEl) exStageSelectScreenEl.style.display = 'none';
+  selectedStage = null;
+  selectedEventStage = false;
+  selectedEventStageNo = null;
+  selectedExIdx = null;
+  stageSelectPreselectNo = null;
+  stageSelectTab = 'main';
+  stageDepartureLaunchInProgress = false;
+  stageDetailShownKey = null;
+  exStageDetailShownKey = null;
+  if (typeof (window as any).sailHideFirstDepartGuide === 'function') (window as any).sailHideFirstDepartGuide();
+  // 一覧とプレビューの中身を空にする(旧解放状態のタイル・ボス札を残さない)
+  if (stageSelectGridEl) stageSelectGridEl.innerHTML = '';
+  if (exStageSelectGridEl) exStageSelectGridEl.innerHTML = '';
+  if (stageDetailBarEl) stageDetailBarEl.classList.remove('show');
+  if (exStageDetailBarEl) exStageDetailBarEl.classList.remove('show');
+  const clearIds = [
+    'stage-select-objective', 'stage-detail-name', 'stage-detail-boss-name',
+    'stage-detail-desc', 'stage-detail-monsterlv', 'stage-detail-discovery',
+    'stage-detail-caution', 'stage-detail-lv-badge', 'stage-detail-stamina-cost',
+    'stage-preview-enemy-list', 'stage-preview-map-label', 'stage-detail-party',
+    'ex-stage-detail-name', 'ex-stage-detail-desc',
+    'ex-stage-select-proof-count', 'ex-stage-select-progress',
+  ];
+  clearIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = '';
+  });
+  const scenePreview = document.getElementById('stage-detail-scene-preview');
+  if (scenePreview) {
+    scenePreview.style.removeProperty('--stage-diorama');
+    scenePreview.style.background = '';
+    scenePreview.classList.remove('has-image');
+    delete scenePreview.dataset.previewKey;
+    const span = scenePreview.querySelector('span');
+    if (span) span.textContent = '';
+  }
+  document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview', 'stage-preview-locked');
+  document.getElementById('stage-select-extra-details')?.removeAttribute('open');
+  if (btnDepart) btnDepart.disabled = true;
+  if (btnExStageAction) btnExStageAction.disabled = true;
+  const tabMain = document.getElementById('tab-stage-main');
+  const tabEx = document.getElementById('tab-stage-ex');
+  const tabEvent = document.getElementById('tab-stage-event');
+  if (tabMain) tabMain.classList.add('active');
+  if (tabEx) tabEx.classList.remove('active');
+  if (tabEvent) tabEvent.classList.remove('active');
+  // 隠れた選択画面の中に焦点を残すと Enter 連打で出発等が再発火する。
+  // 設定モーダル側に焦点があるときは触らない。
+  const active = document.activeElement as HTMLElement | null;
+  if (active && typeof active.blur === 'function'
+    && ((stageSelectScreenEl && stageSelectScreenEl.contains(active))
+      || (exStageSelectScreenEl && exStageSelectScreenEl.contains(active)))) {
+    active.blur();
+  }
+  // 選択画面を開いたまま置き換えた場合は島の表示へ戻す
+  // (タイトル表示中は島を出さない。つづきからで開き直される)。
+  if (wasOpen && typeof islandOverlayOpen !== 'undefined' && islandOverlayOpen
+    && !(typeof titleScreenOpen !== 'undefined' && titleScreenOpen)) {
+    const io = document.getElementById('island-overlay');
+    if (io) io.style.display = 'block';
+    const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
+    const ma = document.getElementById('mobile-action'); if (ma) ma.style.removeProperty('display');
+  }
+}
+(window as any).resetStageSelectStateForSaveRestore = resetStageSelectStateForSaveRestore;
 
 if (btnOpenExStageSelect) {
   btnOpenExStageSelect.addEventListener('click', () => {

@@ -1405,8 +1405,25 @@ function resetDecorationStateForSaveRestore(): void {
   if (decorationGuideHideTimer) { decorationGuideHideTimer.cancel(); decorationGuideHideTimer = null; }
   const guide = document.getElementById('decoration-guide');
   if (guide) guide.style.display = 'none';
-  if (decorationModeActive || decorationPlacementActive || decorationPickerOpen) {
+  // 2026/12/26修正(周DS): モードだけ落ちて配置・ピッカー・撤去確認が
+  // 残った状態でも畳む。setDecorationMode(false) の片付けは
+  // wasActive のときだけ走るため、残留状態では配置確定ボタンが
+  // 生きたまま置き換え後の冒険へ家具を置けてしまっていた。
+  if (decorationPlacementActive && typeof teardownDecorationPlacement === 'function') {
+    teardownDecorationPlacement();
+  }
+  if (decorationPickerOpen && typeof closeDecorationPicker === 'function') {
+    closeDecorationPicker();
+  }
+  if (typeof closeConfirmDialog === 'function') {
+    closeConfirmDialog('decoration-remove');
+    closeConfirmDialog('decoration-free-remove');
+  }
+  if (decorationModeActive) {
     setDecorationMode(false);
+  } else if ((decorationSelectedSlotId || decorationSelectedMovableId || decorationSelectedFreeId)
+    && typeof clearDecorationSelection === 'function') {
+    clearDecorationSelection();
   }
 }
 window.resetDecorationStateForSaveRestore = resetDecorationStateForSaveRestore;

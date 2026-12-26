@@ -627,6 +627,17 @@ function closeAllVisibleOverlays(): number {
     }
     closed++;
   }
+  // 2026/12/26修正(周DS): デコ編集中のまま場面遷移すると、配置・
+  // ピッカー・ツールバー(z-hud)が戦闘・ステージ選択画面(z-screen)の
+  // 上に残り、遷移先で家具配置・撤去・購入導線が成立していた
+  // (デコ中に島メニューから協力/アリーナ/対戦へ入る経路)。
+  // 通常の「おわる」と同じ終了処理で畳む。保存完了トーストは
+  // この後のトースト消去で遷移先へ持ち越さない。
+  if (typeof decorationModeActive !== 'undefined' && decorationModeActive
+    && typeof (window as any).setDecorationMode === 'function') {
+    (window as any).setDecorationMode(false);
+    closed++;
+  }
   const toast = document.getElementById('toast');
   if (toast && toast.style.opacity !== '0') {
     toast.style.opacity = '0';
@@ -650,6 +661,15 @@ function closeAllVisibleOverlays(): number {
     if (!isOverlayElementVisible(e)) continue;
     if (e.id && managedModalIds.has(e.id)) {
       closeModal(e.id);
+      closed++;
+      continue;
+    }
+    // 2026/12/26修正(周DS): 着せ替えは表示だけ消すとプレビューの
+    // rAF・WebGLコンテキストと完了処理(島着せ替えの保存/新規開始の
+    // 導入)が残るため、自身の畳み経路を通す(完了処理は呼ばない)。
+    if (e.id === 'appearance-modal'
+      && typeof (window as any).resetAppearanceStateForSaveRestore === 'function') {
+      (window as any).resetAppearanceStateForSaveRestore();
       closed++;
       continue;
     }

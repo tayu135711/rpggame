@@ -81,6 +81,11 @@ let appearancePreview: AppearancePreviewState | null = null;
 let appearancePreviewStartGeneration = 0;
 let appearancePreviewStartRaf = 0;
 let appearancePendingDone: (() => void) | null = null;
+// 2026/12/26修正(周DS): 着せ替えを畳むたびに進める世代。非同期の
+// テクスチャ読み込み完了が、畳んだ後の冒険へモデル作り直しを
+// 持ち込まないようにする(確定して閉じた場合は進めないため、
+// 確定直後の反映は従来どおり行われる)。
+let appearanceChooserGeneration = 0;
 let appearanceResizeHandler: (() => void) | null = null;
 /** 3Dモデルの主人公の選択画面(openBlockySkinChooser)のあいだだけ、選んでいる見た目(a〜r)が入る。null なら従来の選択画面 */
 let appearancePreviewSkin: string | null = null;
@@ -616,8 +621,12 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     TRAINER._portraitUrl = null;
     TRAINER._statusPreviewUrl = null; // 2026/12/24 修正(6周目)
     const picked = skin;
+    const generation = appearanceChooserGeneration;
     window.loadBlockySkinTexture(picked).then(() => {
       if (picked !== skin) return; // 続けて別の見た目が選ばれていたら、そちらを優先する
+      // 周DS: セーブ置き換え・場面遷移で着せ替えを畳んだ後の完了では、
+      // 置き換え後の冒険のモデル・アイコンへ触らない
+      if (generation !== appearanceChooserGeneration) return;
       TRAINER._iconUrl = null;
       TRAINER._portraitUrl = null;
       TRAINER._statusPreviewUrl = null;
@@ -803,11 +812,17 @@ function appearanceCommitDisplayName(): boolean {
  */
 function resetAppearanceStateForSaveRestore(): void {
   const modal = document.getElementById('appearance-modal');
-  if (!modal || !modal.classList.contains('show')) return;
+  // 2026/12/26修正(周DS): モーダルが既に隠れている場合も畳む。
+  // 場面遷移の掃除(closeAllVisibleOverlays)が表示だけ消すと、
+  // プレビューのrAF・WebGLコンテキストと完了処理が残り、後の
+  // セーブ置き換えでも早期returnで片付かなかった。表示の有無に
+  // かかわらず同じ畳みを通す(何も開いていないときは無害な空振り)。
+  appearanceChooserGeneration++;
   appearanceStopPreview();
   appearancePendingDone = null;
   appearancePreviewSkin = null;
   appearancePreviewForm = 'human';
+  if (!modal) return;
   modal.classList.remove('show');
   modal.setAttribute('aria-hidden', 'true');
   const active = document.activeElement as HTMLElement | null;

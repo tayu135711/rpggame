@@ -178,9 +178,9 @@ function check(name, ok, detail) {
   check('総攻撃参加者は全員キュー済みとして記録される',
     allOutSrc.includes('fightersToAct.forEach(f => { if (!queuedFighters.includes(f)) queuedFighters.push(f); });'));
   const chipSrc = battleUi.slice(battleUi.indexOf("chip.addEventListener('click'"),
-    battleUi.indexOf("chip.addEventListener('click'") + 900);
+    battleUi.indexOf("chip.addEventListener('click'") + 1400);
   check('敵対象チップは今の戦闘のものだけ効く',
-    chipSrc.includes('if (battleState !== state) return;'));
+    chipSrc.includes('battleState !== state'));
 }
 
 // ---- 6. 周BUの機械照合・ため・食中毒の回帰(文字列の存在) ----

@@ -1944,8 +1944,6 @@ function updateEnemyTargetRow(): void {
   }).join('');
   row.querySelectorAll('.enemy-target-chip').forEach((chip: Element) => {
     chip.addEventListener('click', () => {
-      // 2026/12/26修正(周CX): 前の戦闘のチップが残っていても古い状態を触らない
-      if (battleState !== state) return;
       // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
       // 従来は総攻撃の約7秒間もタップが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
       if ((window as any).isAllOutAttackInProgress) return;
@@ -1953,6 +1951,8 @@ function updateEnemyTargetRow(): void {
       // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
       // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
       if ((window as any).isBattleResolving) return;
+      // 2026/12/26修正(周CX): 前の戦闘のチップが残っていても古い状態を触らない
+      if (typeof battleState !== 'undefined' && battleState !== state) return;
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
       if (state.enemies[idx] && state.enemies[idx].hp > 0) {
         state.targetIdx = idx;
@@ -3621,7 +3621,8 @@ function undoLastQueuedAction(): void {
   // 2026/12/26修正(周CX): コマンド選択中だけ差し戻せる。実行中・総攻撃・
   // 戦闘外の残留ボタン/焦点では、実行中の行動を差し戻してコマンドを
   // 再有効化したりしない。
-  if (!battleState || !commandButtonsEnabled) return;
+  if (typeof battleState !== 'undefined' && !battleState) return;
+  if (typeof commandButtonsEnabled !== 'undefined' && !commandButtonsEnabled) return;
   if ((window as any).isBattleResolving) return;
   if (queuedFighters.length === 0) return;
   // 2026/12/14 修正(リリース前点検): 自動行動は差し戻せない
@@ -3646,8 +3647,8 @@ function undoLastQueuedAction(): void {
   // 2026/12/26修正(周CX): パネルを開いたまま戻ると、次のキャラの
   // とくぎ/アイテム表示のまま前のキャラで確定でき、表示と実判定が
   // 食い違っていた。戻る時点でパネルを閉じる。
-  if (itemPanel) itemPanel.style.display = 'none';
-  if (skillPanel) skillPanel.style.display = 'none';
+  if (typeof itemPanel !== 'undefined' && itemPanel) itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
 
   try {
     if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
@@ -3851,8 +3852,8 @@ function nextActor(): void {
   // 2026/12/26修正(周CX): 番が移ったら前のキャラのとくぎ/アイテム
   // パネルを必ず閉じる。自動行動(こんらん・おこり・ため発動・離脱)の
   // 番では閉じておらず、前のキャラの表示のまま残留確定できた。
-  if (itemPanel) itemPanel.style.display = 'none';
-  if (skillPanel) skillPanel.style.display = 'none';
+  if (typeof itemPanel !== 'undefined' && itemPanel) itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   if (turnQueue.length === 0) {
     resolveRound();
     return;

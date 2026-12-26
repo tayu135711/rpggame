@@ -51,7 +51,7 @@ for (const f of jsFiles) {
 }
 
 console.log('\n[畳み処理の定義と共通入口への配線]');
-check('reset〜ForSaveRestore が23件定義されている', defined.size === 23, [...defined].join(',')); // 周DEでアリーナ・試練EXの2件追加
+check('reset〜ForSaveRestore が29件定義されている', defined.size === 29, [...defined].join(',')); // 周DB+周DEで追加分へ追随
 const helper = functionBody(save, 'resetTransientStateForSaveReplacement');
 check('共通入口 resetTransientStateForSaveReplacement がある', helper.length > 0);
 for (const name of defined) {

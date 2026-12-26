@@ -877,6 +877,21 @@ function markNutritionTutorialSeen(): void {
 }
 window.markNutritionTutorialSeen = markNutritionTutorialSeen;
 
+/**
+ * 2026/12/26追加(周DB): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから)で、置き換え前の栄養チュートリアルの進行を畳む。残すと
+ * 置き換え後の冒険で栄養をそろえたときに済みフラグが付いたり、逆に
+ * 未体験の冒険で startNutritionTutorial が進行中扱いで始まらなかったり
+ * していた。済みにはせず、胃袋・栄養の数値や判定は変えない。
+ */
+function resetNutritionTutorialForSaveRestore(): void {
+  nutritionTutorialActive = false;
+  nutritionTutorialStep = 0;
+  nutritionChangeNote = '';
+  if (typeof updateNutritionBattleUI === 'function') updateNutritionBattleUI();
+}
+window.resetNutritionTutorialForSaveRestore = resetNutritionTutorialForSaveRestore;
+
 function updateNutritionBattleUI(): void {
   const panel = document.getElementById('battle-nutrition-feedback');
   if (!panel) return;

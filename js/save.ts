@@ -3063,6 +3063,33 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetHiddenRoomStateForSaveRestore === 'function') {
     (window as any).resetHiddenRoomStateForSaveRestore();
   }
+  // 2026/12/26修正(周DB): 置き換え前のチュートリアル・実習・案内も
+  // 畳む。実習(捕獲/ラッピング/期限探し)・ボックス案内・メニュー解放
+  // 案内の待ち・戦闘実習・栄養実習・あそびかた・やること帳(バッジ
+  // 含む)・村の魚実習・船の初回案内カーソルが残ると、置き換え後の
+  // 冒険へ済みフラグ・本番処理・古い目標/島名表示・案内状態が
+  // 漏れていた。実習はあそびかたの手前にあるため先に畳む。
+  if (typeof (window as any).resetTutorialGuideStateForSaveRestore === 'function') {
+    (window as any).resetTutorialGuideStateForSaveRestore();
+  }
+  if (typeof (window as any).resetBattleTutorialForSaveRestore === 'function') {
+    (window as any).resetBattleTutorialForSaveRestore();
+  }
+  if (typeof (window as any).resetNutritionTutorialForSaveRestore === 'function') {
+    (window as any).resetNutritionTutorialForSaveRestore();
+  }
+  if (typeof (window as any).resetHelpBookForSaveRestore === 'function') {
+    (window as any).resetHelpBookForSaveRestore();
+  }
+  if (typeof (window as any).resetTodoBookForSaveRestore === 'function') {
+    (window as any).resetTodoBookForSaveRestore();
+  }
+  if (typeof (window as any).resetVillageFishPracticeForSaveRestore === 'function') {
+    (window as any).resetVillageFishPracticeForSaveRestore();
+  }
+  if (typeof (window as any).sailHideFirstDepartGuide === 'function') {
+    (window as any).sailHideFirstDepartGuide();
+  }
 }
 (window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;
 

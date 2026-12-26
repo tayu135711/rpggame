@@ -570,6 +570,20 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   closeTodoBook();
 }, true);
 
+/**
+ * 2026/12/26追加(周DB): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから)で、開いたままのやること帳を畳み、バッジを数え直す。
+ * 一覧は開いた時点の冒険の目標・報酬・島名で組み立てられるため、残すと
+ * 置き換え後の冒険では未解放の島名や受け取れない報酬が表示され続けた
+ * (受取自体は押した時点で再判定される)。バッジも置き換え前の件数の
+ * まま残っていた。設定の中から呼ばれるため、焦点は動かさない。
+ */
+function resetTodoBookForSaveRestore(): void {
+  if (todoModal) todoModal.style.display = 'none';
+  updateTodoAttentionBadge();
+}
+window.resetTodoBookForSaveRestore = resetTodoBookForSaveRestore;
+
 window.openTodoBook = openTodoBook;
 window.updateTodoAttentionBadge = updateTodoAttentionBadge;
 window.claimTodoReward = claimTodoReward;

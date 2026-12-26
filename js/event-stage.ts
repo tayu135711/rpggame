@@ -852,6 +852,22 @@ function closeNutritionTrialEvent(finished: boolean): void {
   }
 }
 
+/**
+ * 2026/12/26追加(周DO): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから・つづきから)で、証拠探索・突きつけ・法廷会話を畳む。
+ * 共通入口(resetTransientStateForSaveReplacement)に無かったため、
+ * 置き換え前の証拠所持・幕・判定のまま置き換え後の冒険で正解を
+ * 突きつけると、未解放の冒険へ報酬・クリア記録(解放保護)が付いていた。
+ * 解決後(報酬付与済み)でも、報酬は置き換え前の冒険へ保存済みのため
+ * 獲得台帳は見せずに捨てる。開いていないときは何もしない
+ * (他の入場の獲得台帳を捨てないため)。
+ */
+function resetNutritionTrialForSaveRestore(): void {
+  if (!nutritionTrialOverlayEl) return;
+  closeNutritionTrialEvent(false);
+}
+(window as any).resetNutritionTrialForSaveRestore = resetNutritionTrialForSaveRestore;
+
 /** イベント106を開く。出発処理(island-stage.ts)から、胃袋の消費後に呼ばれる。 */
 function openNutritionTrialEvent(): void {
   if (nutritionTrialOverlayEl) return;
@@ -1417,6 +1433,26 @@ function openNutritionTrialEvent(): void {
     const step = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      // 2026/12/26修正(周DO): 探索は自前のrAFとキー集合を持つため、
+      // 縦持ちゲート中もメインループの停止・全体キー消去が届かず、
+      // 押しっぱなしキー・タップ行き先・十字ボタンの残りで歩き続けて
+      // いた。blur/非表示(周BR)と同じく入力を落として待機へ戻し、
+      // 横に戻したときは同じ場所・同じ向きから再開する。
+      const portraitBlocked = typeof (window as any).isPortraitOrientationBlocked === 'function'
+        ? !!(window as any).isPortraitOrientationBlocked()
+        : !!(window as any).portraitOrientationBlocked
+          || document.body.classList.contains('portrait-orientation-blocked');
+      if (portraitBlocked) {
+        keys.clear();
+        target = null;
+        playerEl.classList.remove('walking');
+        playerEl.style.left = `${pos.x}%`;
+        playerEl.style.top = `${pos.y}%`;
+        if (field3d) field3d.draw(pos.x, pos.y, false);
+        updatePrompt();
+        raf = requestAnimationFrame(step);
+        return;
+      }
       let vx = 0;
       let vy = 0;
       if (keys.has('left')) vx -= 1;
@@ -1481,6 +1517,16 @@ function openNutritionTrialEvent(): void {
     // 2026/12/26修正(周BR): 非表示の間にキーを離すと keyup を取りこぼし、
     // 戻ったあとも歩行入力と歩行ポーズが残っていた。blurと同じく落とす。
     const onVisibility = () => { if (document.visibilityState === 'hidden') onBlur(); };
+    // 2026/12/26修正(周DO): 縦持ちへ回した瞬間にも入力を落とす。
+    // ステップ側の判定だけだと、描画が重い端末では次のフレームまで
+    // 歩行ポーズが残る。回転の通知で即座に待機へ戻す。
+    const portraitMq = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(orientation: portrait)') : null;
+    const onPortraitChange = (e: MediaQueryListEvent) => { if (e.matches) onBlur(); };
+    if (portraitMq) {
+      if (typeof portraitMq.addEventListener === 'function') portraitMq.addEventListener('change', onPortraitChange);
+      else if (typeof (portraitMq as any).addListener === 'function') (portraitMq as any).addListener(onPortraitChange);
+    }
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -1514,6 +1560,10 @@ function openNutritionTrialEvent(): void {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
+      if (portraitMq) {
+        if (typeof portraitMq.removeEventListener === 'function') portraitMq.removeEventListener('change', onPortraitChange);
+        else if (typeof (portraitMq as any).removeListener === 'function') (portraitMq as any).removeListener(onPortraitChange);
+      }
     };
   };
 

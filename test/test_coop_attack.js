@@ -772,7 +772,8 @@ ev(`
 // (A) 胃袋に栄養があっても、コマンドの総攻撃はふつうの総攻撃で、栄養は減らない
 ev(`nutrientBuffer.length = 0; clearNutrientSelection(); addNutrient('protein'); addNutrient('carb'); __resetQueue();`);
 ev('__cmdBtn.click()');
-check('コマンドの総攻撃: 栄養があっても1回で行動キューに積まれる', ev('pendingActions.length') === 1 && ev('queuedFighters.length') === 1);
+// 2026/12/26修正(周CX): 総攻撃参加者は全員キュー済みとして記録される
+check('コマンドの総攻撃: 栄養があっても1回で行動キューに積まれる', ev('pendingActions.length') === 1 && ev('queuedFighters.length') === ev('__fighters.length'));
 await ev('pendingActions[0].run()');
 check('コマンドの総攻撃: 連携攻撃にならず(ログ・演出なし)、栄養も減らない',
   !__logsHas('連携攻撃') && ev('window.battleCinematic') == null && ev('nutrientBuffer.join(",")') === 'protein,carb' && ev('__enemy.hp') < 100000);

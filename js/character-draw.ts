@@ -574,6 +574,16 @@ function sanitizeAllyName(raw: string): string {
   return result;
 }
 
+/**
+ * 本物のタケオ/桜餅と表示上ごっちゃになる予約名か。
+ * 2026/12/26修正(周DV): 手入力だけでなく、AIが付けた名前にも同じ判定を
+ * 使う。以前は手入力だけ弾いていたため、名前を空欄にしてAIに任せると
+ * 「タケオ」というお絵かき味方が生まれ得た(旧名スイートポテトも同じ)。
+ */
+function isReservedDrawnAllyName(name: string): boolean {
+  return name === 'タケオ' || name === '桜餅' || name === 'スイートポテト';
+}
+
 /** 16進数カラーを指定量だけ明るく(正)/暗く(負)する。amtは-1〜1程度を想定 */
 function shadeColorHex(hex: number, amt: number): number {
   const r = Math.max(0, Math.min(255, ((hex >> 16) & 255) + Math.round(255 * amt)));
@@ -1869,6 +1879,32 @@ function resetDrawAllyStateForSaveRestore(): void {
   allyDrawOnComplete = null;
   allyDrawOnRecruit = null;
   allyDrawOnCancel = null;
+  // 2026/12/26修正(周DV): AI待ち中の編集ロックもここで解く。以前は
+  // 完成処理の finally でしか解けず、置き換え後に描き直そうとしても
+  // 前のAI応答が返るまで(再試行込みで最大1分ほど)キャンバス・名前・
+  // とじる・できた！が全部止まったままだった。前の絵の履歴と名前も
+  // 置き換え後の冒険へ残さない。finally 側は世代照合で、新しい
+  // お絵かきのロックを後から外さないようにしてある。
+  allyDrawState.drawnLength = 0;
+  allyDrawState.strokeCount = 0;
+  if (typeof allyDrawUndoStack !== 'undefined') allyDrawUndoStack.length = 0;
+  if (typeof allyDrawRedoStack !== 'undefined') allyDrawRedoStack.length = 0;
+  const doneBtn = document.getElementById('btn-ally-draw-done') as HTMLButtonElement | null;
+  if (doneBtn) {
+    doneBtn.dataset.finishing = '';
+    doneBtn.disabled = false;
+    doneBtn.textContent = 'できた！';
+  }
+  const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
+  if (nameInput) { nameInput.disabled = false; nameInput.value = ''; }
+  for (const id of ['btn-ally-draw-clear', 'btn-ally-draw-close']) {
+    const el = document.getElementById(id) as HTMLButtonElement | null;
+    if (el) el.disabled = false;
+  }
+  for (const id of ['btn-ally-draw-undo', 'btn-ally-draw-redo']) {
+    const el = document.getElementById(id) as HTMLButtonElement | null;
+    if (el) el.disabled = true; // 履歴を捨てたので無効が正しい状態
+  }
   if (typeof closeConfirmDialog === 'function') {
     closeConfirmDialog('ally-draw-clear-confirm');
     closeConfirmDialog('ally-draw-close-confirm');
@@ -2209,7 +2245,10 @@ async function finishCharacterDraw(): Promise<void> {
   let aiPersonality = '';
   if (ai) {
     if (!rawName && typeof ai.name === 'string' && ai.name.trim()) {
-      finalName = sanitizeAllyName(ai.name.trim()).slice(0, 10) || finalName;
+      // 2026/12/26修正(周DV): AI名にも手入力と同じ予約名ガードを効かせる。
+      // 予約名だったら既定名のままにする(加入・強さ・上限は不変)。
+      const aiName = sanitizeAllyName(ai.name.trim()).slice(0, 10);
+      if (aiName && !isReservedDrawnAllyName(aiName)) finalName = aiName;
     }
     // 技名はAIのものを採用してよいが、説明文は型の説明を使う(表示と実効果を一致させるため)。
     // 技名も名前と同じく表示を壊す文字を取り除いてから使う。
@@ -2458,7 +2497,7 @@ async function finishCharacterDraw(): Promise<void> {
     // finishCharacterDraw()を呼ばず、モーダルは開いたまま名前を直せるようにする。
     const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
     const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
-    if (rawName === 'タケオ' || rawName === '桜餅' || rawName === 'スイートポテト') { // 旧名も保存キーと紛れるため予約名のまま
+    if (isReservedDrawnAllyName(rawName)) { // 旧名も保存キーと紛れるため予約名のまま
       if (typeof showToast === 'function') showToast('その名前は タケオたちと かぶっちゃうから、べつの名前にしてね');
       return;
     }
@@ -2481,7 +2520,14 @@ async function finishCharacterDraw(): Promise<void> {
       .filter((el): el is HTMLButtonElement | HTMLInputElement => !!el);
     lockEls.forEach((el) => { el.disabled = true; });
     allyDrawState.drawing = false;
+    const finishingGeneration = allyDrawEventGeneration;
     void finishCharacterDraw().finally(() => {
+      // 2026/12/26修正(周DV): AI待ち中にセーブが置き換わっていたら、
+      // ロックは畳み処理(resetDrawAllyStateForSaveRestore)で解けている。
+      // ここで無条件に解くと、置き換え後に始めた新しいお絵かきの
+      // AI待ちロックまで途中で外れ、待ち時間に絵・名前を変えたり
+      // 閉じたりできて加入する仲間と食い違っていた。
+      if (finishingGeneration !== allyDrawEventGeneration) return;
       (doneBtn as any).dataset.finishing = '';
       (doneBtn as HTMLButtonElement).disabled = false;
       doneBtn.textContent = doneBtnLabel;

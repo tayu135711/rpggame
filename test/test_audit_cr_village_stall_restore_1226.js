@@ -200,12 +200,16 @@ check('島店: リセット関数があり公開されている',
 
 console.log('\n[セーブ置き換え成功時に全店リセットを呼ぶ]');
 {
+  // 周DC: 畳み処理は共通入口へ集約。復元が共通入口を呼び、その中で
+  // 村・屋台・島店のリセットを回廊リセットと同列に呼ぶことを見る。
   const restore = fnBody(save, 'restoreSaveContent');
+  const helper = fnBody(save, 'resetTransientStateForSaveReplacement');
   check('save: 村・屋台・島店のリセットを回廊リセットと同列に呼ぶ',
-    restore.includes('resetVillageShopForSaveRestore')
-    && restore.includes('resetMarketStallForSaveRestore')
-    && restore.includes('resetItemShopForSaveRestore')
-    && restore.indexOf('resetVillageShopForSaveRestore') > restore.indexOf('resetCorridorStateForSaveRestore'));
+    restore.includes('resetTransientStateForSaveReplacement()')
+    && helper.includes('resetVillageShopForSaveRestore')
+    && helper.includes('resetMarketStallForSaveRestore')
+    && helper.includes('resetItemShopForSaveRestore')
+    && helper.indexOf('resetVillageShopForSaveRestore') > helper.indexOf('resetCorridorStateForSaveRestore'));
 }
 
 console.log('\n[回帰: 価格・上限・ツケ・解放条件は不変]');

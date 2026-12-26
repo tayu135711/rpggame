@@ -2865,6 +2865,14 @@ function deleteSave(): void {
   if (typeof window.restoreIslandMovableDecorationSaveState === 'function') {
     window.restoreIslandMovableDecorationSaveState({});
   }
+  // 2026/12/26修正(周DC): 「はじめから」も同じページ内での冒険の置き換え。
+  // 島メニューからタイトルへ戻っても釣りの待ち・お絵かき生成待ち・回廊/店の
+  // 保留などは残るため、新しい冒険へ釣果・味方加入・報酬が漏れないよう
+  // 復元時と同じ畳み処理を通す(保存は見た目選択完了まで抑制済みのため、
+  // 畳み処理側の保存で古い冒険が書き戻されることはない)。
+  if (typeof (window as any).resetTransientStateForSaveReplacement === 'function') {
+    (window as any).resetTransientStateForSaveReplacement();
+  }
   // 2026/12/03 修正(小バグS11): バックアップと保存時刻も一緒に消す。
   // 以前は本体だけ消していたため、削除後にバックアップが残り続けた。
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
@@ -2926,6 +2934,127 @@ function isSaneSaveTimestamp(ts: unknown): boolean {
   return typeof ts === 'number' && Number.isFinite(ts)
     && ts >= Date.UTC(2020, 0, 1) && ts <= Date.now() + 24 * 60 * 60 * 1000;
 }
+
+/**
+ * 2026/12/26追加(周DC): 冒険の置き換え境界で、置き換え前の保留状態
+ * (回廊・デコ・着せ替え・店・劇場・日替わり案内・ダイヤ・発見物・音・
+ * お絵かき・合成・戦闘・釣り)をまとめて畳む共通入口。
+ * 周CP〜CZで restoreSaveContent(競合控え復元・ファイル読み込み・
+ * バックアップ復元)へ1つずつ足された畳み処理をここへ集約し、
+ * 同じページ内での置き換えである「はじめから」(deleteSave)と
+ * 「タイトル→つづきから」(main.ts startContinueGame)からも呼ぶ。
+ * 引き継ぎ取り込み(cloud-save.ts)は再読み込みで置き換えるため不要。
+ * 順序は周CZの必須順序(島釣り→海釣り→迷路釣り)を含め従来どおり。
+ */
+function resetTransientStateForSaveReplacement(): void {
+  // 2026/12/26修正(周CP): 置き換え前の学びの回廊(クイズ・ごほうび箱・
+  // 結果・星5演出)も畳む。扉が開いた状態で復元すると、置き換え後の
+  // 冒険に未受け取り印が無くても箱報酬が付いていた。
+  if (typeof (window as any).resetCorridorStateForSaveRestore === 'function') {
+    (window as any).resetCorridorStateForSaveRestore();
+  }
+  // 2026/12/26修正(周CS): 置き換え前のデコ(配置・家具選択・撤去確認)と
+  // 着せ替えも畳む。開いたまま復元すると、置き換え前の家具・場所・向きや
+  // 見た目・名前・完了処理が置き換え後の冒険へ漏れていた。
+  if (typeof (window as any).resetDecorationStateForSaveRestore === 'function') {
+    (window as any).resetDecorationStateForSaveRestore();
+  }
+  if (typeof (window as any).resetAppearanceStateForSaveRestore === 'function') {
+    (window as any).resetAppearanceStateForSaveRestore();
+  }
+  // 2026/12/26修正(周CR): 置き換え前の店(村の店・103屋台・島のどうぐや)も
+  // 畳む。開いたまま復元すると、置き換え前の品揃え・値引き・購入/売却確認で
+  // 置き換え後の冒険の購入/ツケ/売却が成立していた。
+  if (typeof (window as any).resetVillageShopForSaveRestore === 'function') {
+    (window as any).resetVillageShopForSaveRestore();
+  }
+  if (typeof (window as any).resetMarketStallForSaveRestore === 'function') {
+    (window as any).resetMarketStallForSaveRestore();
+  }
+  if (typeof (window as any).resetItemShopForSaveRestore === 'function') {
+    (window as any).resetItemShopForSaveRestore();
+  }
+  // 2026/12/26修正(周CU): 置き換え前のピエロ劇場・おにごっこ追跡も
+  // 畳む。劇場を開いたまま/追跡中に復元すると、置き換え前の報酬・
+  // 追跡・戦闘開始が置き換え後の冒険で成立していた。
+  if (typeof (window as any).resetClownTheaterForSaveRestore === 'function') {
+    (window as any).resetClownTheaterForSaveRestore();
+  }
+  // 2026/12/26修正(周CT): 置き換え前の日替わり案内(ログインボーナス・
+  // 曜日カード)とダイヤショップ(クイズ・ジャンケン)も畳む。開いたまま
+  // 復元すると、置き換え前の表示で置き換え後の冒険の当日分を受け取れたり
+  // 「あとで」記録が付いたり、未解放のダイヤショップで当日回数を消費
+  // できたりしていた。島の発見物の取得済み集合も置き換え前の冒険の
+  // まま残り、置き換え後の冒険で拾えなくなっていた。
+  if (typeof (window as any).resetDailyNoticeStateForSaveRestore === 'function') {
+    (window as any).resetDailyNoticeStateForSaveRestore();
+  }
+  if (typeof (window as any).resetDiamondShopForSaveRestore === 'function') {
+    (window as any).resetDiamondShopForSaveRestore();
+  }
+  if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
+    (window as any).resetIslandDiscoveryForSaveRestore();
+  }
+  // 2026/12/26修正(周CW): 置き換え前のペア返事(紹介・反応会話・
+  // 選択肢・勝負開始待ち)と会話選択肢も畳む。開いたまま復元すると、
+  // 置き換え後の冒険に選択肢が出たり、未受け取り印を勝手に受け取って
+  // 報酬が付いたり、選択肢の onChoose が成立したりしていた。
+  if (typeof (window as any).resetPairReplyStateForSaveRestore === 'function') {
+    (window as any).resetPairReplyStateForSaveRestore();
+  }
+  if (typeof (window as any).resetDialogueChoiceForSaveRestore === 'function') {
+    (window as any).resetDialogueChoiceForSaveRestore();
+  }
+  // 2026/12/26修正(周CY): 置き換え前の音(効果音・合成音・ボスの声・
+  // タケオの声・主人公TTS・ダッキング)も畳む。場面は変わらないため
+  // BGMの曲はそのまま鳴らし続け、音量だけ実効値へ戻す。
+  if (typeof (window as any).resetAudioForSaveRestore === 'function') {
+    (window as any).resetAudioForSaveRestore();
+  }
+  // 2026/12/26修正(周CV): 置き換え前のお絵かき(AI生成待ち・誕生
+  // リビール含む)と食材合成屋(選択・確認・演出)も畳む。開いたまま
+  // 復元すると、置き換え前の絵・候補・確認で置き換え後の冒険へ
+  // 味方加入・使用済みフラグ消費・素材消費・結果発表が成立していた。
+  if (typeof (window as any).resetDrawAllyStateForSaveRestore === 'function') {
+    (window as any).resetDrawAllyStateForSaveRestore();
+  }
+  if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
+    (window as any).resetFusionShopForSaveRestore();
+  }
+  // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
+  // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
+  // 報酬・経験値・捕獲が付いていた。
+  if (typeof (window as any).resetBattleStateForSaveRestore === 'function') {
+    (window as any).resetBattleStateForSaveRestore();
+  }
+  // 2026/12/26修正(周CZ): 置き換え前の釣り(島の待ち・アタリ・釣果
+  // 演出・レシピ通知、海・迷路の釣り)も畳む。待ちや演出中に島
+  // メニューから設定を開いて復元すると、置き換え後の冒険でアタリや
+  // 結果表示が成立し、えさ・竿を持っていなくても釣果・レシピ習得が
+  // 付いていた。島側を先に畳んで通知行列を捨ててから海・迷路を畳む
+  // (海側の中断は通知を出す作りのため、順序を入れ替えないこと)。
+  if (typeof (window as any).resetFishingStateForSaveRestore === 'function') {
+    (window as any).resetFishingStateForSaveRestore();
+  }
+  if (typeof (window as any).resetSeaFishingForSaveRestore === 'function') {
+    (window as any).resetSeaFishingForSaveRestore();
+  }
+  if (typeof (window as any).resetMazeFishingForSaveRestore === 'function') {
+    (window as any).resetMazeFishingForSaveRestore();
+  }
+  // 2026/12/26修正(周DA): 置き換え前の宝箱(付与待ち・金箱発表・
+  // ショーケース・ポップアップ・喜びモーション)と隠し部屋クイズも
+  // 畳む。開封直後に島へ戻って設定を開くと付与タイマーが保留された
+  // まま復元に到達でき、置き換え後の冒険へ報酬・開封記録・保存が
+  // 成立していた(ミミック出現・逃走コインも同系統)。
+  if (typeof (window as any).resetChestStateForSaveRestore === 'function') {
+    (window as any).resetChestStateForSaveRestore();
+  }
+  if (typeof (window as any).resetHiddenRoomStateForSaveRestore === 'function') {
+    (window as any).resetHiddenRoomStateForSaveRestore();
+  }
+}
+(window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;
 
 // 戻り値: 適用できたら true(呼び出し側が控えの入れ替え等を判断するため。2026/12/19)
 function restoreSaveContent(content: string, successMessage: string): boolean {
@@ -3029,111 +3158,10 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       // 島にいる場合は新しい続きの状態で張り直し、タイトルでは
       // 「つづきから」で島を開くときに張り直す。
       if (typeof (window as any).resetIslandTutorialTour === 'function') (window as any).resetIslandTutorialTour();
-      // 2026/12/26修正(周CP): 置き換え前の学びの回廊(クイズ・ごほうび箱・
-      // 結果・星5演出)も畳む。扉が開いた状態で復元すると、置き換え後の
-      // 冒険に未受け取り印が無くても箱報酬が付いていた。
-      if (typeof (window as any).resetCorridorStateForSaveRestore === 'function') {
-        (window as any).resetCorridorStateForSaveRestore();
-      }
-      // 2026/12/26修正(周CS): 置き換え前のデコ(配置・家具選択・撤去確認)と
-      // 着せ替えも畳む。開いたまま復元すると、置き換え前の家具・場所・向きや
-      // 見た目・名前・完了処理が置き換え後の冒険へ漏れていた。
-      if (typeof (window as any).resetDecorationStateForSaveRestore === 'function') {
-        (window as any).resetDecorationStateForSaveRestore();
-      }
-      if (typeof (window as any).resetAppearanceStateForSaveRestore === 'function') {
-        (window as any).resetAppearanceStateForSaveRestore();
-      }
-      // 2026/12/26修正(周CR): 置き換え前の店(村の店・103屋台・島のどうぐや)も
-      // 畳む。開いたまま復元すると、置き換え前の品揃え・値引き・購入/売却確認で
-      // 置き換え後の冒険の購入/ツケ/売却が成立していた。
-      if (typeof (window as any).resetVillageShopForSaveRestore === 'function') {
-        (window as any).resetVillageShopForSaveRestore();
-      }
-      if (typeof (window as any).resetMarketStallForSaveRestore === 'function') {
-        (window as any).resetMarketStallForSaveRestore();
-      }
-      if (typeof (window as any).resetItemShopForSaveRestore === 'function') {
-        (window as any).resetItemShopForSaveRestore();
-      }
-      // 2026/12/26修正(周CU): 置き換え前のピエロ劇場・おにごっこ追跡も
-      // 畳む。劇場を開いたまま/追跡中に復元すると、置き換え前の報酬・
-      // 追跡・戦闘開始が置き換え後の冒険で成立していた。
-      if (typeof (window as any).resetClownTheaterForSaveRestore === 'function') {
-        (window as any).resetClownTheaterForSaveRestore();
-      }
-      // 2026/12/26修正(周CT): 置き換え前の日替わり案内(ログインボーナス・
-      // 曜日カード)とダイヤショップ(クイズ・ジャンケン)も畳む。開いたまま
-      // 復元すると、置き換え前の表示で置き換え後の冒険の当日分を受け取れたり
-      // 「あとで」記録が付いたり、未解放のダイヤショップで当日回数を消費
-      // できたりしていた。島の発見物の取得済み集合も置き換え前の冒険の
-      // まま残り、置き換え後の冒険で拾えなくなっていた。
-      if (typeof (window as any).resetDailyNoticeStateForSaveRestore === 'function') {
-        (window as any).resetDailyNoticeStateForSaveRestore();
-      }
-      if (typeof (window as any).resetDiamondShopForSaveRestore === 'function') {
-        (window as any).resetDiamondShopForSaveRestore();
-      }
-      if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
-        (window as any).resetIslandDiscoveryForSaveRestore();
-      }
-      // 2026/12/26修正(周CW): 置き換え前のペア返事(紹介・反応会話・
-      // 選択肢・勝負開始待ち)と会話選択肢も畳む。開いたまま復元すると、
-      // 置き換え後の冒険に選択肢が出たり、未受け取り印を勝手に受け取って
-      // 報酬が付いたり、選択肢の onChoose が成立したりしていた。
-      if (typeof (window as any).resetPairReplyStateForSaveRestore === 'function') {
-        (window as any).resetPairReplyStateForSaveRestore();
-      }
-      if (typeof (window as any).resetDialogueChoiceForSaveRestore === 'function') {
-        (window as any).resetDialogueChoiceForSaveRestore();
-      }
-      // 2026/12/26修正(周CY): 置き換え前の音(効果音・合成音・ボスの声・
-      // タケオの声・主人公TTS・ダッキング)も畳む。場面は変わらないため
-      // BGMの曲はそのまま鳴らし続け、音量だけ実効値へ戻す。
-      if (typeof (window as any).resetAudioForSaveRestore === 'function') {
-        (window as any).resetAudioForSaveRestore();
-      }
-      // 2026/12/26修正(周CV): 置き換え前のお絵かき(AI生成待ち・誕生
-      // リビール含む)と食材合成屋(選択・確認・演出)も畳む。開いたまま
-      // 復元すると、置き換え前の絵・候補・確認で置き換え後の冒険へ
-      // 味方加入・使用済みフラグ消費・素材消費・結果発表が成立していた。
-      if (typeof (window as any).resetDrawAllyStateForSaveRestore === 'function') {
-        (window as any).resetDrawAllyStateForSaveRestore();
-      }
-      if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
-        (window as any).resetFusionShopForSaveRestore();
-      }
-      // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
-      // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
-      // 報酬・経験値・捕獲が付いていた。
-      if (typeof (window as any).resetBattleStateForSaveRestore === 'function') {
-        (window as any).resetBattleStateForSaveRestore();
-      }
-      // 2026/12/26修正(周CZ): 置き換え前の釣り(島の待ち・アタリ・釣果
-      // 演出・レシピ通知、海・迷路の釣り)も畳む。待ちや演出中に島
-      // メニューから設定を開いて復元すると、置き換え後の冒険でアタリや
-      // 結果表示が成立し、えさ・竿を持っていなくても釣果・レシピ習得が
-      // 付いていた。島側を先に畳んで通知行列を捨ててから海・迷路を畳む
-      // (海側の中断は通知を出す作りのため、順序を入れ替えないこと)。
-      if (typeof (window as any).resetFishingStateForSaveRestore === 'function') {
-        (window as any).resetFishingStateForSaveRestore();
-      }
-      if (typeof (window as any).resetSeaFishingForSaveRestore === 'function') {
-        (window as any).resetSeaFishingForSaveRestore();
-      }
-      if (typeof (window as any).resetMazeFishingForSaveRestore === 'function') {
-        (window as any).resetMazeFishingForSaveRestore();
-      }
-      // 2026/12/26修正(周DA): 置き換え前の宝箱(付与待ち・金箱発表・
-      // ショーケース・ポップアップ・喜びモーション)と隠し部屋クイズも
-      // 畳む。開封直後に島へ戻って設定を開くと付与タイマーが保留された
-      // まま復元に到達でき、置き換え後の冒険へ報酬・開封記録・保存が
-      // 成立していた(ミミック出現・逃走コインも同系統)。
-      if (typeof (window as any).resetChestStateForSaveRestore === 'function') {
-        (window as any).resetChestStateForSaveRestore();
-      }
-      if (typeof (window as any).resetHiddenRoomStateForSaveRestore === 'function') {
-        (window as any).resetHiddenRoomStateForSaveRestore();
+      // 2026/12/26修正(周DC): 畳み処理は共通入口へ集約した
+      // (はじめから・つづきからでも同じ畳みを通すため)。
+      if (typeof (window as any).resetTransientStateForSaveReplacement === 'function') {
+        (window as any).resetTransientStateForSaveReplacement();
       }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'

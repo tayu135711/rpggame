@@ -2377,6 +2377,14 @@ function triggerFishingBite(rod: any) {
     cancelFishing();
     return;
   }
+  // 2026/12/26修正(周DC): 島メニューからタイトルへ戻っても
+  // islandOverlayOpen は立ったままのため、アタリがタイトル画面の上で
+  // 発火しリングが割り込んでいた(周BXの日替わり案内と同じ系統)。
+  // タイトルでは発火せず待ち直し、つづきから/はじめからで畳まれる。
+  if (typeof titleScreenOpen !== 'undefined' && titleScreenOpen) {
+    scheduleFishingBite(rod, 300);
+    return;
+  }
   if (isIslandMenuOpen()) {
     scheduleFishingBite(rod, 300); // メニューが閉じるまで少し待って再チェック
     return;

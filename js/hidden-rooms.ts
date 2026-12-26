@@ -1042,6 +1042,29 @@ function answerHiddenRoomQuiz(room: HiddenRoom, q: any, pickedIdx: number): { co
   return { correct };
 }
 
+/**
+ * 2026/12/26修正(周DA): セーブ置き換えで隠し部屋クイズを畳む。
+ * 共有モーダル(shrine-quiz-modal)は回廊・ペア返事も使うため、隠し部屋の
+ * クイズが開いているときだけ閉じる。受取済み印は置き換え後の記録で
+ * 引き直し、古い冒険の印で置き換え後の部屋を塞がない。再挑戦は
+ * 部屋を出て入り直してから(quizArmed は落とす)。
+ */
+function resetHiddenRoomStateForSaveRestore(): void {
+  let quizWasOpen = false;
+  for (const room of hiddenRooms) {
+    if (room.quizOpen) quizWasOpen = true;
+    room.quizOpen = false;
+    room.quizArmed = false;
+    room.quizDone = hasHiddenRoomFlag(room.id, ':quiz');
+  }
+  if (quizWasOpen) {
+    const modal = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-modal') : null;
+    if (modal) modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (typeof window !== 'undefined') window.dialogueOpen = false;
+  }
+}
+
 /** クイズのモーダルを閉じる */
 function closeHiddenRoomQuiz(room: HiddenRoom): void {
   const modal = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-modal') : null;
@@ -1118,11 +1141,15 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   modal.style.display = 'flex';
   // 2026/12/25修正(周AP): 答え合わせは1回だけ(結果表示が後勝ちで替わらない)
   let hiddenQuizAnswered = false;
+  // 2026/12/26修正(周DA): 出題時点の記録集合を覚え、セーブ置き換えで
+  // 集合が替わっていたら答え合わせ・報酬付与を成立させずに畳む。
+  const offeredBrokenCrackedWalls = brokenCrackedWalls;
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
     btn.addEventListener('click', () => {
       if (hiddenQuizAnswered) return;
       // 2026/12/26修正(周CP): 閉じた後の残留選択肢で報酬を成立させない
       if (modal.style.display !== 'flex') return;
+      if (brokenCrackedWalls !== offeredBrokenCrackedWalls) { closeHiddenRoomQuiz(room); return; }
       hiddenQuizAnswered = true;
       const idx = Number(btn.dataset.idx);
       const { correct } = answerHiddenRoomQuiz(room, q, idx);
@@ -1179,6 +1206,7 @@ function clearHiddenRooms(): void {
 (window as any).updateHiddenRooms = updateHiddenRooms;
 (window as any).clearHiddenRooms = clearHiddenRooms;
 (window as any).breakHiddenRoomWall = breakHiddenRoomWall;
+(window as any).resetHiddenRoomStateForSaveRestore = resetHiddenRoomStateForSaveRestore;
 (window as any).openHiddenRoomQuiz = openHiddenRoomQuiz;
 (window as any).answerHiddenRoomQuiz = answerHiddenRoomQuiz;
 (window as any).getHiddenRoomsDebug = () => hiddenRooms.map((r) => ({

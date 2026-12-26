@@ -1684,6 +1684,7 @@ let onlineArenaRankingOpen = false;
 // タブで切り替え、選んだ画面だけを出す。再描画でもいまのタブを保つ。
 let onlineArenaTab: 'battle' | 'party' | 'rewards' | 'ranking' | 'history' = 'battle';
 let onlineArenaViewSeq = 0; // 画面描画の世代。古い非同期描画が新しい画面を上書きしないための印
+let onlineArenaSaveEpoch = 0; // 周DF: セーブ置き換えの世代。決着後の結果表示が置き換え後の冒険へ開かないための印
 
 const ONLINE_ARENA_ELEMENT_LABELS: Record<string, string> = {
 fire: '火', water: '水', nature: '自然', dark: '闇', light: '光',
@@ -3070,6 +3071,32 @@ onlineRestoreArenaPreBattle();
 }
 (window as any).onArenaBattleAbandoned = onlineArenaAbandonBattle;
 
+/**
+ * 2026/12/26修正(周DF): セーブ置き換えでみんなと対戦の状態も畳む。
+ * 戦闘中は周CXの戦闘畳みが片付けるが、相手発見/VS画面(試合成立済み・
+ * 戦闘前)と決着後の結果待ちは素通りしていた。残すと置き換え前の相手
+ * 編成との試合を置き換え後の編成で始められたり、結果画面が置き換え後の
+ * 冒険の上に開いたりしていた。結果控え/節目控えの救済付与はアカウント
+ * 側の記録のため従来どおり残す(消すと報酬が恒久に失われる)。
+ */
+function resetOnlineArenaStateForSaveRestore(): void {
+onlineArenaSaveEpoch++;
+onlineCloseArena();
+onlineArenaMatchId = null;
+onlineArenaResultDecided = false;
+onlineArenaOpponent = null;
+onlineArenaOpponentName = '';
+onlineArenaPreBattle = null;
+onlineArenaVsSummaryCache = null;
+onlineArenaMeCache = null;
+onlineArenaMyRankCache = null;
+onlineArenaRankBeforeBattle = null;
+onlineArenaFirstMoveText = '';
+onlineArenaTab = 'battle';
+(window as any).arenaBattleFighters = null;
+}
+(window as any).resetOnlineArenaStateForSaveRestore = resetOnlineArenaStateForSaveRestore;
+
 function onlineBeginArenaBattle(): void {
 if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 if (!onlineArenaOpponent) return;
@@ -3374,9 +3401,13 @@ onlineArenaResultDecided = true;
 // 2026/12/16 修正(loop6): 確定時にタイマー・ラウンド実行を止め、HP・MP復元は
 // 実行停止後の戦闘終了直前へ(復元後に残り行動で再び減らないように)
 if (typeof (window as any).haltArenaBattleExecution === 'function') (window as any).haltArenaBattleExecution();
+const epochAtDecide = onlineArenaSaveEpoch;
 void (async () => {
 const report = await onlineReportArenaResult('win');
 const finish = () => {
+// 周DF: 決着後にセーブが置き換わっていたら、結果画面・島復帰を
+// 置き換え後の冒険へ開かない(戦闘自体は置き換え側で畳み済み)。
+if (epochAtDecide !== onlineArenaSaveEpoch) return;
 onlineRestoreArenaPreBattle();
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
@@ -3388,6 +3419,7 @@ onlineShowArenaResult('win', report);
 const scheduleHeldResult = (window as any).scheduleHeldTimeout as
   ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
 const showResult = () => {
+if (epochAtDecide !== onlineArenaSaveEpoch) return;
 if (typeof (window as any).showPostBattlePopups === 'function') {
 (window as any).showPostBattlePopups(finish);
 } else {
@@ -3410,12 +3442,15 @@ if (typeof (window as any).setActionButtons === 'function') (window as any).setA
 // 踏み込み・跳躍・拡大した姿勢を決着時専用戻しで待機へ戻す
 // (ひんしは倒れた姿勢を維持する。結果表示までの待ち時間は不変)。
 if (typeof (window as any).settleBattleEndPoses === 'function') (window as any).settleBattleEndPoses();
+const epochAtDecide = onlineArenaSaveEpoch;
 void (async () => {
 const report = await onlineReportArenaResult('lose');
 // loop33島: 敗北側(1200ms)も勝利側と同じく保留タイマーへ(待ち時間は不変)
 const scheduleHeldResult = (window as any).scheduleHeldTimeout as
   ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
 const showResult = () => {
+// 周DF: 決着後にセーブが置き換わっていたら結果画面を開かない(勝利側と同じ)。
+if (epochAtDecide !== onlineArenaSaveEpoch) return;
 onlineRestoreArenaPreBattle();
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();

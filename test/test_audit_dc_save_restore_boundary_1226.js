@@ -51,7 +51,8 @@ for (const f of jsFiles) {
 }
 
 console.log('\n[畳み処理の定義と共通入口への配線]');
-check('reset〜ForSaveRestore が21件定義されている', defined.size === 21, [...defined].join(','));
+// 周DFで協力・部屋コード対戦・みんなと対戦の3件が増えて24件
+check('reset〜ForSaveRestore が24件定義されている', defined.size === 24, [...defined].join(','));
 const helper = functionBody(save, 'resetTransientStateForSaveReplacement');
 check('共通入口 resetTransientStateForSaveReplacement がある', helper.length > 0);
 for (const name of defined) {

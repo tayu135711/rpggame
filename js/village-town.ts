@@ -1874,6 +1874,10 @@ function vtStartFishPractice(): void {
   if (typeof (window as any).grantPinnedFreshFish !== 'function') return;
   (window as any).grantPinnedFreshFish(VT_TUT_FISH_NAME);
   if (typeof showDialogue !== 'function') return;
+  // 2026/12/26修正(周DB): 会話中にセーブ置き換え・はじめからで冒険が
+  // 替わったら、置き換え後の冒険で魚を食べさせたり済みフラグを付けたり
+  // しない(loadGame は storyFlags の実体を差し替えるため同一性で照合)。
+  const practiceStoryFlags = flags;
   showDialogue([
     // 2026/12/26修正(周CE): 話者名が家の中の住人「ケーキ屋のおばあさん」と
     // 食い違い、顔アイコンが名前ごとの生成で別人の顔になり、話者モデル
@@ -1881,6 +1885,7 @@ function vtStartFishPractice(): void {
     { name: 'ケーキ屋のおばあさん', text: 'おや、その宝箱には わしが釣ってきた アジが 入っておったじゃろ。いい魚じゃ、食べてみなされ。' },
     { name: 'タケオ', voice: 'takeo_086', text: '魚は タンパク質が豊富なんだ。甘いお菓子の敵は タンパク質が不足しがちだから、弱点に刺さるぞ。' },
   ], () => {
+    if ((window as any).storyFlags !== practiceStoryFlags) return;
     if (typeof (window as any).eatFishForTutorial === 'function') (window as any).eatFishForTutorial(VT_TUT_FISH_NAME);
     const f2 = (window as any).storyFlags;
     if (f2) {
@@ -1894,6 +1899,19 @@ function vtStartFishPractice(): void {
     }
   });
 }
+
+/**
+ * 2026/12/26追加(周DB): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから)で、置き換え前の魚実習の待ち状態を捨てる。残すと
+ * 置き換え後の冒険の宝箱開封記録を見て実習が誤発火し、魚の配布・
+ * 済みフラグが付いていた。村へ入り直すとき buildVillageTown が
+ * その冒険の状態で初期化し直す。
+ */
+function resetVillageFishPracticeForSaveRestore(): void {
+  vtFishPracticeState = 'done';
+  vtFishPracticeWaitMs = 0;
+}
+(window as any).resetVillageFishPracticeForSaveRestore = resetVillageFishPracticeForSaveRestore;
 
 /* ---------------------------------------------------------
    村の組み立て(setupStageVillage()から呼ばれる)

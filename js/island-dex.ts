@@ -2833,8 +2833,14 @@ function checkIslandMenuUnlockTutorials(): void {
       checkIslandMenuUnlockTutorials();
       return;
     }
+    // 2026/12/26修正(周DB): 会話中にセーブ置き換え・はじめからで冒険が
+    // 替わっていたら、置き換え後の冒険の次の案内へ連鎖しない
+    // (設定の手前に案内会話が出ていた)。既読自体は showDialogueOnce が
+    // 見せ始めた冒険にだけ付ける。案内は次に島を開くときに選び直す。
+    const offeredStoryFlags = storyFlags;
     showDialogueOnce(next.flag, (STORY as any)[next.storyKey], () => {
       updateIslandMenuUnlocks();
+      if (typeof storyFlags === 'undefined' || storyFlags !== offeredStoryFlags) return;
       checkIslandMenuUnlockTutorials();
     });
   };
@@ -5049,3 +5055,34 @@ const boxGuideRuntime = (window as any).gameRuntime?.scope?.('box-guide');
 boxGuideTimer = boxGuideRuntime
   ? boxGuideRuntime.interval(boxGuideTick, 400)
   : setInterval(boxGuideTick, 400);
+
+/**
+ * 2026/12/26追加(周DB): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから)で、置き換え前の実習・案内状態を畳む。
+ * - 捕獲/ラッピング/期限探しの実習を開いたまま冒険が替わると、完了時に
+ *   置き換え後の冒険へ済みフラグが付き、本番(捕獲・ラップ判定・期限探し)
+ *   へも進んでいた。済みにしないキャンセル経路で閉じる
+ * - ボックス案内は「預けた」記録を持ったまま替わると、置き換え後の冒険で
+ *   案内を体験していないのに完了扱い(seenBoxTutorial)になっていた
+ * - 島メニュー解放案内の待ちタイマーは、設定を開いている間に発火して
+ *   置き換え後の冒険の案内を設定の手前に出していた。次に島を開くときに
+ *   checkIslandMenuUnlockTutorials が選び直すので、ここでは止めるだけ
+ * 数値・判定・報酬・解放条件・セーブ形式は変えない。
+ */
+function resetTutorialGuideStateForSaveRestore(): void {
+  document.querySelectorAll('.fridge-practice-overlay').forEach((el) => {
+    const cancelPractice = (el as any).__practiceCancel;
+    if (typeof cancelPractice === 'function') cancelPractice();
+    else el.remove();
+  });
+  boxGuideActive = false;
+  boxGuideSentOnce = false;
+  boxGuideShownKey = '';
+  boxGuideToastShown = false;
+  if (islandMenuUnlockTutorialTimer !== null) {
+    clearTimeout(islandMenuUnlockTutorialTimer);
+    islandMenuUnlockTutorialTimer = null;
+  }
+  if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+}
+window.resetTutorialGuideStateForSaveRestore = resetTutorialGuideStateForSaveRestore;

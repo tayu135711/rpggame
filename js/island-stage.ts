@@ -1758,6 +1758,11 @@ function updateIslandPlayer(dt: number) {
     if (typeof window.updateIslandDiscoveries === 'function') window.updateIslandDiscoveries(dt);
     // 住民は歩行途中の姿勢で凍らせず、待機・歩行だけ進める
     if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
+    // 2026/12/26修正(周DS): 主人公も歩行姿勢のまま凍らせない。
+    // メニューを開いてすぐデコへ入ると歩行の寄せが終わっておらず、
+    // 編集カメラの島全体表示で足を上げた姿勢のまま止まっていた
+    // (周AAのメニュー分岐と同系統。位置・向きは変えない)。
+    if (typeof updateWalkAnimation === 'function') updateWalkAnimation(islandPlayer, dt, false);
     if (typeof window.updateCharacterPresentation === 'function') {
       window.updateCharacterPresentation(islandPlayer, fxNowMs);
     }

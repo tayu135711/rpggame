@@ -2066,6 +2066,15 @@ function updateTitleIslandPreview(dt: number) {
     islandPlayer.rotation.y = Math.atan2(1.5 * 0.38, 0.76);
   }
   titlePreviewLastAt = previewNow;
+  // 2026/12/26修正(周DD): タイトル背景の島でも住民・ペットと島NPCの
+  // 待機を進める。島メニューからタイトルへ戻ると、住民が歩行途中の
+  // 姿勢(傾き・手足の振り)やまばたき途中のまま背景で凍っていた
+  // (食事・デコ分岐で「歩行途中の姿勢で凍らせない」とそろえた系統)。
+  // セーブ置き換え後は住民の同期もここで進み、置き換え前の住民が
+  // 背景に残り続けない。判定・配置・向きの決まりは変えない。
+  if (typeof window.updateIslandLife === 'function') window.updateIslandLife(dt);
+  updateTakeoIdle(dt);
+  updateMukimukiIdle(dt);
   if (islandPlayerEatAnimation) {
     updateIslandPlayerEatingAnimation(fxNowMs);
     followIslandCamera();
@@ -3239,7 +3248,12 @@ function checkShopRevealEvents() {
       return;
     }
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
-    if (openingCutscenePlaying || (typeof window !== 'undefined' && (window as any).isPortraitOrientationBlocked?.()) || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
+    // 2026/12/26修正(周DD): 島メニューからタイトルへ戻っても
+    // islandOverlayOpen は立ったままのため、店紹介の光の柱と会話が
+    // タイトル画面の上で発火し既読フラグまで消費されていた
+    // (周BX・周DCと同じ系統)。タイトルでは待ち直す。
+    if ((typeof titleScreenOpen !== 'undefined' && titleScreenOpen) ||
+        openingCutscenePlaying || (typeof window !== 'undefined' && (window as any).isPortraitOrientationBlocked?.()) || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
         (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
         (!!loginBonus && loginBonus.style.display === 'flex')) {
       shopRevealWatchId = setTimeout(tick, 500);
@@ -3483,6 +3497,11 @@ function checkEventStageUnlockNotice(): void {
   const tick = () => {
     eventUnlockNoticeWatchId = null;
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
+    // 2026/12/26修正(周DD): 島メニューからタイトルへ戻っても
+    // islandOverlayOpen は立ったままのため、解放通知のトーストと会話が
+    // タイトル画面の上で発火し既読記録まで付いていた
+    // (周BX・周DCと同じ系統)。タイトルでは待ち直す。
+    if (typeof titleScreenOpen !== 'undefined' && titleScreenOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof window !== 'undefined' && (window as any).isPortraitOrientationBlocked?.()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }

@@ -3080,7 +3080,16 @@ onlineArenaMatchId = onlineArenaOpponent.matchId;
 onlineArenaVsSummaryCache = null;
 onlineArenaResultDecided = false;
 onlineArenaOpponentName = onlineArenaOpponent.opponentName;
-const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
+// 周CD: 編成構築が例外になると matchId が残り「戦う」が押せないまま
+// 再挑戦もできなかった(周BJの空編成と同系統)。失敗したら戻す。
+let arenaParty: any[];
+try {
+arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
+} catch (err) {
+onlineArenaMatchId = null;
+showToast('対戦相手の編成が不正でした');
+return;
+}
 if (!arenaParty.length) { onlineArenaMatchId = null; showToast('対戦相手の編成が不正でした'); return; } // 周BJ: matchIdを残すと戦うボタンが押せないまま再挑戦もできない
 const seed = arenaParty[0];
 seed.arenaParty = arenaParty;

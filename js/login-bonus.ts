@@ -522,6 +522,44 @@ function closeDailyNoticeCard(): void {
   finishDailyNotice('daily-card');
 }
 
+/**
+ * 2026/12/26修正(周CT・日付記録のセーブ置き換え境界): セーブ競合控え
+ * 復元・ファイル読み込みで冒険が置き換わったら、置き換え前の
+ * ログインボーナス/曜日カード(表示中・待ち行列・遅延タイマー)を畳む。
+ * 開いたまま復元すると、置き換え前の表示で置き換え後の冒険の当日分を
+ * 受け取れたり(チュートリアル未完了の冒険でも)、閉じたときに
+ * 「あとで」記録が置き換え後の冒険へ付いて当日分の自動表示が
+ * 消えたりしていた。曜日カードも置き換え前の文面(未解放イベント名を
+ * 含み得る)が残っていた。畳んだうえで、置き換え後の冒険の当日分を
+ * その冒険の記録で判定し直す(設定表示中は行列側が待つ)。受取日・
+ * 「あとで」日・曜日お知らせ日そのものは読み込み済みの置き換え後の
+ * 値をそのまま残し、ここでは保存もしない。報酬・周期・セーブ形式は不変。
+ */
+function resetDailyNoticeStateForSaveRestore(): void {
+  if (loginBonusFinaleTimer !== null) { loginBonusFinaleTimer.cancel(); loginBonusFinaleTimer = null; }
+  if (loginBonusDay7IntroWatchId !== null) { clearTimeout(loginBonusDay7IntroWatchId); loginBonusDay7IntroWatchId = null; }
+  if (dailyNoticeWatchId !== null) { clearTimeout(dailyNoticeWatchId); dailyNoticeWatchId = null; }
+  dailyNoticeQueue.length = 0;
+  dailyNoticeActive = null;
+  dailyNoticeCardLines = [];
+  dailyNoticeCardMarks = [];
+  dailyNoticeCardQueuedDate = '';
+  loginBonusOpen = false;
+  loginBonusOpenedDate = '';
+  const modal = document.getElementById('login-bonus-modal');
+  if (modal) modal.style.display = 'none';
+  const card = document.getElementById('daily-notice-modal');
+  if (card) { card.classList.remove('show'); card.setAttribute('aria-hidden', 'true'); }
+  if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
+  // 置き換え後の冒険の当日分を判定し直す。表示条件(チュートリアル・
+  // 「あとで」記録・曜日お知らせ記録)は各判定側が置き換え後の記録で見る。
+  checkLoginBonus();
+  if (typeof (window as any).checkEventWeekdayNotice === 'function') {
+    (window as any).checkEventWeekdayNotice();
+  }
+}
+(window as any).resetDailyNoticeStateForSaveRestore = resetDailyNoticeStateForSaveRestore;
+
 document.getElementById('btn-daily-notice-close')?.addEventListener('click', closeDailyNoticeCard);
 document.getElementById('btn-daily-notice-ok')?.addEventListener('click', closeDailyNoticeCard);
 (window as any).queueDailyNoticeCardLine = queueDailyNoticeCardLine;

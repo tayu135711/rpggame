@@ -47,6 +47,13 @@ console.log('\n[デコ中のセーブ置き換え: 配置・選択・確認を�
         let decorationSessionChanged = true;
         let decorationLastSaveOk = false;
         let decorationGuideHideTimer = { cancel: () => {} };
+        let decorationSelectedSlotId = null;
+        let decorationSelectedMovableId = null;
+        let decorationSelectedFreeId = null;
+        const teardownDecorationPlacement = () => { decorationPlacementActive = false; };
+        const closeDecorationPicker = () => { decorationPickerOpen = false; };
+        const closeConfirmDialog = () => {};
+        const clearDecorationSelection = () => {};
         const document = { getElementById: (id) => id === 'decoration-guide'
           ? { style: { set display(v) { if (v === 'none') state.guideHidden++; } } } : null };
         const setDecorationMode = (active) => {
@@ -106,6 +113,7 @@ console.log('\n[着せ替え中のセーブ置き換え: 見た目・名前・�
         let appearancePendingDone = () => { state.doneCalled++; };
         let appearancePreviewSkin = 'b';
         let appearancePreviewForm = 'slime';
+        let appearanceChooserGeneration = 0;
         const classes = new Set(${open ? "['show']" : '[]'});
         const modal = {
           classList: { contains: (c) => classes.has(c), remove: (c) => classes.delete(c) },
@@ -132,8 +140,10 @@ console.log('\n[着せ替え中のセーブ置き換え: 見た目・名前・�
       && during.previewStopped === 1 && during.blurred === 1,
       JSON.stringify(during));
     const idle = runReset(false);
-    check('着せ替え中でないときは完了処理・プレビューへ触らない',
-      idle.doneCalled === 0 && idle.previewStopped === 0 && idle.pending !== null,
+    // 周DS: 表示だけ消された後でもプレビュー・完了処理が残らないよう、
+    // 非表示でも同じ畳みを通す(完了処理自体は呼ばない)
+    check('着せ替えが非表示でも完了処理を呼ばずに畳む',
+      idle.doneCalled === 0 && idle.previewStopped === 1 && idle.pending === null,
       JSON.stringify(idle));
   }
   check('セーブ置き換え成功時に着せ替えリセットを呼ぶ',

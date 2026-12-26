@@ -1586,5 +1586,39 @@ function renderMinimap(): void {
   if (minimapZoomOpen && minimapZoomCanvas) drawMinimapOn(minimapZoomCtx, minimapZoomCanvas.width);
 }
 
+// 周DH: 迷宮探索の畳み入口(2026/12/26)。迷宮の状態は島へ戻っても
+// メモリに残る(場面オブジェクト・グリッド・探索マス・現在ステージ・
+// 捕獲回数・エンカウント猶予・敵Lvラベル)ため、セーブ置き換えの
+// 共通入口からここでまとめて畳む。場面オブジェクトは参照を捨てるだけ
+// だとメッシュが残るので clearStageObjects で片付け、場面世代も進めて
+// 保留中のエンカウント/ゲート遷移を打ち切らせる。次のステージ入場は
+// 従来どおり setup 側が置き直す(数値・判定・解放条件は不変)。
+function resetMazeExplorationForSaveRestore(): void {
+  if (typeof clearStageObjects === 'function') clearStageObjects();
+  minimapZoomOpen = false;
+  if (minimapZoomOverlay) minimapZoomOverlay.style.display = 'none';
+  if (minimapWrapEl) minimapWrapEl.style.display = 'none';
+  if (minimapFloorLabelEl) minimapFloorLabelEl.textContent = '';
+  currentMazeGrid = null;
+  currentMazeFloorIdx = 0;
+  exploredCells = [];
+  exploredCellsVersion++;
+  minimapStaticCache.clear();
+  currentStageNo = null;
+  captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
+  if (typeof encounterGraceUntil === 'number') encounterGraceUntil = 0;
+  // 凍結した敵Lvラベル(プールDOM)と追跡の暗転・案内も残さない
+  if (typeof mapEnemyLabelsEl !== 'undefined' && mapEnemyLabelsEl) {
+    for (const el of Array.from(mapEnemyLabelsEl.children)) {
+      (el as HTMLElement).style.display = 'none';
+    }
+  }
+  const chaseVignetteEl = document.getElementById('chase-vignette');
+  if (chaseVignetteEl) chaseVignetteEl.style.display = 'none';
+  const stageGuideHintEl = document.getElementById('stage-guide-hint');
+  if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
+}
+if (typeof window !== 'undefined') (window as any).resetMazeExplorationForSaveRestore = resetMazeExplorationForSaveRestore;
+
 // 2026/08/28 追加: let宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.mazeSceneGeneration = mazeSceneGeneration;

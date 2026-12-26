@@ -3105,6 +3105,15 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).sailHideFirstDepartGuide === 'function') {
     (window as any).sailHideFirstDepartGuide();
   }
+  // 2026/12/26修正(周DH): 置き換え前の迷宮探索(場面オブジェクト・
+  // グリッド・探索マス・ミニマップ拡大・現在ステージ・捕獲回数・
+  // エンカウント猶予・敵Lvラベル)も畳む。島へ戻ってもメモリに残る
+  // ため、畳まないと置き換え後の冒険へ前のステージ番号や捕獲回数0、
+  // 凍結したラベルが残り得た。宝箱・隠し部屋・迷路釣りの畳みが
+  // 迷宮オブジェクトを参照するため、それらの後で行う。
+  if (typeof (window as any).resetMazeExplorationForSaveRestore === 'function') {
+    (window as any).resetMazeExplorationForSaveRestore();
+  }
 }
 (window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;
 

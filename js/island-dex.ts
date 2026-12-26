@@ -2904,7 +2904,13 @@ function checkDexCompleteCelebration(): void {
     const celebrationLines = takeoPresent
       ? (STORY as any).dexCompleteCelebration
       : ((STORY as any).dexCompleteCelebrationTakeoAway || (STORY as any).dexCompleteCelebration);
+    // 2026/12/26修正(周DJ): お祝い会話の途中でセーブが置き換わったら、
+    // 終了処理で置き換え後の冒険の保留を消して保存しない(開始時の
+    // storyFlags 実体と一致するときだけ書く。置き換え後の保留は
+    // resetDexStateForSaveRestore の判定し直しで通常どおり流れる)。
+    const celebrationFlags = storyFlags;
     showDialogueOnce('seenDexCompleteCelebration', celebrationLines, () => {
+      if (typeof storyFlags === 'undefined' || storyFlags !== celebrationFlags) return;
       storyFlags.dexCompleteCelebrationPending = false;
       if (typeof saveGame === 'function') saveGame(false);
     });
@@ -4904,6 +4910,68 @@ if (dexViewerActionBtns.idle) dexViewerActionBtns.idle.addEventListener('click',
 if (dexViewerActionBtns.attack) dexViewerActionBtns.attack.addEventListener('click', () => setViewerAction('attack'));
 if (dexViewerActionBtns.happy) dexViewerActionBtns.happy.addEventListener('click', () => setViewerAction('happy'));
 
+
+/**
+ * 2026/12/26修正(周DJ): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから・つづきから)で冒険が置き換わったら、図鑑まわりを畳む。
+ * 図鑑・詳細・3Dビューア・新規登録発表を開いたまま置き換えると、
+ * 置き換え前の実名・姿・詳細・絞り込み・ページ・焦点が置き換え後の
+ * 冒険へ残り、未捕獲の子の実名や設定が読めたり、新規登録の続き処理
+ * (次の発表・レベルアップ等の後処理)が成立したりしていた。
+ * ビューアは通常の閉じ経路で畳む(レンダラー破棄・期限探しバーの
+ * 片付け・自動回転の復帰を含む。期限確認ボタンも一緒に消えるため、
+ * 置き換え前の個体へ確認済みを書く経路も残らない)。
+ * 達成お祝いの待ちタイマーは止め、置き換え後の保留フラグで判定し直す
+ * (復元側が畳みの前に判定を走らせるため、止めるだけだと置き換え後の
+ * お祝いが次の島入場まで出なくなっていた)。
+ * 分母・伏せ方・報酬・解放条件・セーブ形式は変えない。
+ */
+// 周DJ: 図鑑の畳み入口
+function resetDexStateForSaveRestore(): void {
+  closeDex3DViewer();
+  dexViewerTitleEl.textContent = '';
+  dexViewerElementBadgeEl.innerHTML = '';
+  dexModalEl.style.display = 'none';
+  dexDetailBoxEl.style.display = 'none';
+  dexBoxEl.style.display = 'flex';
+  dexBoxEl.classList.remove('dex-complete-frame');
+  dexDetailContentEl.innerHTML = '';
+  dexGridEl.innerHTML = '';
+  dexProgressEl.textContent = '';
+  const bannerEl = document.getElementById('dex-reward-banner');
+  if (bannerEl) bannerEl.innerHTML = '';
+  dexFilter = 'all';
+  dexPage = 0;
+  dexLastFocusKey = null;
+  dexDetailViaKeyboard = false;
+  const filterSelect = document.getElementById('dex-filter-select') as HTMLSelectElement | null;
+  if (filterSelect) filterSelect.value = 'all';
+  // 新規登録発表: 続き処理は呼ばずに捨てる(呼ぶと置き換え前の発表の
+  // 続きや後処理が置き換え後の冒険で成立するため)
+  const newRegEl = document.getElementById('dex-new-registration') as
+    (HTMLElement & { _pendingOnClose?: (() => void) | null }) | null;
+  if (newRegEl) {
+    newRegEl.style.display = 'none';
+    newRegEl._pendingOnClose = null;
+  }
+  const newRegNameEl = document.getElementById('dex-new-registration-name');
+  if (newRegNameEl) newRegNameEl.textContent = '';
+  const newRegElementEl = document.getElementById('dex-new-registration-element');
+  if (newRegElementEl) newRegElementEl.innerHTML = '';
+  const newRegTriviaEl = document.getElementById('dex-new-registration-trivia');
+  if (newRegTriviaEl) newRegTriviaEl.innerHTML = '';
+  const newRegLoreEl = document.getElementById('dex-new-registration-lore');
+  if (newRegLoreEl) { newRegLoreEl.innerHTML = ''; newRegLoreEl.style.display = 'none'; }
+  const newRegIconEl = document.getElementById('dex-new-registration-icon') as HTMLImageElement | null;
+  if (newRegIconEl) newRegIconEl.src = '';
+  if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
+  if (dexCompleteCelebrationTimer !== null) {
+    clearTimeout(dexCompleteCelebrationTimer);
+    dexCompleteCelebrationTimer = null;
+  }
+  checkDexCompleteCelebration();
+}
+window.resetDexStateForSaveRestore = resetDexStateForSaveRestore;
 
 /* ---------------------------------------------------------
    ボックス(冷蔵庫)の体験型ガイド (2026/10/07 追加)

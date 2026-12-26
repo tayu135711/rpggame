@@ -5682,6 +5682,9 @@ let stage17Ferment: Stage17FermentState = {
   halfToastShown: false, statueTotal: 0,
 };
 let stage17HiddenRoom: any = null;
+// 2026/12/26追加(周DJ): セーブ置き換えの世代。石像会話の終了処理
+// (onReveal)が置き換え後の冒険へ既読を書かないための印(畳み入口で進める)。
+let stage17StatueSaveEpoch = 0;
 
 function resetStage17Fermentation(): void {
   stage17Ferment = {
@@ -5814,6 +5817,9 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
   if (window.scene) window.scene.add(group);
   stageDecorations.push(group);
   const flag = `stage17StatueRead${flagIndex + 1}`;
+  // 2026/12/26修正(周DJ): 配置時点の世代を控える。会話の途中で
+  // セーブが置き換わったら onReveal で既読を書かない(下記)。
+  const statueSaveEpochAtSpawn = stage17StatueSaveEpoch;
   // 既読の石像は入場時から台座の灯りが暖色(既存フラグを読むだけ)
   const flagsAtSpawn = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
   if (flagsAtSpawn && flagsAtSpawn[flag]) lightPedestalLamp();
@@ -5822,6 +5828,13 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
     id: `stage17-statue-${flagIndex + 1}`,
     lines: stage17StatueDialogue(bossName, statueIndex),
     onReveal: () => {
+      // 2026/12/26修正(周DJ): 石像会話の選択肢には onChoose が無いため
+      // 会話畳み(周CW)を素通りし、会話の途中でセーブが置き換わると
+      // 終了処理が置き換え後の冒険へ既読フラグを書いて保存し、
+      // 件数トーストや全読み限定会話まで成立していた。世代が
+      // 変わっていたら何も書かない(置き換え後の冒険では石像を
+      // 読み直せば通常どおり記録される)。
+      if (stage17StatueSaveEpoch !== statueSaveEpochAtSpawn) return;
       const flags = (typeof window !== 'undefined') ? (window as any).storyFlags : null;
       if (!flags) return;
       // 2026/12/25修正(周BE): 全読み限定会話の途中で再読み込み・中断すると、
@@ -5850,6 +5863,19 @@ function spawnStage17StatueSecret(x: number, z: number, bossName: string, statue
     },
   } as any);
 }
+
+/**
+ * 2026/12/26修正(周DJ): セーブ置き換えで冒険が置き換わったら、
+ * 石像会話の世代を進める。場面オブジェクト自体は迷宮探索の畳み
+ * (周DH)が片付けるが、表示中の回想会話は残るため、終了処理の
+ * 既読書き込みだけを世代で止める。全既読の扱い・会話内容・
+ * 解放条件・セーブ形式は変えない。
+ */
+// 周DJ: 石像の畳み入口
+function resetStage17StatueStateForSaveRestore(): void {
+  stage17StatueSaveEpoch++;
+}
+(window as any).resetStage17StatueStateForSaveRestore = resetStage17StatueStateForSaveRestore;
 
 /** e2e・確認用の状態公開 */
 function getStage17Debug(): any {

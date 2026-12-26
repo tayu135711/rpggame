@@ -16,6 +16,12 @@ function scheduleFusionHeldTimeout(fn: () => void, waitMs: number): { cancel: ()
   return { cancel: () => clearTimeout(id) };
 }
 let fusionShopPromptAnswered = false;
+/**
+ * 2026/12/26追加(周CV): セーブ置き換えで合成屋を畳んだ世代。演出
+ * タイマー・確定処理・図鑑/設定断片の遅延表示が、置き換え後の冒険へ
+ * 結果発表・保存を持ち込まないよう照合する。
+ */
+let fusionStateGeneration = 0;
 const fusionShopListEl  = document.getElementById('fusion-shop-list')!;
 const fusionShopScreenEl    = document.getElementById('fusion-shop-screen')!;
 const fusionShopDialogueEl  = document.getElementById('fusion-shop-dialogue')!;
@@ -202,6 +208,9 @@ function renderFusionShopList(justChangedSlot?: 'A' | 'B', justChangedFighter?: 
 
   fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
     cell.addEventListener('click', () => {
+      // 2026/12/26修正(周CV): 閉店・セーブ置き換えで畳んだ後の残留セルでは
+      // 置き換え前の候補を選ばせない(実行側の再検証と二重に守る)
+      if (!isFusionShopOpen()) return;
       const idx = Number((cell as HTMLElement).dataset.idx);
       const fighter = fusionCandidates[idx];
       if (!fighter) return;
@@ -318,6 +327,9 @@ function isFusionShopOpen(): boolean {
 function executeFusion() {
   if (!fusionShopUiReady) return;
   if (typeof isFusionShopOpen === 'function' && !isFusionShopOpen()) return;
+  // 2026/12/26修正(周CV): 開いたまま未解放の冒険へ替わっていたら合成
+  // できない(解放条件は不変。畳み処理と二重に守る)
+  if (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked()) return;
   const resultEl = document.getElementById('fusion-shop-result')!;
 
   if (!fusionSelectedA || !fusionSelectedB) {
@@ -343,6 +355,10 @@ function executeFusion() {
   // 2026/12/17 修正: 確認表示中に選択を変えると、確認文と違う2体が消費されていた
   // 2026/12/25修正(周AY): 選択が同じでも、確認中に2体が手持ちから外れていたり
   // 合成できない相手になっていたら消費しない(消費できないのに結果だけ生まれる穴)
+  // 2026/12/26修正(周CV): 確認中に閉店・セーブ置き換え・未解放化して
+  // いたら、置き換え前の確認で素材とコインを消費しない
+  if ((typeof isFusionShopOpen === 'function' && !isFusionShopOpen())
+      || (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked())) return;
   const stillOwned = (f: any) => party.includes(f) || box.includes(f);
   const stillEligible = (f: any) => stillOwned(f) && !f.isTrainer && !f.isTakeoAlly
     && !f.isSweetPotatoAlly && !f.isDrawnAlly;
@@ -520,8 +536,11 @@ function showFusionRevealAnimation(
   revealWithTimers._burstTimer?.cancel();
   revealWithTimers._revealTimer?.cancel();
 
+  const revealGeneration = fusionStateGeneration;
   // ① まぜまぜアニメーションが終わったタイミングでバーストフラッシュ
   revealWithTimers._burstTimer = scheduleFusionHeldTimeout(() => {
+    // 2026/12/26修正(周CV): 置き換え後に演出・音を持ち込まない
+    if (revealGeneration !== fusionStateGeneration) return;
     // loop46島: 鍋の脈動・文の拡大が続く最中に二値消失していたため、
     // バーストと重ねて.3秒で消し、結果発表(1400ms)で畳む(時刻は不変)
     if (mixStage) mixStage.classList.add('fusion-mix-out');
@@ -534,6 +553,7 @@ function showFusionRevealAnimation(
 
   // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
   revealWithTimers._revealTimer = scheduleFusionHeldTimeout(() => {
+    if (revealGeneration !== fusionStateGeneration) return;
     if (mixStage) { mixStage.style.display = 'none'; mixStage.classList.remove('fusion-mix-out'); }
     if (suspenseText) { suspenseText.style.display = 'none'; suspenseText.classList.remove('fusion-mix-out'); }
     if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
@@ -585,7 +605,12 @@ function showFusionRevealAnimation(
   }
   // 今回分の確定処理を、押された時点のclosure値で呼べるようにセットしておく
   if (closeBtn) {
-    closeBtn._onFusionRevealClose = () => finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type);
+    closeBtn._onFusionRevealClose = () => {
+      // 2026/12/26修正(周CV): 置き換え前の確定処理で結果発表・保存を
+      // 置き換え後の冒険へ持ち込まない
+      if (revealGeneration !== fusionStateGeneration) return;
+      finalizeFusionResult(fused, rarity, placedIn, isFirstFusionCatch, type);
+    };
   }
 }
 
@@ -593,6 +618,7 @@ function showFusionRevealAnimation(
 function finalizeFusionResult(
   fused: Fighter, rarity: Rarity, placedIn: string, isFirstFusionCatch: boolean, type: any
 ): void {
+  const finalizeGeneration = fusionStateGeneration;
   const starsFilled = '★'.repeat(rarity) + '☆'.repeat(5 - rarity);
   const resultEl = document.getElementById('fusion-shop-result')!;
   if (resultEl) {
@@ -605,7 +631,12 @@ function finalizeFusionResult(
 
   // 種族として初めての合成なら、図鑑の「新規登録」演出を出す(捕獲時の演出と揃える)
   if (isFirstFusionCatch && typeof showDexNewRegistration === 'function') {
-    scheduleFusionHeldTimeout(() => showDexNewRegistration(type), 300);
+    // 2026/12/26修正(周CV): 遅延表示の間に置き換わったら、置き換え前の
+    // 種族名を置き換え後の冒険へ出さない(図鑑記録自体は合成時点で済み)
+    scheduleFusionHeldTimeout(() => {
+      if (finalizeGeneration !== fusionStateGeneration) return;
+      showDexNewRegistration(type);
+    }, 300);
   } else if (typeof (window as any).consumeLoreUnlocks === 'function') {
     // 2026/12/07 追加(豆知識の表示場所): すでに登録済みの種族でも、合成のレベルで
     // 設定断片が新しく開いたら、その場で知らせる
@@ -613,7 +644,10 @@ function finalizeFusionResult(
     const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(type.name) : null;
     opened.forEach((u, i) => {
       const text = lore && lore[u.tier] ? lore[u.tier] : '';
-      if (text) scheduleFusionHeldTimeout(() => showToast(`📖 ${type.name} の設定が開いた：${text}`, { duration: 7000 }), 600 + i * 400);
+      if (text) scheduleFusionHeldTimeout(() => {
+        if (finalizeGeneration !== fusionStateGeneration) return;
+        showToast(`📖 ${type.name} の設定が開いた：${text}`, { duration: 7000 });
+      }, 600 + i * 400);
     });
   }
 
@@ -643,6 +677,43 @@ window.addEventListener('keydown', (e: KeyboardEvent) => {
     if (document.activeElement === closeBtn) closeBtn.click();
   }
 });
+
+/**
+ * 2026/12/26修正(周CV): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前の合成屋を畳む。開いたまま復元すると、
+ * 置き換え前の候補・確認・演出確定が残り、未解放の冒険でも開いた
+ * 画面から合成できたり、置き換え前の結果発表・保存が置き換え後の
+ * 冒険へ漏れたりしていた。選択・候補・確認・演出タイマー・確定処理を
+ * 捨て、世代を進めて遅延表示も無効化する。消費・結果・解放条件・
+ * セーブ形式は変えない(合成済みの仲間は置き換え前の冒険のまま)。
+ */
+function resetFusionShopForSaveRestore(): void {
+  fusionStateGeneration += 1;
+  fusionCandidates = [];
+  fusionSelectedA = null;
+  fusionSelectedB = null;
+  if (typeof closeConfirmDialog === 'function') {
+    closeConfirmDialog('fusion-shop');
+    closeConfirmDialog('fusion-execute');
+  }
+  const timers = showFusionRevealAnimation as typeof showFusionRevealAnimation & {
+    _burstTimer?: { cancel: () => void };
+    _revealTimer?: { cancel: () => void };
+  };
+  timers._burstTimer?.cancel();
+  timers._revealTimer?.cancel();
+  const revealModal = document.getElementById('fusion-reveal-modal');
+  if (revealModal) revealModal.classList.remove('show');
+  const resultBox = document.getElementById('fusion-reveal-result-box');
+  if (resultBox) resultBox.classList.remove('show');
+  const closeBtn = document.getElementById('btn-fusion-reveal-close') as
+    (HTMLElement & { _onFusionRevealClose?: () => void }) | null;
+  if (closeBtn) closeBtn._onFusionRevealClose = undefined;
+  if (fusionShopUiReady && fusionShopScreenEl.style.display === 'block') {
+    closeFusionShop();
+  }
+}
+window.resetFusionShopForSaveRestore = resetFusionShopForSaveRestore;
 
 function openFusionShop() {
   if (!fusionShopUiReady) return;

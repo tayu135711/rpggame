@@ -3077,6 +3077,16 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
         (window as any).resetIslandDiscoveryForSaveRestore();
       }
+      // 2026/12/26修正(周CV): 置き換え前のお絵かき(AI生成待ち・誕生
+      // リビール含む)と食材合成屋(選択・確認・演出)も畳む。開いたまま
+      // 復元すると、置き換え前の絵・候補・確認で置き換え後の冒険へ
+      // 味方加入・使用済みフラグ消費・素材消費・結果発表が成立していた。
+      if (typeof (window as any).resetDrawAllyStateForSaveRestore === 'function') {
+        (window as any).resetDrawAllyStateForSaveRestore();
+      }
+      if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
+        (window as any).resetFusionShopForSaveRestore();
+      }
       // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
       // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
       // 報酬・経験値・捕獲が付いていた。

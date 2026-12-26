@@ -477,8 +477,33 @@ function isPointerDashHeld(): boolean { return pointerDashPointerIds.size > 0; }
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
   document.addEventListener('pointerdown', (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    // 2026/12/26修正(周DP): 除外セレクタが古いまま(.modal / #virtual-stick)で
+    // 実在する .modal-overlay と #joystick-base に当たらず、スティックで
+    // 歩くだけでダッシュ扱い(スタミナ消費)になり、モーダル背景の
+    // 押しっぱなしも閉じた直後にダッシュとして残っていた。実在する
+    // 画面・パネルへそろえ、オーバーレイ・確認・会話の表示中は対象が
+    // 素の画面でも登録しない(表示中に押して閉じた後に残るのを防ぐ)。
+    const w = window as any;
+    if (typeof w.isAnyOverlayVisible === 'function' && w.isAnyOverlayVisible()) return;
+    if (w.confirmDialogOpen || w.dialogueOpen) return;
     const t = e.target as HTMLElement | null;
-    if (t && t.closest && t.closest('button, a, input, select, textarea, .modal, #dialogue-box, .dialogue-box, #virtual-stick, .virtual-stick, [data-no-dash]')) return;
+    if (t && t.closest && t.closest(
+      'button, a, input, select, textarea, [data-no-dash]'
+      + ', .modal-overlay, .pvp-overlay, .confirm-panel, #dialogue-box'
+      + ', #joystick-base, #mobile-controls, #mobile-action'
+      + ', #title-screen, #battle-overlay, #shop-screen, #diamond-shop-screen'
+      + ', #fusion-shop-screen, #stage-select-screen, #ex-stage-select-screen'
+      + ', #island-menu-dropdown-panel, .decoration-picker-panel'
+      + ', .decoration-placement-panel, .decoration-editor-toolbar'
+      + ', #fishing-ring-modal, #field-battle-overlay, #mold-chase-overlay'
+      + ', #app-update-hint, #dex-new-registration, .fridge-practice-overlay'
+      + ', #orientation-hint, #scene-transition-screen, #boot-loading-screen'
+      + ', #loading-overlay, #market-stall-modal, #village-shop-modal'
+      + ', #nutrition-trial-overlay, #battle-menu-panel, #sail-salvage-overlay'
+      + ', #ending-overlay, #feast-photo-overlay, #coop-result-panel'
+      + ', #coop-disconnect-panel, #error-recovery-overlay'
+      + ', #webgl-context-lost-overlay, #cloud-maintenance-overlay',
+    )) return;
     pointerDashPointerIds.add(e.pointerId);
   }, { passive: true });
   const releasePointerDash = (e: PointerEvent) => { pointerDashPointerIds.delete(e.pointerId); };

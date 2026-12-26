@@ -51,10 +51,11 @@ for (const f of jsFiles) {
 }
 
 console.log('\n[畳み処理の定義と共通入口への配線]');
-// 周DB・周DE・周DF(協力・部屋コード対戦・みんなと対戦)追加分へ追随して32件
-// 周DJ(図鑑・図鑑台・記念撮影/エンディング・石像)追加分へ追随して37件
-// 周DL(船・航行・海図・港、船パーツ)追加分へ追随して39件
-check('reset〜ForSaveRestore が39件定義されている', defined.size === 39, [...defined].join(','));
+// 周DB・周DE・周DF(協力・部屋コード対戦・みんなと対戦)追加分へ追随して33件、
+// 周DJ(図鑑・図鑑台・記念撮影/エンディング・石像)追加分へ追随して37件、
+// 周DK(装備・編成・道具画面)追加分へ追随して38件、
+// 周DL(船・航行・海図・港、船パーツ)追加分へ追随して40件
+check('reset〜ForSaveRestore が40件定義されている', defined.size === 40, [...defined].join(','));
 const helper = functionBody(save, 'resetTransientStateForSaveReplacement');
 check('共通入口 resetTransientStateForSaveReplacement がある', helper.length > 0);
 for (const name of defined) {

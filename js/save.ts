@@ -2938,7 +2938,7 @@ function isSaneSaveTimestamp(ts: unknown): boolean {
 /**
  * 2026/12/26追加(周DC): 冒険の置き換え境界で、置き換え前の保留状態
  * (回廊・デコ・着せ替え・店・劇場・日替わり案内・ダイヤ・発見物・音・
- * お絵かき・合成・戦闘・釣り)をまとめて畳む共通入口。
+ * お絵かき・合成・戦闘・釣り・装備/編成/道具)をまとめて畳む共通入口。
  * 周CP〜CZで restoreSaveContent(競合控え復元・ファイル読み込み・
  * バックアップ復元)へ1つずつ足された畳み処理をここへ集約し、
  * 同じページ内での置き換えである「はじめから」(deleteSave)と
@@ -3146,6 +3146,14 @@ function resetTransientStateForSaveReplacement(): void {
   }
   if (typeof (window as any).resetStage17StatueStateForSaveRestore === 'function') {
     (window as any).resetStage17StatueStateForSaveRestore();
+  }
+  // 2026/12/26修正(周DK): 置き換え前の装備・編成画面、もちもの
+  // (道具の対象選択)、ステータス画面(専用装備・プレゼント・
+  // レベルアップ連続表示)も畳む。開いたまま復元すると、番号指定の
+  // 道具使用や材料消費・勝利リザルト進行が置き換え後の冒険へ
+  // 漏れていた。復元時の再描画で外れた探索ロックもここで整える。
+  if (typeof (window as any).resetPartyEquipStateForSaveRestore === 'function') {
+    (window as any).resetPartyEquipStateForSaveRestore();
   }
 }
 (window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;

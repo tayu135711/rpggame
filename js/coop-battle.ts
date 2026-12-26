@@ -4826,6 +4826,13 @@ function coopHideBattleChrome(): void {
   const stampBubble = document.getElementById('coop-stamp-bubble');
   if (stampBubble) stampBubble.style.display = 'none';
   coopCloseStampBar(); // 周BJ: 開いたままのスタンプ欄を次の戦闘へ残さない
+  // 2026/12/26修正(周CO): 結果・切断パネルは共通の焦点範囲に入ったため、
+  // クロームを隠すときにパネル自体も畳んで閉じ遷移(焦点の戻し)を起こす。
+  // 親だけ隠すと display:flex のまま残り、焦点が隠れたボタンに残っていた。
+  const coopResultPanel = document.getElementById('coop-result-panel');
+  if (coopResultPanel) coopResultPanel.style.display = 'none';
+  const coopDisconnectPanel = document.getElementById('coop-disconnect-panel');
+  if (coopDisconnectPanel) coopDisconnectPanel.style.display = 'none';
 }
 
 function coopMemberStatusText(owner: string): string {

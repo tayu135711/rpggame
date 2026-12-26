@@ -68,6 +68,19 @@ battleMenuButton?.addEventListener('click', () => {
 });
 battleMenuBackdrop?.addEventListener('click', closeBattleMenu);
 battleMenuClose?.addEventListener('click', closeBattleMenu);
+// 2026/12/26修正(周CO): 戦闘メニューは共通のオーバーレイ検出・焦点範囲・
+// 場面遷移掃除へ載せた(modal-manager.ts)。掃除から自身の閉じ経路を
+// 呼べるよう公開し、Escape/Xでも手前のこのメニューだけを閉じる
+// (従来は閉じず、背後の画面へキャンセルが漏れる余地があった)。
+(window as any).closeBattleMenu = closeBattleMenu;
+window.addEventListener('keydown', (event: KeyboardEvent) => {
+  if (!battleMenuPanel || battleMenuPanel.style.display !== 'flex') return;
+  const key = event.key.toLowerCase();
+  if (key !== 'escape' && key !== 'x') return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeBattleMenu();
+}, true);
 battleRetireButton?.addEventListener('click', () => {
   closeBattleMenu();
   // 2026/12/09 変更(戦闘リタイア): 戦闘中のリタイアは探索の「島にもどる」とは別経路。

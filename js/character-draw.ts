@@ -322,6 +322,12 @@ let allyDrawOnCancel: (() => void) | null = null;
  * startCharacterDrawEvent()で毎回戻す。
  */
 let allyDrawRecruitedThisEvent = false;
+/**
+ * 2026/12/26追加(周CV): セーブ置き換えでお絵かきを畳んだ世代。AI生成の
+ * 遅延応答・誕生リビールのタイマー・紹介会話の完了が、置き換え後の
+ * 冒険へ加入・使用済みフラグ・完了処理を持ち込まないよう照合する。
+ */
+let allyDrawEventGeneration = 0;
 /** 属性ごとの必殺技の仮名 */
 const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
   fire:   'ラクガキファイア',
@@ -1780,6 +1786,7 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void,
   // 2026/12/25修正(周AY): 表示中(AI評価待ち・誕生リビール含む)に再開始すると
   // 完了/加入コールバックが差し替わり、前の絵の加入が別のチャージを消費し得た
   if (modal.classList.contains('show')) return;
+  allyDrawEventGeneration += 1; // 前のイベントの遅延処理を新しいイベントへ持ち込まない
   allyDrawRecruitedThisEvent = false;
 
   allyDrawState.drawing = false;
@@ -1845,6 +1852,35 @@ function closeAllyDrawEvent(): void {
   else if (complete) complete();
 }
 window.closeAllyDrawEvent = closeAllyDrawEvent;
+
+/**
+ * 2026/12/26修正(周CV): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前のお絵かきを畳む。描いている途中・AI生成
+ * 待ち中・誕生リビール中に設定から復元すると、置き換え前の絵で
+ * 置き換え後の冒険へ味方が加入し、その冒険の使用済みフラグまで
+ * 消費されていた。コールバックは呼ばずに捨て、世代を進めて遅延応答・
+ * リビール確定・紹介会話の完了も無効化する。加入済みの仲間・上限・
+ * 解放条件・セーブ形式は変えない(置き換え後の冒険で描き直せる)。
+ */
+function resetDrawAllyStateForSaveRestore(): void {
+  allyDrawEventGeneration += 1;
+  allyDrawRecruitedThisEvent = false;
+  allyDrawState.drawing = false;
+  allyDrawOnComplete = null;
+  allyDrawOnRecruit = null;
+  allyDrawOnCancel = null;
+  if (typeof closeConfirmDialog === 'function') {
+    closeConfirmDialog('ally-draw-clear-confirm');
+    closeConfirmDialog('ally-draw-close-confirm');
+  }
+  const modal = document.getElementById('ally-draw-modal');
+  if (modal) modal.classList.remove('show');
+  const formEl = document.getElementById('ally-draw-form');
+  const revealEl = document.getElementById('ally-draw-reveal');
+  if (formEl) formEl.style.display = '';
+  if (revealEl) revealEl.classList.remove('show');
+}
+window.resetDrawAllyStateForSaveRestore = resetDrawAllyStateForSaveRestore;
 
 /**
  * 「できた！」確定時: キャンバスを解析してステータス・属性・見た目を決定し、
@@ -1930,7 +1966,10 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     const id = setTimeout(fn, waitMs);
     return { cancel: () => clearTimeout(id) };
   };
+  const revealGeneration = allyDrawEventGeneration;
   const iconTimer = scheduleDrawHeldTimeout(() => {
+    // 2026/12/26修正(周CV): 置き換え後に遅れて鳴らさない・表示しない
+    if (revealGeneration !== allyDrawEventGeneration) return;
     iconEl.classList.add('show');
     if (typeof SFX !== 'undefined' && SFX.captureSuccess) SFX.captureSuccess();
   }, 250);
@@ -1945,6 +1984,15 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
   const finishReveal = () => {
     if (revealFinished) return;
     revealFinished = true;
+    // 2026/12/26修正(周CV): 表示中にセーブが置き換わっていたら、共有の
+    // リビール要素には触らず(新しい冒険で描き直している最中かもしれない)、
+    // 自分のリスナーとタイマーだけ片付けて完了処理を持ち込まない
+    if (revealGeneration !== allyDrawEventGeneration) {
+      iconTimer.cancel();
+      if (finishTimer) finishTimer.cancel();
+      revealEl.removeEventListener('click', finishReveal);
+      return;
+    }
     // 早期タップで閉じた後にアイコン表示タイマーが残り、閉じた画面の裏で
     // 捕獲成功音だけが鳴っていた。終了時に両タイマーを取り消す(250ms・表示時間は不変)
     iconTimer.cancel();
@@ -2035,6 +2083,7 @@ async function fetchDrawnAllyAiDescription(
 
 async function finishCharacterDraw(): Promise<void> {
   if (allyDrawRecruitedThisEvent) return; // 加入確定後の再実行で2体目を作らない
+  const finishGeneration = allyDrawEventGeneration;
   const modal = document.getElementById('ally-draw-modal');
   const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
   const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
@@ -2105,6 +2154,9 @@ async function finishCharacterDraw(): Promise<void> {
   if (aiImageDataUrl) {
     if (typeof showToast === 'function') showToast('絵を見て考え中……');
     const aiResult = await fetchDrawnAllyAiDescription(aiImageDataUrl);
+    // 2026/12/26修正(周CV): AI待ち中にセーブが置き換わっていたら、遅延
+    // 応答で置き換え後の冒険へ加入・使用済みフラグ消費・表示を起こさない
+    if (finishGeneration !== allyDrawEventGeneration) return;
     ai = aiResult ? aiResult.body : null;
     aiLimitReached = !!(aiResult && aiResult.limited);
   }
@@ -2223,7 +2275,11 @@ async function finishCharacterDraw(): Promise<void> {
       { name: 'タケオ', voice: 'takeo_020', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
     ];
     if (typeof showDialogue === 'function') {
-      showDialogue(outroLines, () => { if (complete) complete(); });
+      // 2026/12/26修正(周CV): 紹介会話中に置き換わったら完了処理を持ち込まない
+      showDialogue(outroLines, () => {
+        if (finishGeneration !== allyDrawEventGeneration) return;
+        if (complete) complete();
+      });
     } else if (complete) {
       complete();
     }
@@ -2298,8 +2354,6 @@ async function finishCharacterDraw(): Promise<void> {
   document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (isAllyDrawFinishing()) return;
-      if (isAllyDrawFinishing()) return;
-      if (isAllyDrawFinishing()) return;
       const colorId = (btn as HTMLElement).dataset.color;
       if (!colorId) return;
       allyDrawState.selectedColor = colorId;
@@ -2311,6 +2365,9 @@ async function finishCharacterDraw(): Promise<void> {
 
   document.querySelectorAll('.ally-draw-brush').forEach((btn) => {
     btn.addEventListener('click', () => {
+      // 2026/12/26修正(周CV): AI待ち中の編集ロックは筆・太さにも効かせる
+      // (色だけ止まっていて、待ち時間に選択表示だけ変えられていた)
+      if (isAllyDrawFinishing()) return;
       const brush = (btn as HTMLElement).dataset.brush as AllyDrawBrushId | undefined;
       if (!brush || !ALLY_DRAW_BRUSHES[brush]) return;
       allyDrawState.selectedBrush = brush;
@@ -2322,6 +2379,7 @@ async function finishCharacterDraw(): Promise<void> {
 
   document.querySelectorAll('.ally-draw-size').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (isAllyDrawFinishing()) return;
       const size = (btn as HTMLElement).dataset.size as AllyDrawSizeId | undefined;
       if (!size || !ALLY_DRAW_SIZE_FACTORS[size]) return;
       allyDrawState.selectedSize = size;

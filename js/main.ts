@@ -1590,6 +1590,49 @@ function endBossDialogueStaging(immediate: boolean = false): void {
 if (typeof window !== 'undefined') (window as any).endBossDialogueStaging = endBossDialogueStaging;
 
 /**
+ * 2026/12/26修正(周DU): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから・つづきから)で冒険が置き換わったら、ボス会話系
+ * (フィールド導入・戦闘導入・勝利/フィナーレ)と門前警告・門前確認も
+ * 畳む。周CWは選択肢だけ、周CX/DIは戦闘と結果画面を畳んだが、会話
+ * そのものは残り、置き換え後に送ると終了処理(戦闘開始・宝箱出現・
+ * クリア記録の再確定・加入・ゲート遷移)が置き換え後の冒険で成立
+ * し得た。勝利記録自体は勝利確定時点で保存済み(周BK/CQ)で、ここで
+ * 消えるのは表示と続きだけ。宝箱は再戦で取り直せる既知の扱いのまま。
+ * 通常会話は周CWの判断どおり畳まない(ボス会話の印があるときだけ)。
+ * 話者の姿勢は closeDialogueForSaveRestore が待機へ戻し、会話カメラ・
+ * 壁・霧・光は endBossDialogueStaging(true) が戻す。
+ */
+function resetBossDialogueStateForSaveRestore(): void {
+  const w = window as any;
+  const dialogueBox = typeof document !== 'undefined'
+    ? document.getElementById('dialogue-box') : null;
+  const bossTalkOpen = !!(dialogueBox && dialogueBox.classList
+    && dialogueBox.classList.contains('boss-talk'));
+  if (bossDialogueStaging || bossTalkOpen
+    || w.bossIntroSequenceActive || w.__bossVictorySequenceActive) {
+    if (typeof w.closeDialogueForSaveRestore === 'function') {
+      w.closeDialogueForSaveRestore();
+    }
+  }
+  if (dialogueBox && dialogueBox.classList) dialogueBox.classList.remove('boss-talk');
+  w.onDialogueLineShown = undefined;
+  if (bossDialogueStaging) endBossDialogueStaging(true);
+  // 門前警告・門前確認は「はい」の続き(警告済み印・ゲート遷移)を
+  // 置き換え後の冒険で成立させない。無関係な確認はid一致でのみ閉じる。
+  if (typeof w.closeConfirmDialog === 'function') {
+    w.closeConfirmDialog('boss-gate-food-poison-warning');
+    w.closeConfirmDialog('boss-gate-prep-warning');
+    w.closeConfirmDialog('boss-gate-confirm');
+  }
+  if (typeof bossGate !== 'undefined' && bossGate) bossGate.promptOpen = false;
+  w.bossIntroSequenceActive = false;
+  w.__bossVictorySequenceActive = false;
+  w.__rematchLineShownForStage = null;
+  w.__bossCardFirstTimeStage = null;
+}
+if (typeof window !== 'undefined') (window as any).resetBossDialogueStateForSaveRestore = resetBossDialogueStateForSaveRestore;
+
+/**
  * 会話カメラの毎フレーム更新。updateCamera の通常計算のあとに呼び、
  * 通常の見下ろし位置と会話構図を blend で混ぜる。
  */
@@ -4299,6 +4342,8 @@ function showGateConfirm() {
   // 旧: 開く前に立てていたので、他のダイアログが開いているときに上書きされて
   // promptOpen がずっと true のままになり、扉をロックすることがあった。
   const opened = openConfirmDialog({
+    // 2026/12/26修正(周DU): セーブ置き換えの畳みからidで閉じられるようにする
+    id: 'boss-gate-confirm',
     message: (gate.label || 'ボスの間へ すすみますか？') + '\n' + (gate.desc || 'この先に入ると、たおすまで もどれません'),
     warning: (gate as any).warning,
     onYes: () => {

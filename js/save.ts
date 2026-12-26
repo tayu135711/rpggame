@@ -3041,6 +3041,14 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetShipPartsStateForSaveRestore === 'function') {
     (window as any).resetShipPartsStateForSaveRestore();
   }
+  // 2026/12/26修正(周DU): 置き換え前のボス会話(フィールド導入・
+  // 戦闘導入・勝利/フィナーレ)と門前警告・門前確認も畳む。会話を
+  // 残すと置き換え後に送った時点で終了処理(戦闘開始・宝箱出現・
+  // クリア記録の再確定・加入・ゲート遷移)が置き換え後の冒険で
+  // 成立していた。戦闘畳み(endBattle の加入確定等)より前に閉じる。
+  if (typeof (window as any).resetBossDialogueStateForSaveRestore === 'function') {
+    (window as any).resetBossDialogueStateForSaveRestore();
+  }
   // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
   // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
   // 報酬・経験値・捕獲が付いていた。

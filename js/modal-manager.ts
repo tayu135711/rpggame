@@ -447,14 +447,7 @@ function isAnyModalOpen(): boolean {
 // コード生成で .modal-overlay クラスが無く、共通検出から漏れて表示中も
 // フィールド時間が進んでいた。IDで走査対象へ載せる(見た目のCSSは
 // インライン指定のまま変えないためクラスは付けない)。
-// 2026/12/25修正(周BG): 村の店モーダルもコード生成で .modal-overlay が無く、
-// 共通検出・焦点範囲・場面遷移の掃除から漏れていた。屋台と同じくIDで載せる。
-// 2026/12/26修正(周BZ): 実習オーバーレイ(捕獲/ラッピング/期限探し)も
-// コード生成で .modal-overlay が無く、共通検出・焦点範囲・掃除から漏れて
-// いた。表示中もTab/Enterで背後のあそびかた・戦闘コマンドを操作でき、
-// X/Escapeで背後の画面だけ閉じ、場面遷移後も実習が残って「本番へ進む」が
-// 遅れて発火し得た。クラスで走査対象へ載せる(見た目のCSSは変えない)。
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #village-shop-modal, #nutrition-trial-overlay, .fridge-practice-overlay';
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
@@ -462,15 +455,6 @@ function isOverlayElementVisible(el: Element): boolean {
   if (e.hidden) return false;
   if (e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show')) return true;
   if (e.style.display === 'none') return false;
-  // 2026/12/17 修正(夜間点検): イベント106のオーバーレイは開いている間だけ
-  // DOMに存在し、表示はCSS(.nutrition-trial-overlay{display:flex})で決まる。
-  // inline display が空のため走査対象へ載せただけでは「見えていない」判定になり、
-  // 裏の島が動き続けていた。存在していれば表示中として扱う。
-  if (e.id === 'nutrition-trial-overlay') return true;
-  // 2026/12/26修正(周BZ): 実習オーバーレイも開いている間だけDOMに存在し、
-  // 表示はCSS(.fridge-practice-overlay{display:flex})で決まる。
-  // 存在していれば表示中として扱う(イベント106と同じ)。
-  if (e.classList.contains('fridge-practice-overlay')) return true;
   // 2026/12/08 追加(重なり不具合): hidden属性の付け外しで開閉するモーダル
   // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
   // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
@@ -614,40 +598,10 @@ function closeAllVisibleOverlays(): number {
       closed++;
       continue;
     }
-    // 村の店も display を直接消すと vtShopOpen / 購入確認が残るため、
-    // 自身の閉じ経路(購入確認の取消つき)を通す(周BG)。
-    if (e.id === 'village-shop-modal' && typeof (window as any).vtCloseShop === 'function') {
-      (window as any).vtCloseShop();
-      closed++;
-      continue;
-    }
-    // イベント106は display を直接消すと、キー入力リスナー・rAF・獲得台帳の
-    // 片付けが残り、次に開けなくなる。必ず「やめて島にもどる」と同じ閉じ経路を通す。
-    if (e.id === 'nutrition-trial-overlay') {
-      const quitBtn = e.querySelector<HTMLElement>('[data-nt-action="quit"]');
-      if (quitBtn) quitBtn.click();
-      else if (typeof (window as any).closeNutritionTrialEvent === 'function') {
-        (window as any).closeNutritionTrialEvent(false);
-      } else {
-        e.style.display = 'none';
-      }
-      closed++;
-      continue;
-    }
     // ピエロ劇場は display を直接消すとキー入力リスナー・rAF が残るため、
     // 必ず「やめる」と同じ閉じ経路を通す(投げる前ならイベント未消費)。
     if (e.id === 'clown-theater-modal' && typeof (window as any).cancelClownTheater === 'function') {
       (window as any).cancelClownTheater();
-      closed++;
-      continue;
-    }
-    // 2026/12/26修正(周BZ): 実習は「とばす」を押すと済み扱いになって本番
-    // (捕獲・ラップ判定・期限探し)へ進んでしまうため、掃除では必ず
-    // キャンセル経路(済みにしない・本番を消費しない)で閉じる。
-    if (e.classList.contains('fridge-practice-overlay')) {
-      const cancelPractice = (e as any).__practiceCancel;
-      if (typeof cancelPractice === 'function') cancelPractice();
-      else e.remove();
       closed++;
       continue;
     }
@@ -827,15 +781,6 @@ function handleFocusScopeClosed(scope: HTMLElement): void {
   // 閉じる側が既に戻り先へ移している(あそびかた等)なら上書きしない
   if (active && active !== document.body && !scope.contains(active)) return;
   if (FOCUS_SCREEN_IDS.has(scope.id)) {
-    // 2026/12/26修正(周BT): 試練画面を閉じてステージ選択へ戻るような
-    // 「下にまだ画面がある」閉じ方では、焦点を外したままにせず下の画面の
-    // 入れ物へ移す(決定キーは何も実行しない)。下が無いときは従来どおり
-    // 外し、島へ戻った直後の決定キーの意味を変えない。
-    const underScreen = topmostVisibleFocusScope();
-    if (underScreen && underScreen !== scope && !isOwnManagedFocusScope(underScreen)) {
-      focusScopeContainer(underScreen);
-      return;
-    }
     if (active && scope.contains(active)) active.blur();
     return;
   }
@@ -895,7 +840,7 @@ function initModalFocusManagement(): void {
             el.querySelectorAll(FOCUS_SCOPE_SELECTOR).forEach((child) => added.push(child as HTMLElement));
             for (const scope of added) {
               registerFocusScope(scope);
-              // 追加された時点で見えているもの(イベント106・引き継ぎ等)は開いた扱い
+              // 追加された時点で見えているもの(引き継ぎ等)は開いた扱い
               if (isFocusScopeVisible(scope)) {
                 focusScopeWasVisible.set(scope, true);
                 handleFocusScopeOpened(scope);

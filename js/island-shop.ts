@@ -946,6 +946,10 @@ const SWEET_POTATO_LINES = [
 ];
 
 function showShopConfirm() {
+  // 2026/12/26修正(周DR): 未解放では入店確認を開かない。近接判定は解放済み
+  // のときだけ呼ぶが、セーブ置き換えで未解放の冒険へ替わった直後の残留した
+  // 確認経路から開けないよう守る(ダイヤショップ周DMと統一。解放条件は不変)。
+  if (typeof isItemShopUnlocked === 'function' && !isItemShopUnlocked()) return;
   openConfirmDialog({
     id: 'item-shop',
     message: 'どうぐやに 行きますか？',
@@ -2172,6 +2176,10 @@ function buyMpPotion() {
 }
 
 function openItemShop() {
+  // 2026/12/26修正(周DR): 未解放では入店しない(入店確認側のガードと二重。
+  // セーブ置き換えで未解放の冒険へ替わった直後の残留経路・デコ画面の
+  // 店ボタン経路対策。ダイヤショップ周DMと統一。解放条件は不変)。
+  if (typeof isItemShopUnlocked === 'function' && !isItemShopUnlocked()) return;
   ensureShopRenderer(); // 2026/12/04: 初めての入店でだけ共用レンダラーを作る(遅延生成)
   document.getElementById('island-overlay')!.style.display = 'none';
   shopScreenEl.style.display = 'block';
@@ -2253,6 +2261,10 @@ document.getElementById('btn-shop-exit')!.addEventListener('click', closeItemSho
  * 売却確認の取消つき(closeItemShop)。価格・売却価格・上限は変えない。
  */
 function resetItemShopForSaveRestore(): void {
+  // 2026/12/26修正(周DR): 入店確認(item-shop)も畳む。近づいて確認を出した
+  // まま置き換わると、置き換え後の冒険で未解放でも「はい」で入店できた
+  // (ダイヤショップ周CTの入店確認の畳みと統一)。
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('item-shop');
   pendingShopBuy = null;
   if (shopScreenEl && shopScreenEl.style.display === 'block') closeItemShop();
   else if (typeof closeConfirmDialog === 'function') closeConfirmDialog('equip-sell-confirm');

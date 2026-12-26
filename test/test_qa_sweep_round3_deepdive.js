@@ -272,7 +272,10 @@ console.log('--- 3) PvP (online-room.ts) ---');
   const closeBody = closeAt < 0 ? '' : src.slice(closeAt, src.indexOf('});', closeAt));
   check('切断ハンドラから再接続しない(無限ループなし)', closeAt >= 0 && !closeBody.includes('pvpConnect')
     && !/setInterval\([^)]*pvpConnect/.test(src));
-  check('切断時にソケットを null に戻す(再入室できる)', /if \(pvpSocket === socket\) pvpSocket = null;/.test(src));
+  // 周DF: close は同一性チェックを先に行い、自分の接続のときだけ null に戻す
+  // (古い接続の close で新しい部屋の ping/タイムアウトを止めない)
+  check('切断時にソケットを null に戻す(再入室できる)',
+    /if \(pvpSocket !== socket\) return;[\s\S]{0,200}?pvpSocket = null;/.test(src));
   check('終了時にソケットを閉じる', /if \(pvpSocket && pvpSocket\.readyState < WebSocket\.CLOSING\) pvpSocket\.close\(\);/.test(src));
   check('二重入室は状態メッセージを出す(R3-2 修正)', /if \(pvpSocket\) \{ pvpSetStatus\('すでに部屋に入っています。'\); return; \}/.test(src));
   check('ノンスが同じときは hello を送り直す(無限ではなく新しいノンスで1回ずつ)', /if \(pvpRemoteNonce === pvpLocalNonce\) \{\s*pvpSendHello\(\);/.test(src));

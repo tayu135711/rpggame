@@ -3207,6 +3207,23 @@ function coopClose(): void {
   if (coopEl) coopEl.hidden = true;
 }
 
+/**
+ * 2026/12/26修正(周DF): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから・つづきから)で協力の状態も畳む。戦闘中は周CXの戦闘畳みが
+ * セッションを片付けるが、ロビー(部屋作成・入室・準備OK済み)と結果画面は
+ * battleState が無く素通りしていた。残すと置き換え前の準備スナップ
+ * ショットで戦闘が始まり、勝利報酬(コイン・星5・家具・限定キャラ・
+ * 初回クリア記録)が置き換え後の冒険へ付いていた。報酬を封じてから
+ * 通常の閉じ処理(coopClose)で接続・タイマー・画面を片付ける。
+ */
+function resetCoopStateForSaveRestore(): void {
+  if (coopSession) coopSession.rewardsGranted = true;
+  coopClose();
+  coopHideBattleChrome();
+  coopLobbyEntryBoss = 'easy';
+}
+(window as any).resetCoopStateForSaveRestore = resetCoopStateForSaveRestore;
+
 function coopBtn(label: string, onClick: () => void, className = 'btn coop-lobby-btn'): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -4090,6 +4107,9 @@ function coopJoinRoom(rawCode: string): void {
   ws.addEventListener('open', () => { if (coopSession === session) coopStartPing(session); });
   ws.addEventListener('message', (event) => { if (coopSession === session) coopOnMessage(event.data); });
   ws.addEventListener('close', (event) => {
+    // 2026/12/26修正(周DF): 古い接続のclose理由を新しい部屋へ出さない
+    // (message/open/error側の同一性チェックの横展開漏れ)。
+    if (coopSession !== session) return;
     // H-7: ロビー・戦闘中とも、無言で固まらないよう切断表示と離脱導線を出す
     const closeReason = event.code === 1007 ? '部屋コードが正しくありません。' : event.code === 1008 ? 'その部屋は満員です。' : '';
     if (closeReason) showToast(closeReason);

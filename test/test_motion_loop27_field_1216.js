@@ -23,8 +23,9 @@ const css = read('css/style.css');
   const transitions = (sail.match(/sailScheduleTransition\(\(\) => \{/g) || []).length;
   check('1 航行遷移6か所の保留タイマー', transitions === 6
     && sail.includes('function sailScheduleTransition(fn: () => void, waitMs: number): void {')
-    && sail.includes('if (typeof schedule === \'function\') schedule(fn, waitMs);')
-    && sail.includes('else setTimeout(fn, waitMs);')
+    // 周DL: 置き換え世代ガード付き(run)でも保留タイマー・待ち時間は不変
+    && sail.includes('if (typeof schedule === \'function\') schedule(run, waitMs);')
+    && sail.includes('else setTimeout(run, waitMs);')
     // 待ち時間そのものは従来どおり
     && (sail.match(/\}, 380\);/g) || []).length === 3
     && (sail.match(/\}, 560\);/g) || []).length === 3

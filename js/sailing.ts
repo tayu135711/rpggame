@@ -602,6 +602,10 @@ function sailSalvagePerfectBonusRaw(def: SailTreasureDef, fails: number): number
   return fails === 0 ? Math.floor(def.coins * 0.25) : 0;
 }
 
+// 2026/12/26追加(周DL): セーブ置き換えの世代。遷移の暗転待ち・引き上げ
+// 成功後の受け取り待ちなど、遅れて発火する処理が置き換え前の冒険の
+// 上陸・入場・報酬を置き換え後の冒険へ成立させないための印。
+let sailSaveEpoch = 0;
 let sailSalvageOpen = false;
 let sailSalvageState: SailSalvageState | null = null;
 // 2026/12/09 夜間点検: 失敗回数はお宝ごとに覚える。「やめる」で閉じて開き直しても
@@ -931,7 +935,12 @@ function sailSalvageLoop(ts: number): void {
     // いたため、タブ非表示中は450msが実時間で過ぎ、閉じ処理と宝の
     // 受け取り・案内が裏で終わっていた。共通の保留タイマーで
     // 縦持ち・タブ非表示とも残り時間を保持する。
+    // 2026/12/26修正(周DL): 成功後の待ちの間にセーブが置き換わったら、
+    // 置き換え前のお宝報酬を置き換え後の冒険へ付けない(画面の畳みは
+    // resetSailingStateForSaveRestore 側で行う)。
+    const epochAtSalvageSuccess = typeof sailSaveEpoch !== 'undefined' ? sailSaveEpoch : 0;
     const closeAfterSuccess = () => {
+      if ((typeof sailSaveEpoch !== 'undefined' ? sailSaveEpoch : 0) !== epochAtSalvageSuccess) return;
       sailSalvageClose(true);
       sailCollectTreasure(st.def.id, bonus);
     };
@@ -6435,10 +6444,21 @@ let sailFadeSeq = 0;
  * 同じ共通保留タイマーで待ちを消費しない(待ち時間・遷移内容は不変)。
  * 抽出環境(vm)で保留タイマーが無い場合は従来の setTimeout に落ちる。 */
 function sailScheduleTransition(fn: () => void, waitMs: number): void {
+  // 2026/12/26修正(周DL): 暗転待ちの間にセーブが置き換わったら、
+  // 置き換え前の上陸・帰港・ゲート入場・直接移動を置き換え後の
+  // 冒険へ成立させない。暗転だけは必ず解除する(待ち時間は不変)。
+  const epochAtTransition = typeof sailSaveEpoch !== 'undefined' ? sailSaveEpoch : 0;
+  const run = () => {
+    if ((typeof sailSaveEpoch !== 'undefined' ? sailSaveEpoch : 0) !== epochAtTransition) {
+      sailFadeFromBlack(450);
+      return;
+    }
+    fn();
+  };
   const schedule = (window as any).scheduleHeldTimeout as
     ((fn: () => void, waitMs: number) => { cancel: () => void }) | undefined;
-  if (typeof schedule === 'function') schedule(fn, waitMs);
-  else setTimeout(fn, waitMs);
+  if (typeof schedule === 'function') schedule(run, waitMs);
+  else setTimeout(run, waitMs);
 }
 
 function sailFadeToBlack(ms: number): void {
@@ -7908,6 +7928,126 @@ function resetSeaFishingForSaveRestore(): void {
   seaFishCooldownUntil = 0;
 }
 (window as any).resetSeaFishingForSaveRestore = resetSeaFishingForSaveRestore;
+
+/**
+ * 2026/12/26修正(周DL): セーブ置き換えで冒険が替わったら船・航行・
+ * 海図・港まわりも畳む。航行中は島メニューが隠れるため設定からの
+ * 復元には到達しにくいが、海図・海域お知らせ・解放演出は島で開いた
+ * まま復元でき、行き先・引き上げ失敗回数・敵船/漂流物の状態は
+ * 航行を終えてもメモリに残るため、置き換え前の海域名・島名・
+ * 行き先・補助・沈んだ敵船が置き換え後の冒険へ漏れていた。
+ * 戦闘の畳みより前に呼ぶこと(海戦の結果控えが残っていると、
+ * 戦闘終了処理で大きな強敵船のボーナス等が付いてしまうため)。
+ * 発見・停泊港・船体・船パーツ等のセーブ対象は restoreSailingSaveState
+ * が置き換え済みのためここでは触らない。数値・報酬・解放条件は不変。
+ */
+// 周DL: 航行の畳み入口
+function resetSailingStateForSaveRestore(): void {
+  sailSaveEpoch++;
+  const wasSailingOrTransitioning = sailingActive || sailTransitioning;
+  // 港・ゲート・クジラ等の確認を全部閉じる(置き換え前の確認で
+  // 上陸・入場・直接移動を成立させない)
+  sailCloseDialogs();
+  // お宝引き上げを閉じ、失敗回数(補助・完璧ボーナス条件)も捨てる
+  if (sailSalvageOpen || sailSalvageState) sailSalvageClose(false);
+  Object.keys(sailSalvageFailsByTreasure).forEach((id) => {
+    delete sailSalvageFailsByTreasure[id];
+  });
+  // 敵船エンカウント演出・海戦の結果控えを捨てる
+  seaBattleActive = false;
+  seaBattlePending = false;
+  seaBattleShip = null;
+  seaBattleOutcome = null;
+  sailRestoreSeaBattleContext();
+  // 海図を閉じ、行き先・ページ・マーカー・ラベルを持ち越さない
+  sailChartTarget = null;
+  sailChartPageAreaId = 1;
+  sailChartMarkers = [];
+  sailChartLabelPlacements = [];
+  sailChartLabelCacheKey = '';
+  sailChartAnimAreas = new Set();
+  sailChartAnimT = 1;
+  sailChartShownRevealed = new Set(sailRevealedAreas);
+  if (sailChartOpen) closeSeaChart();
+  // 海域お知らせ・ステージ解放演出を閉じ、旧海域名・旧島名を残さない。
+  // 見張りは置き換え後の状態で張り直す(新しい冒険のお知らせは出す)。
+  if (sailAreaNoticeTimer !== null) {
+    window.clearInterval(sailAreaNoticeTimer);
+    sailAreaNoticeTimer = null;
+  }
+  sailRevealStopRender();
+  if (typeof closeModal === 'function') {
+    closeModal('sea-area-notice-modal');
+    closeModal('stage-unlock-reveal-modal');
+  }
+  const noticeTitle = document.getElementById('sea-area-notice-title');
+  if (noticeTitle) noticeTitle.textContent = '';
+  const noticeBody = document.getElementById('sea-area-notice-body');
+  if (noticeBody) noticeBody.innerHTML = '';
+  const revealTitle = document.getElementById('stage-unlock-reveal-title');
+  if (revealTitle) revealTitle.textContent = '';
+  const revealBody = document.getElementById('stage-unlock-reveal-body');
+  if (revealBody) revealBody.textContent = '';
+  sailEnsureAreaNoticeWatcher();
+  // 航行そのものの保留状態を初期へ戻す
+  sailPromptTarget = null;
+  sailDeclinedKey = null;
+  sailHomeArmed = false;
+  sailTransitioning = false;
+  sailSpeed = 0;
+  sailTurnVel = 0;
+  sailInputVecX = 0;
+  sailInputVecZ = 0;
+  sailGateCooldownUntil = 0;
+  sailGateToastAt = 0;
+  sailWhirlpoolState = sailWhirlpoolInitialState();
+  sailBoostFx = 0;
+  sailShipDashingNow = false;
+  sailTurtleWalkActive = false;
+  sailTurtleMooringBlend = null;
+  sailSeenEnemyShipToast = false;
+  sailStage11Revealed = false;
+  sailResetBigShipPresence();
+  sailHideHint();
+  sailUpdatePromptButton(null);
+  // 敵船・漂流物・お宝目印・巨大生物はその航行かぎりの状態のため初期へ
+  sailEnemyShips.forEach((ship) => {
+    ship.mode = 'patrol';
+    ship.respawnAt = 0;
+    ship.immunityUntil = 0;
+    ship.chaseSpeedNow = 0;
+  });
+  sailDriftStates.forEach((drift) => {
+    drift.taken = false;
+    drift.respawnAt = 0;
+    drift.exit01 = undefined;
+    drift.enter01 = undefined;
+  });
+  sailTreasures.forEach((treasure) => {
+    treasure.exit01 = undefined;
+    treasure.enter01 = undefined;
+  });
+  sailGiants.forEach((giant) => {
+    giant.mode = 'wander';
+    giant.cooldownUntil = 0;
+    giant.escapeHold = 0;
+    giant.chaseAt = 0;
+  });
+  // 海釣りの跳ね演出は、島釣りの畳みより前にここへ来てもレシピ通知を
+  // 出さないよう、先に捨ててから航行を畳む(通知行列自体は島側が捨てる)
+  if (seaFishAnim) {
+    sailDisposeObject(seaFishAnim.fish);
+    seaFishAnim = null;
+  }
+  if (sailingActive) endSailingMode(true);
+  sailCurrentAreaId = 1;
+  sailApplyAreaVisibility();
+  sailRefreshHiddenIsland(true);
+  sailRefreshGateVisuals();
+  // 暗転解除は遷移・航行中だったときだけ(通常の置き換えで黒フラッシュを出さない)
+  if (wasSailingOrTransitioning) sailFadeFromBlack(450);
+}
+(window as any).resetSailingStateForSaveRestore = resetSailingStateForSaveRestore;
 
 /* ---------------------------------------------------------
    漂流物 (触れると拾える)

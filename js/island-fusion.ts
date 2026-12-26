@@ -54,6 +54,10 @@ const FUSION_SHOP_LINES = [
 
 function showFusionShopConfirm() {
   if (!fusionShopUiReady) return;
+  // 2026/12/26修正(周DM): 未解放では入店確認を開かない。説明会話の終了処理
+  // は会話中にセーブ置き換えで未解放の冒険へ替わっても後から走るため、
+  // 畳み処理の後で確認が開いて未解放でも入店できていた(解放条件は不変)。
+  if (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked()) return;
   openConfirmDialog({
     id: 'fusion-shop',
     message: 'ムキムキマン「おう！ 食材合成しますか？」',
@@ -116,7 +120,10 @@ function updateFusionShopProximity() {
  *  合成素材として消えてしまうのは他の2体以上に取り返しがつかない。)
  */
 function getFusionCandidates() {
-  return [...party, ...box].filter(f => !f.isTrainer && !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isDrawnAlly);
+  // 2026/12/26修正(周DM): 加入したムキムキマンも対象外にする。恒久加入
+  // フラグ(mukimukiJoined)が残るのに本人だけ消えると再加入できず、店主
+  // 本人が材料になる矛盾も出る(タケオ・桜餅と同じ理由)。
+  return [...party, ...box].filter(f => !f.isTrainer && !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isMukimukiAlly && !f.isDrawnAlly);
 }
 
 let fusionCandidates: any[] = [];
@@ -197,7 +204,7 @@ function renderFusionShopList(justChangedSlot?: 'A' | 'B', justChangedFighter?: 
     <div class="shop-item-row fusion-exec-row">
       <div>
         <div class="shop-item-name">食材合成</div>
-        <div class="shop-item-desc">2体を かけあわせて、あたらしい なかまを 1体 うみだすよ（かけあわせた2体は いなくなるよ。プレゼントで 育てた分は 引き継がれないよ。タケオ・桜餅・お絵かきの仲間は 合成できないよ）</div>
+        <div class="shop-item-desc">2体を かけあわせて、あたらしい なかまを 1体 うみだすよ（かけあわせた2体は いなくなるよ。プレゼントで 育てた分は 引き継がれないよ。タケオ・桜餅・ムキムキマン・お絵かきの仲間は 合成できないよ）</div>
       </div>
       ${buyBtnHtml}
     </div>
@@ -211,6 +218,9 @@ function renderFusionShopList(justChangedSlot?: 'A' | 'B', justChangedFighter?: 
       // 2026/12/26修正(周CV): 閉店・セーブ置き換えで畳んだ後の残留セルでは
       // 置き換え前の候補を選ばせない(実行側の再検証と二重に守る)
       if (!isFusionShopOpen()) return;
+      // 2026/12/26修正(周DM): 店主の紹介会話中は候補を選ばせない
+      // (ダイヤ購入・ジャンケンの会話中ガードと同系統)。
+      if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
       const idx = Number((cell as HTMLElement).dataset.idx);
       const fighter = fusionCandidates[idx];
       if (!fighter) return;
@@ -330,6 +340,13 @@ function executeFusion() {
   // 2026/12/26修正(周CV): 開いたまま未解放の冒険へ替わっていたら合成
   // できない(解放条件は不変。畳み処理と二重に守る)
   if (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked()) return;
+  // 2026/12/26修正(周DM): 店主の紹介会話中は合成確認を開かない。会話
+  // ボックスは画面下部だけを覆うため会話中でも「ごうせいする」が押せ、
+  // 確認の決定キーと会話送りが同じキーで二重に走り得た(料金・結果は不変)。
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    showToast('会話が終わってから合成してね！');
+    return;
+  }
   const resultEl = document.getElementById('fusion-shop-result')!;
 
   if (!fusionSelectedA || !fusionSelectedB) {
@@ -358,10 +375,11 @@ function executeFusion() {
   // 2026/12/26修正(周CV): 確認中に閉店・セーブ置き換え・未解放化して
   // いたら、置き換え前の確認で素材とコインを消費しない
   if ((typeof isFusionShopOpen === 'function' && !isFusionShopOpen())
-      || (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked())) return;
+      || (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked())
+      || (typeof dialogueOpen !== 'undefined' && dialogueOpen)) return;
   const stillOwned = (f: any) => party.includes(f) || box.includes(f);
   const stillEligible = (f: any) => stillOwned(f) && !f.isTrainer && !f.isTakeoAlly
-    && !f.isSweetPotatoAlly && !f.isDrawnAlly;
+    && !f.isSweetPotatoAlly && !f.isMukimukiAlly && !f.isDrawnAlly;
   if (fusionSelectedA !== fighterA || fusionSelectedB !== fighterB || fighterA === fighterB
       || coins < FUSION_COST_COINS || !stillEligible(fighterA) || !stillEligible(fighterB)) {
     // 2026/12/26修正(周CK): 先に再描画してから新しい結果欄へ出す。
@@ -719,6 +737,8 @@ function openFusionShop() {
   if (!fusionShopUiReady) return;
   // 2026/12/04: 初めての入店でだけ共用レンダラーを作る(遅延生成。island-shop.ts 側)
   if (typeof (window as any).ensureShopRenderer === 'function') (window as any).ensureShopRenderer();
+  // 2026/12/26修正(周DM): 未解放では入店しない(入店確認側のガードと二重)。
+  if (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked()) return;
   document.getElementById('island-overlay')!.style.display = 'none';
   fusionShopScreenEl.style.display = 'block';
   fusionSelectedA = null;

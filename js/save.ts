@@ -3039,6 +3039,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetItemShopForSaveRestore === 'function') {
         (window as any).resetItemShopForSaveRestore();
       }
+      // 2026/12/26修正(周CU): 置き換え前のピエロ劇場・おにごっこ追跡も
+      // 畳む。劇場を開いたまま/追跡中に復元すると、置き換え前の報酬・
+      // 追跡・戦闘開始が置き換え後の冒険で成立していた。
+      if (typeof (window as any).resetClownTheaterForSaveRestore === 'function') {
+        (window as any).resetClownTheaterForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

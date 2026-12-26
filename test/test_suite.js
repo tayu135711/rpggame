@@ -1366,8 +1366,12 @@ test('island-scene.ts: 「はじめての仲間」イベントはパーティが
 
 test('character-draw.ts: 「タケオ」「桜餅」という名前は予約名として弾かれる', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'character-draw.ts'), 'utf8');
-  assert.ok(/rawName === 'タケオ' \|\| rawName === '桜餅'/.test(src),
+  // 周DV: 判定は isReservedDrawnAllyName に集約し、手入力とAI名の両方へ効かせる
+  assert.ok(src.includes("name === 'タケオ' || name === '桜餅'"),
     '本物のタケオ/桜餅と同名にする名付けを弾くチェックが残っていること');
+  assert.ok(src.includes('isReservedDrawnAllyName(rawName)')
+    && src.includes('!isReservedDrawnAllyName(aiName)'),
+    '手入力とAI名の両方に予約名チェックが効いていること');
 });
 
 test('save.ts: isDrawnAllyの判定がtypeName一致によるisTakeo/isSweetPotato判定より先に行われる(名前衝突バグの再発防止)', () => {

@@ -3039,6 +3039,21 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetItemShopForSaveRestore === 'function') {
         (window as any).resetItemShopForSaveRestore();
       }
+      // 2026/12/26修正(周CT): 置き換え前の日替わり案内(ログインボーナス・
+      // 曜日カード)とダイヤショップ(クイズ・ジャンケン)も畳む。開いたまま
+      // 復元すると、置き換え前の表示で置き換え後の冒険の当日分を受け取れたり
+      // 「あとで」記録が付いたり、未解放のダイヤショップで当日回数を消費
+      // できたりしていた。島の発見物の取得済み集合も置き換え前の冒険の
+      // まま残り、置き換え後の冒険で拾えなくなっていた。
+      if (typeof (window as any).resetDailyNoticeStateForSaveRestore === 'function') {
+        (window as any).resetDailyNoticeStateForSaveRestore();
+      }
+      if (typeof (window as any).resetDiamondShopForSaveRestore === 'function') {
+        (window as any).resetDiamondShopForSaveRestore();
+      }
+      if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
+        (window as any).resetIslandDiscoveryForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

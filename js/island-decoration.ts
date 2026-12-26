@@ -1385,6 +1385,29 @@ function setDecorationMode(active: boolean): void {
 window.setDecorationMode = setDecorationMode;
 
 /**
+ * 2026/12/26修正(周CS): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、デコ中の状態を畳む。配置/移動/回転の途中や家具選択・
+ * 撤去確認を開いたまま設定から復元すると、置き換え前の家具・場所・向きの
+ * まま確定でき、置き換え後の冒険の家具を動かしたり(同じスロット/自由配置IDに
+ * 別の家具がある場合)、所持していない家具の配置を試みたりしていた。
+ * 終了処理は周BPで整えた setDecorationMode(false) に任せ(配置破棄・
+ * ピッカー・撤去確認・選択解除・焦点外し・カメラ復帰)、置き換え前の
+ * 「変更あり」扱いだけ先に消して保存完了トーストを誤って出さない。
+ * 家具の価格・効果・上限・セーブ形式は変えない。
+ */
+function resetDecorationStateForSaveRestore(): void {
+  decorationSessionChanged = false;
+  decorationLastSaveOk = true;
+  if (decorationGuideHideTimer) { decorationGuideHideTimer.cancel(); decorationGuideHideTimer = null; }
+  const guide = document.getElementById('decoration-guide');
+  if (guide) guide.style.display = 'none';
+  if (decorationModeActive || decorationPlacementActive || decorationPickerOpen) {
+    setDecorationMode(false);
+  }
+}
+window.resetDecorationStateForSaveRestore = resetDecorationStateForSaveRestore;
+
+/**
  * セーブデータのロード後に呼ぶ。placedDecorations/decorationInventoryが上書きされた後、
  * 既存のマーカー/プロップをいったん全部撤去してから、新しい状態で作り直す。
  */

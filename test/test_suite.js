@@ -2613,7 +2613,8 @@ test('パーティ編成: 人数は「主人公を除く仲間」で数え、一
   assert.ok(/\(typeof MAX_PARTY === 'number' \? MAX_PARTY : 3\) \+ 1/.test(islandDex), '編成バーの枠数は 主人公+MAX_PARTY(仲間3体目が消えない)');
   // 周AQ: ゲストは上限に数えない実判定(party.length)に合わせる(4/3体表示の解消)
   assert.ok(islandDex.includes("const partyCount = (typeof party !== 'undefined') ? party.length"), '人数表示は仲間だけを数える(ゲスト除く)');
-  assert.ok(/Math\.max\(\(typeof MAX_PARTY === 'number' \? MAX_PARTY : 3\) \+ 1, partyFighters\.length\)/.test(islandDex), 'ゲスト参加で人数が増えても編成バーの枠からあふれない');
+  // 周CI: ゲストがいても仲間が上限未満なら空き枠を1つ足す(枠からあふれず、空きも見える)
+  assert.ok(/partyFighters\.length \+ \(party\.length < \(typeof MAX_PARTY === 'number' \? MAX_PARTY : 3\) \? 1 : 0\)/.test(islandDex), 'ゲスト参加で人数が増えても編成バーの枠からあふれない');
   assert.ok(/!denpaSelectedFighter\.isTrainer && !filtered\.some/.test(islandDex), '主人公を編成バーで選んでも、選択が一覧の先頭に戻されない');
   assert.ok(islandDex.includes('const isParty = isTrainer || allEntries.some'), '主人公の詳細はパーティ扱い(リーダー表示・そうび変更)');
 });

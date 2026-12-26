@@ -503,7 +503,14 @@ function gfxCloseSettings(): void {
   if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
   const prev = gfxSettingsPreviouslyFocused;
   gfxSettingsPreviouslyFocused = null;
-  if (prev && document.contains(prev)
+  // 2026/12/26修正(周DN点検): 島メニューから開いた場合、戻り先の
+  // 「設定」ボタンは閉じたドロップダウンの中(visibility:hidden)で、
+  // focus() が効かず焦点が body へ落ちていた。メニューのトグルへ戻す。
+  const closedPanel = prev && typeof prev.closest === 'function'
+    ? prev.closest('#island-menu-dropdown-panel') : null;
+  if (closedPanel && !closedPanel.classList.contains('open')) {
+    document.getElementById('btn-island-menu-toggle')?.focus();
+  } else if (prev && document.contains(prev)
     && typeof prev.focus === 'function') {
     prev.focus();
   }

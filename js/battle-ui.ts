@@ -1976,6 +1976,8 @@ function updateEnemyTargetRow(): void {
       // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
       // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
       if ((window as any).isBattleResolving) return;
+      // 2026/12/26修正(周CX): 前の戦闘のチップが残っていても古い状態を触らない
+      if (typeof battleState !== 'undefined' && battleState !== state) return;
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
       if (state.enemies[idx] && state.enemies[idx].hp > 0) {
         state.targetIdx = idx;
@@ -3653,6 +3655,12 @@ function undoLastQueuedAction(): void {
   //  chargingSkill が残ったまま翌ラウンドに自動発動させたりできてしまうため)
   const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
   if (lastPending && lastPending.auto) return;
+  // 2026/12/26修正(周CX): 総攻撃・実行中・戦闘外は差し戻せない
+  // (総攻撃は参加者全員の行動で、代表者1人分だけ戻すと番が消える)
+  if (lastPending && (lastPending as any).allOutParticipants) return;
+  if (typeof battleState !== 'undefined' && !battleState) return;
+  if (typeof commandButtonsEnabled !== 'undefined' && !commandButtonsEnabled) return;
+  if ((window as any).isBattleResolving) return;
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
   // 2026/10/13 修正: アイテムは対象を選んだ時点で個数が減るので、取り消すときは返す
   const undone = pendingActions.pop();
@@ -3664,6 +3672,11 @@ function undoLastQueuedAction(): void {
     turnQueue.unshift(activeFighter);
   }
   activeFighter = lastFighter;
+  // 2026/12/26修正(周CX): パネルを開いたまま戻ると、次のキャラの
+  // とくぎ/アイテム表示のまま前のキャラで確定でき、表示と実判定が
+  // 食い違っていた。戻る時点でパネルを閉じる。
+  if (typeof itemPanel !== 'undefined' && itemPanel) itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
 
   try {
     if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
@@ -3709,7 +3722,10 @@ if (typeof document !== 'undefined') {
       ? target.closest('button') as HTMLElement | null : null;
     if (!button) return;
     const commandIds = ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-capture',
-      'btn-magic-fork', 'btn-all-out', 'btn-item', 'btn-run', 'btn-cmd-back'];
+      'btn-magic-fork', 'btn-all-out', 'btn-item', 'btn-run', 'btn-cmd-back',
+      // 2026/12/26修正(周CX): リタイアと胃袋パネルの総攻撃も二重押しの
+      // 2回目で次のキャラ/確認へ漏らさない
+      'btn-battle-retire-cmd', 'btn-nutrition-all-out', 'btn-normal-all-out'];
     const inPanel = typeof button.closest === 'function'
       && !!(button.closest('#skill-panel') || button.closest('#item-panel'));
     if (commandIds.includes(button.id) || inPanel) {
@@ -3861,6 +3877,11 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
 
 function nextActor(): void {
   if (!battleState) return;
+  // 2026/12/26修正(周CX): 番が移ったら前のキャラのとくぎ/アイテム
+  // パネルを必ず閉じる。自動行動(こんらん・おこり・ため発動・離脱)の
+  // 番では閉じておらず、前のキャラの表示のまま残留確定できた。
+  if (typeof itemPanel !== 'undefined' && itemPanel) itemPanel.style.display = 'none';
+  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   if (turnQueue.length === 0) {
     resolveRound();
     return;
@@ -4294,6 +4315,50 @@ function endBattle(): void {
   if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleEnd === 'function') (window as any).onSeaBattleEnd();
 }
 window.endBattle = endBattle;
+
+/**
+ * 2026/12/26修正(周CX): セーブ置き換え(競合控え復元・ファイル読み込み)の
+ * 適用が戦闘中へ割り込んだら、置き換え前の戦闘を報酬なしで畳む。
+ * 設定の入口自体は戦闘中に出ないが、ファイル読み込みの適用待ちや
+ * 協力・アリーナのマッチ成立と重なると割り込み得る。畳まないと
+ * 置き換え前の敵・行動キュー・捕獲保留が残り、勝利報酬・経験値・
+ * 捕獲が置き換え後の冒険へ付いていた(周CP〜CTの戦闘版)。
+ * 数値・報酬・解放条件・セーブ形式は変えない(未決着の戦闘を
+ * リタイアと同じく報酬なしで終わらせるだけ)。
+ */
+function resetBattleStateForSaveRestore(): void {
+  const pvpActive = typeof (window as any).isPvpBattleActive === 'function'
+    && (window as any).isPvpBattleActive();
+  if (!battleState && !pvpActive) {
+    if (itemPanel) itemPanel.style.display = 'none';
+    if (skillPanel) skillPanel.style.display = 'none';
+    closeBattleMenu();
+    return;
+  }
+  if (pvpActive && typeof (window as any).pvpRetireBattle === 'function') {
+    (window as any).pvpRetireBattle();
+  }
+  if (battleState) {
+    discardPendingActions(); // 選択済みアイテムは消費せず返す(逃走・リタイアと同じ)
+    turnQueue = [];
+    activeFighter = null;
+    // 戦闘中につかまえた個体も報酬にしない(endBattle の加入処理へ渡さない)
+    if (typeof (window as any).discardPendingRecruits === 'function') {
+      (window as any).discardPendingRecruits();
+    }
+    if (typeof (window as any).settleBattleEndPoses === 'function') {
+      (window as any).settleBattleEndPoses();
+    }
+    endBattle();
+  }
+  if (itemPanel) itemPanel.style.display = 'none';
+  if (skillPanel) skillPanel.style.display = 'none';
+  closeBattleMenu();
+  if (typeof (window as any).openIslandOverlay === 'function') {
+    (window as any).openIslandOverlay();
+  }
+}
+(window as any).resetBattleStateForSaveRestore = resetBattleStateForSaveRestore;
 
 /**
  * 戦闘終了後の演出をまとめて呼ぶ入り口 (2026/08/06 追加、同日中に順序を再修正)。

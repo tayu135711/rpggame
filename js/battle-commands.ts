@@ -203,7 +203,9 @@ function queueAllOut(special: boolean): boolean {
     isDefend: false,
     allOutParticipants: fightersToAct,
   } as any);
-  queuedFighters.push(leadFighter);
+  // 2026/12/26修正(周CX): 参加者全員をキュー済みとして記録する。
+  // 代表者だけだと残留コマンドで参加者がもう1件積める余地があった。
+  fightersToAct.forEach(f => { if (!queuedFighters.includes(f)) queuedFighters.push(f); });
   log(special ? 'パーティ 特殊必殺技！' : 'パーティ そうこうげき！');
   // 2026/12/04 追加(段階1・案2): 栄養の誘導実習中に特殊必殺技が押せたら、誘導を終える
   if (special && typeof window !== 'undefined' && typeof (window as any).completeNutritionAllOutPractice === 'function') {
@@ -4755,6 +4757,11 @@ function renderItemPanel(): void {
  */
 function openItemTargetSelect(kind: string): void {
   if (!battleState || !activeFighter) return;
+  // 2026/12/26修正(周CX): アイテムパネルが開いている間だけ対象選択へ
+  // 進める。閉じた後の残留「つかう」で次のキャラの対象選択を開き直し、
+  // そのまま次のキャラの行動を道具で奪えた(周BO確定ガードの入口版)。
+  if (itemPanel && itemPanel.style.display !== 'flex') return;
+  const actor = activeFighter;
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const isRevive = REVIVE_TIERS.some(t => t.key === kind);
   const candidates = fighters.filter(f => isRevive ? f.hp <= 0 : (f.hp > 0 && !(f as any).coconutTaken));
@@ -4783,7 +4790,7 @@ function openItemTargetSelect(kind: string): void {
     }).join('') + `<button class="btn" id="btn-item-target-back">もどる</button>`;
 
     itemPanelList.querySelectorAll('button[data-idx]').forEach((btn: Element) => {
-      btn.addEventListener('click', () => confirmItemTarget(kind, candidates[Number((btn as HTMLElement).dataset.idx)]!));
+      btn.addEventListener('click', () => confirmItemTarget(kind, candidates[Number((btn as HTMLElement).dataset.idx)]!, actor));
     });
   }
   const backBtn = document.getElementById('btn-item-target-back');
@@ -4791,8 +4798,11 @@ function openItemTargetSelect(kind: string): void {
 }
 
 /** 対象の味方が決まったら、実際にアイテムを消費して行動をキューに入れる */
-function confirmItemTarget(kind: string, target: Fighter): void {
+function confirmItemTarget(kind: string, target: Fighter, actor?: Fighter | null): void {
   if (!target || !battleState || !activeFighter) return;
+  // 2026/12/26修正(周CX): 対象選択を開いた本人の番だけ確定できる
+  // (とくぎ対象選択の本人ガードと同系統)。
+  if (actor && activeFighter !== actor) return;
   // 周BO: アリーナではアイテムを使えない(btnItemの無効化と二重に守る)
   if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
   // 2026/12/25修正(周BO): アイテムパネルが開いている間だけ確定できる。
@@ -5135,6 +5145,9 @@ if (btnItemClose) {
 if (btnRun) {
   btnRun.addEventListener('click', async () => {
     if (!battleState || btnRun.disabled || !activeFighter) return;
+    // 2026/12/26修正(周CX): 待ち時間のあとに別の戦闘が始まっていたら、
+    // 古い逃走結果で新しい戦闘を終わらせたり実行したりしない。
+    const fleeBattle = battleState;
     // 2026/08/18 追加: 初めて「にげる」を押した時に一言だけ教える
     if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceRun
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceRunToast) {
@@ -5169,8 +5182,11 @@ if (btnRun) {
       log(isArena ? 'みんなと対戦からは にげられない！' : 'この戦闘からは にげられない！');
 
       await wait(1000);
-      if (!battleState) return;
-      nextActor();
+      if (battleState !== fleeBattle) return;
+      // 2026/12/26修正(周CX): 逃走不可は今のキャラの番のまま選び直させる。
+      // nextActor を呼ぶと今のキャラの番を飛ばしていた。
+      setActionButtons(true);
+      if (typeof updateCommandUI === 'function') updateCommandUI();
       return;
     }
 
@@ -5199,7 +5215,7 @@ if (btnRun) {
     // 2026/12/02 追加(音): 逃走の試みは今まで無音だった。SFX.flee(定義はあるが呼ばれていなかった)を鳴らす。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.flee === 'function') window.SFX.flee();
     await wait(800);
-    if (!battleState) return;
+    if (battleState !== fleeBattle) return;
 
     if (Math.random() < runChance) {
       log('うまく にげきれた！');
@@ -5244,7 +5260,7 @@ if (btnRun) {
       const fleeMotionMs = (typeof (window as any).FLEE_MOTION_MS === 'number')
         ? (window as any).FLEE_MOTION_MS : 1100;
       await wait(fleeMotionMs / 1.15);
-      if (!battleState) return;
+      if (battleState !== fleeBattle) return;
       if (typeof window.pushEnemyAway === 'function') {
         fledFieldEnemies.forEach((en: any) => window.pushEnemyAway(en));
       }
@@ -5267,7 +5283,7 @@ if (btnRun) {
         if (f.chargingSkill) { f.chargingSkill = null; f.chargeTargetRef = null; log(`${escapeHtml(f.name)} の ためは とけてしまった！`); }
       });
       await wait(1000);
-      if (!battleState) return;
+      if (battleState !== fleeBattle) return;
       await resolveRound();
     }
   });

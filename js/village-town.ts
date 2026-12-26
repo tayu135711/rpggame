@@ -534,6 +534,14 @@ let vtLastUpdateAt = 0;
 let vtShopOpen = false;
 let vtShopKind: 'item' | 'arms' = 'item';
 let vtShopTheme: VillageTheme = VILLAGE_THEME_DEFAULT;
+// 2026/12/26追加(周CR): 開店した時点の冒険(storyFlagsの実体)。店・購入確認を
+// 開いたままセーブ競合控え復元・ファイル読み込みで冒険が置き換わったら、
+// 置き換え前の品揃え・価格で置き換え後の冒険の購入/ツケを成立させない
+// (loadGameはstoryFlagsの実体を差し替えるため同一性で照合できる。周CPと同系統)。
+let vtShopOpenedStoryFlags: object | null = null;
+// 2026/12/26追加(周CR): 置き換え後の冒険では未解放の村に残っていたら、
+// 場面を作り直すまで店を開き直せないようにする(解放条件そのものは不変)。
+let vtShopBlockedAfterSaveRestore = false;
 /**
  * 収穫祭かごの取得包絡(2026/12/16 追加・モーション点検ループ15)。
  * 以前は取得瞬間に basket.visible=false で二値消失していた。短時間
@@ -1594,9 +1602,15 @@ function vtRenderShop(msg: string = ''): void {
 }
 
 function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
+  // 2026/12/26修正(周CR): セーブ置き換え後に未解放の村へ残っていたら開店しない
+  if (typeof vtShopBlockedAfterSaveRestore !== 'undefined' && vtShopBlockedAfterSaveRestore) {
+    if (typeof showToast === 'function') showToast('セーブが替わったため、いまは お店を開けないよ');
+    return;
+  }
   vtShopKind = kind;
   vtShopTheme = th;
   vtShopOpen = true;
+  vtShopOpenedStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   vtHideHint();
   let welcome = '';
   if (kind === 'item' && vtTutorialPending() && !openedChestIds.has(VT_TUT_SHOP)) {
@@ -1646,11 +1660,39 @@ function vtCloseShop(): void {
 // 2026/12/25修正(周BG): 場面遷移の共通掃除(closeAllVisibleOverlays)から
 // 自身の閉じ経路を通せるよう公開する(屋台の closeMarketStallModal と同じ)
 window.vtCloseShop = vtCloseShop;
+
+/**
+ * 2026/12/26修正(周CR): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前の村の店(品揃え・購入確認)を畳む。店を開いた
+ * まま復元すると、置き換え後の冒険では未解放の村の品揃え・価格のまま
+ * 購入/ツケが成立していた。置き換え後の冒険で未解放の村に残っている
+ * 場合は、場面を作り直すまで開き直しも止める。価格・ツケ上限・購入上限・
+ * 解放条件・セーブ形式は変えない。
+ */
+function resetVillageShopForSaveRestore(): void {
+  const modal = document.getElementById('village-shop-modal');
+  if (vtShopOpen || (modal && modal.style.display === 'flex')) vtCloseShop();
+  vtShopOpenedStoryFlags = null;
+  if (vtActive && vtStageNo > 1) {
+    const stages: any[] = (typeof window !== 'undefined' && Array.isArray(window.STAGES)) ? window.STAGES : [];
+    const stage = stages.find((s: any) => s && s.no === vtStageNo);
+    if (stage && !stage.unlocked) vtShopBlockedAfterSaveRestore = true;
+  }
+}
+window.resetVillageShopForSaveRestore = resetVillageShopForSaveRestore;
 function vtBuy(key: string): void {
   // 2026/12/25修正(周BG): 店が開いている間だけ購入を成立させる。
   // 閉店フェード中・場面遷移後の残留ボタン/キーボード焦点から買えない
   // (周AI/AZの島の店・ダイヤショップと同系統。価格・上限・ツケは不変)。
   if (!vtShopOpen) return;
+  // 2026/12/26修正(周CR): 開店後にセーブが置き換わっていたら、置き換え前の
+  // 品揃え・価格で置き換え後の冒険の購入/ツケを成立させず、店を畳む
+  if ((typeof vtShopBlockedAfterSaveRestore !== 'undefined' && vtShopBlockedAfterSaveRestore)
+    || (typeof vtShopOpenedStoryFlags !== 'undefined' && vtShopOpenedStoryFlags
+      && typeof storyFlags !== 'undefined' && storyFlags !== vtShopOpenedStoryFlags)) {
+    vtCloseShop();
+    return;
+  }
   const w = vtWares(vtShopKind, vtShopTheme).find(x => x.key === key);
   if (!w) return;
   const flag = `vshop:${vtStageNo}:${w.key}`;
@@ -1670,6 +1712,13 @@ function vtBuy(key: string): void {
   const doVtBuy = () => {
     // 2026/12/25修正(周BG): 確認中に閉店・場面遷移していたら買わない
     if (!vtShopOpen) return;
+    // 2026/12/26修正(周CR): 確認中にセーブが置き換わっていたら買わない
+    if ((typeof vtShopBlockedAfterSaveRestore !== 'undefined' && vtShopBlockedAfterSaveRestore)
+      || (typeof vtShopOpenedStoryFlags !== 'undefined' && vtShopOpenedStoryFlags
+        && typeof storyFlags !== 'undefined' && storyFlags !== vtShopOpenedStoryFlags)) {
+      vtCloseShop();
+      return;
+    }
     // 確認中に条件が変わっていたら買わない(再チェック)
     const stockRecheck = vtWareStock(w);
     if (w.locked || (w.once && openedChestIds.has(flag)) || (coins < w.price && !canCredit())
@@ -1853,6 +1902,9 @@ function buildVillageTown(stageNo: number, half: number): void {
   const th = VILLAGE_THEMES[stageNo] ?? VILLAGE_THEME_DEFAULT;
   vtActive = true;
   vtStageNo = stageNo;
+  // 2026/12/26修正(周CR): 場面を作り直したらセーブ置き換え時の開店止めを解く
+  vtShopBlockedAfterSaveRestore = false;
+  vtShopOpenedStoryFlags = null;
   vtTargets = [];
   vtBasketExits = [];
   vtBusy = false;
@@ -2120,6 +2172,8 @@ function resetVillageTown(): void {
   vtBasketExits = [];
   vtBusy = false;
   vtShopOpen = false;
+  vtShopOpenedStoryFlags = null;
+  vtShopBlockedAfterSaveRestore = false;
   // 2026/12/25 周BF: 待機更新へ未登録の店主が残ると、場面切替後に
   // 破棄済みメッシュが次の場面の村人一覧へ入り続けるため、ここで消す
   (window as any).vtPendingKeepers = [];

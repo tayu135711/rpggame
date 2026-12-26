@@ -598,6 +598,35 @@ function closeAllVisibleOverlays(): number {
     (window as any).closeConfirmDialog();
     closed++;
   }
+  // 2026/12/26修正(周DP): 汎用確認以外の手前確認(食べる/ダイヤ)は
+  // .modal-overlay ではなく走査対象外のため、場面遷移の掃除でも
+  // 残っていた。どちらも「やめる」経路で畳む(食べない・使わない側
+  // なので、遷移先で決定が成立することはない)。
+  for (const [panelId, noButtonId] of [
+    ['eat-confirm-panel', 'btn-eat-no'],
+    ['diamond-confirm-panel', 'btn-diamond-confirm-no'],
+  ] as const) {
+    const panel = document.getElementById(panelId);
+    if (!panel || !panel.style.display || panel.style.display === 'none') continue;
+    const noButton = document.getElementById(noButtonId);
+    if (noButton) noButton.click();
+    else panel.style.display = 'none';
+    closed++;
+  }
+  // 島メニューのプルダウンも遷移先へ開いたまま残さない。閉じた
+  // パネル内のボタンへ焦点が残ると決定キーで隠れた入口が再押し
+  // されるため、パネル内の焦点だけ外す(周CBの closeMenu と同じ)。
+  const dropdownPanel = document.getElementById('island-menu-dropdown-panel');
+  if (dropdownPanel && dropdownPanel.classList.contains('open')) {
+    dropdownPanel.classList.remove('open');
+    const dropdownToggle = document.getElementById('btn-island-menu-toggle');
+    if (dropdownToggle) dropdownToggle.classList.remove('open');
+    const active = document.activeElement as HTMLElement | null;
+    if (active && dropdownPanel.contains(active) && typeof active.blur === 'function') {
+      active.blur();
+    }
+    closed++;
+  }
   const toast = document.getElementById('toast');
   if (toast && toast.style.opacity !== '0') {
     toast.style.opacity = '0';
@@ -910,13 +939,22 @@ function handleFocusScopeClosed(scope: HTMLElement): void {
     if (active && scope.contains(active)) active.blur();
     return;
   }
-  if (prev && !scope.contains(prev) && isElementRendered(prev)) {
-    prev.focus({ preventScroll: true });
+  // 2026/12/26修正(周DP): 手前に別の画面が残っているときは、戻り先が
+  // その画面の中にある場合だけ戻す。戻り先が手前の画面の外(島メニュー
+  // トグル等)だと、焦点が手前の画面から抜けて背後を操作できていた
+  // (下の画面だけがセーブ置き換えの畳み等で閉じる経路)。その場合は
+  // 手前の画面の入れ物へ寄せる(決定キーは何も実行しない)。
+  const under = topmostVisibleFocusScope();
+  if (under && under !== scope) {
+    if (prev && under.contains(prev) && isElementRendered(prev)) {
+      prev.focus({ preventScroll: true });
+      return;
+    }
+    focusScopeContainer(under);
     return;
   }
-  const under = topmostVisibleFocusScope();
-  if (under && !isOwnManagedFocusScope(under)) {
-    focusScopeContainer(under);
+  if (prev && !scope.contains(prev) && isElementRendered(prev)) {
+    prev.focus({ preventScroll: true });
     return;
   }
   if (FOCUS_RETURN_TO_ISLAND_TOGGLE_IDS.has(scope.id)

@@ -7159,6 +7159,17 @@ function chestPresentationHeldByMenu(): boolean {
 if (typeof window !== 'undefined') (window as any).chestPresentationHeldByMenu = chestPresentationHeldByMenu;
 
 /**
+ * 2026/12/26修正(周DA): 宝箱まわりの世代。開封の付与タイマーはメニュー・
+ * 確認・設定モーダルの裏で保留されるため、開封直後に「島にもどる」→
+ * 島メニュー→設定と進むと、付与が未発火のままセーブ競合控え復元・
+ * ファイル読み込みに到達できる。置き換えで世代を進め、置き換え前の
+ * 報酬付与・開封記録・ミミック出現・逃走コイン・会話閉じ処理を
+ * 置き換え後の冒険へ持ち込まない(未付与の宝箱は置き換え後の記録で
+ * 開け直せる)。抽選率・報酬・開封条件は不変。
+ */
+let chestStateGeneration = 0;
+
+/**
  * 縦持ち中は待ち時間を消費しない setTimeout 代替(2026/12/16 追加・
  * モーション点検ループ13・横展開)。宝箱の報酬付与・ミミック出現・
  * あほなミミックの逃走・金箱バナーの消去が、縦持ちの裏で実時間だけで
@@ -7225,8 +7236,12 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
     fx.classList.remove('show');
     if (document.body) document.body.classList.remove('gold-chest-presenting');
   };
+  // 2026/12/26修正(周DA): 発表時点の世代を控え、セーブ置き換え後の
+  // タップ・消去タイマーで置き換え後の新しい発表を消さない。
+  const fxGeneration = (typeof chestStateGeneration === 'number') ? chestStateGeneration : -1;
   // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めない
   const dismiss = () => {
+    if (typeof chestStateGeneration === 'number' && fxGeneration !== chestStateGeneration) return;
     endPresentation();
     if (goldenChestFxTimer) { goldenChestFxTimer.cancel(); goldenChestFxTimer = null; }
     window.removeEventListener('pointerdown', dismiss);
@@ -7237,12 +7252,55 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   window.addEventListener('pointerdown', dismiss);
   // 周BY: バナーの消去だけは戦闘中も進める(保留すると発表バナーが戦闘画面に残る)
   goldenChestFxTimer = schedulePortraitHeldTimeout(() => {
+    if (typeof chestStateGeneration === 'number' && fxGeneration !== chestStateGeneration) return;
     endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
   }, 1750, typeof chestPresentationHeldByMenuOnly === 'function' ? chestPresentationHeldByMenuOnly : undefined);
 }
 if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
+
+/**
+ * 2026/12/26修正(周DA): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * 引き継ぎ取り込み)で宝箱まわりを畳む。世代を進めて未発火の付与・
+ * ミミック出現・逃走・会話閉じ処理を無効化し、金箱バナー・ショーケース・
+ * ポップアップ・開封アニメを片付け、開封喜びモーションは向き・姿勢・
+ * 高さ・待機へ戻してから畳む(腕を上げたまま・ミキサー停止のまま残さない)。
+ * 開封済み記録そのものは loadGame が置き換え後の冒険のもので置き換える。
+ */
+function resetChestStateForSaveRestore(): void {
+  chestStateGeneration++;
+  if (goldenChestFxTimer) { goldenChestFxTimer.cancel(); goldenChestFxTimer = null; }
+  if (goldenChestFxDismiss) {
+    window.removeEventListener('pointerdown', goldenChestFxDismiss);
+    goldenChestFxDismiss = null;
+  }
+  const fx = document.getElementById('golden-chest-fx');
+  if (fx) fx.classList.remove('show');
+  if (document.body) document.body.classList.remove('gold-chest-presenting');
+  if (typeof dismissGoldenChestShowcase === 'function') dismissGoldenChestShowcase(true);
+  const lootModal = document.getElementById('chest-loot-modal');
+  if (lootModal) lootModal.style.display = 'none';
+  if (typeof clearChestAnimations === 'function') clearChestAnimations();
+  const player = (window as any).player;
+  const anim = player && player.userData ? player.userData.chestOpenAnim : null;
+  if (player && anim) {
+    const u = player.userData;
+    if (u.armR) { u.armR.rotation.x = anim.baseArmX; u.armR.rotation.z = anim.baseArmZ; }
+    if (anim.joy) {
+      if (u.armL) { u.armL.rotation.x = anim.baseArmLX; u.armL.rotation.z = anim.baseArmLZ; }
+      if (u.legL) u.legL.rotation.x = anim.baseLegLX || 0;
+      if (u.legR) u.legR.rotation.x = anim.baseLegRX || 0;
+      if (u.headGroup) u.headGroup.rotation.x = anim.baseHeadX || 0;
+      if (player.position) player.position.y = anim.basePosY || 0;
+      u.blockyMixerPaused = anim.prevBlockyMixerPaused;
+    }
+    if (player.rotation) player.rotation.y = anim.baseY;
+    if (anim.rewardMesh && anim.rewardMesh.parent) anim.rewardMesh.parent.remove(anim.rewardMesh);
+    delete u.chestOpenAnim;
+  }
+}
+if (typeof window !== 'undefined') (window as any).resetChestStateForSaveRestore = resetChestStateForSaveRestore;
 
 /* ---------------------------------------------------------
    金の宝箱の3Dショーケース (2026/12/06 追加)
@@ -7832,6 +7890,9 @@ function openChest(chest: MazeChest): void {
   // 抽選・証が遷移先のステージ基準になっていた(証は別ステージのもの/取得済みで
   // 装備に振り替わり永久に取れなくなる)。開けた時点のステージで固定する。
   const chestStageNo = (typeof currentStageNo === 'number') ? currentStageNo : null;
+  // 2026/12/26修正(周DA): 開封時点の世代。付与・出現の待ちの間にセーブが
+  // 置き換わったら、置き換え後の冒険へ報酬・記録・ミミックを持ち込まない。
+  const chestStateGen = chestStateGeneration;
   if (chest.isMimic) {
     // 2026/12/25修正(周AW): 開封記録を出現(420ms後)より先に保存していたため、
     // その間に離脱・再読み込みすると「開封済み・ミミック未出現」で永久に消えた。
@@ -7850,6 +7911,7 @@ function openChest(chest: MazeChest): void {
       if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
       if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
       schedulePortraitHeldTimeout(() => {
+        if (chestStateGen !== chestStateGeneration) return;
         if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
         recordMimicOpened();
         if (window.scene) window.scene.remove(chest.mesh);
@@ -7862,6 +7924,7 @@ function openChest(chest: MazeChest): void {
     if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
     if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
     schedulePortraitHeldTimeout(() => {
+      if (chestStateGen !== chestStateGeneration) return;
       if (mazeSceneGeneration !== chestGeneration || currentMapMode !== 'stage') return;
       recordMimicOpened();
       if (window.scene) window.scene.remove(chest.mesh);
@@ -7878,6 +7941,7 @@ function openChest(chest: MazeChest): void {
   // 演出待ち(550/720ms)の間にタブを閉じると「開封済み・中身なし」になっていた。
   // 開封記録は付与と同一のコールバック内で行い、中断時は未開封のまま残す。
   schedulePortraitHeldTimeout(() => {
+    if (chestStateGen !== chestStateGeneration) return;
     const sameScene = mazeSceneGeneration === chestGeneration;
     // 金の宝箱・ボス報酬箱は、お宝が浮かぶ間も開いた宝箱を見せるため
     // ショーケースの片付け (cleanupGoldenChestShowcase) で宝箱を消す
@@ -8387,6 +8451,9 @@ function openChest(chest: MazeChest): void {
       }
 
       const onChestClosed = () => {
+        // 2026/12/26修正(周DA): 置き換え前の会話を閉じても、置き換え後の
+        // 冒険で帰還タイマー・装備案内を成立させない。
+        if (chestStateGen !== chestStateGeneration) return;
         // 2026/12/03 追加(cn): 初めて装備を手に入れたときの案内。宝箱を閉じた直後に出す。
         // ボス報酬の宝箱は閉じた直後に帰還するため出さない(島に戻ったときに改めて出る)。
         if (!chest.isBossReward && typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
@@ -8560,15 +8627,20 @@ function spawnSillyMimic(x: number, z: number): void {
  * (フィールドが止まっている間に逃げて、トーストも裏で終わっていた)。
  * ステージを離れた・倒された場合は何もしない。
  */
-function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40): void {
+function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40, chestStateGen?: number): void {
   const delay = (typeof waitMs === 'number') ? waitMs
     : ((typeof SILLY_MIMIC_ESCAPE_MS === 'number') ? SILLY_MIMIC_ESCAPE_MS : 9000);
+  // 2026/12/26修正(周DA): 出現時点の宝箱世代を控える(抽出実行でも落ちない形)
+  const escapeGen = (typeof chestStateGen === 'number') ? chestStateGen
+    : ((typeof chestStateGeneration === 'number') ? chestStateGeneration : -1);
   schedulePortraitHeldTimeout(() => {
+    // 置き換え前の逃走コインを置き換え後の冒険へ付けない
+    if (typeof chestStateGeneration === 'number' && escapeGen !== chestStateGeneration) return;
     if (typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== generation) return;
     if (currentMapMode !== 'stage') return;
     if (!e || !e.alive) return;
     if (typeof (window as any).battleState !== 'undefined' && (window as any).battleState) {
-      if (attemptsLeft > 0) scheduleSillyMimicEscape(e, generation, 2000, attemptsLeft - 1); // 戦闘が終わるまで待つ
+      if (attemptsLeft > 0) scheduleSillyMimicEscape(e, generation, 2000, attemptsLeft - 1, escapeGen); // 戦闘が終わるまで待つ
       return;
     }
     e.alive = false;

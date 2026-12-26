@@ -49,6 +49,8 @@ function check(name, ok, detail) {
     itemPanel: { style: { display: 'flex' } },
     skillPanel: { style: { display: 'flex' } },
     discardPendingActions: () => calls.push('discardActions'),
+    // 周DI: 結果画面の畳みが戦闘畳みの先頭に入ったためモックへ追随
+    foldBattleResultDisplaysForSaveRestore: () => calls.push('foldResults'),
     closeBattleMenu: () => calls.push('closeMenu'),
     endBattle: () => { calls.push('endBattle'); ctx.battleState = null; },
   };

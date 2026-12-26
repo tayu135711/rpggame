@@ -3077,6 +3077,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
         (window as any).resetIslandDiscoveryForSaveRestore();
       }
+      // 2026/12/26修正(周CY): 置き換え前の音(効果音・合成音・ボスの声・
+      // タケオの声・主人公TTS・ダッキング)も畳む。場面は変わらないため
+      // BGMの曲はそのまま鳴らし続け、音量だけ実効値へ戻す。
+      if (typeof (window as any).resetAudioForSaveRestore === 'function') {
+        (window as any).resetAudioForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

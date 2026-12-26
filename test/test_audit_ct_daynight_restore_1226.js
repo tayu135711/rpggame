@@ -65,6 +65,7 @@ function loginCtx() {
     loginBonusDismissedDate: '',
     saveGame() { state.saves++; },
     checkLoginBonus() { state.loginChecks++; },
+    checkLoginBonusDay7Intro() { /* 周DX: 置き換え後の7日目紹介の判定し直し */ },
   };
   ctx.document.getElementById('login-bonus-modal').style.display = 'flex';
   const card = ctx.document.getElementById('daily-notice-modal');

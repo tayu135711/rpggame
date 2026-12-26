@@ -4326,7 +4326,60 @@ window.endBattle = endBattle;
  * 数値・報酬・解放条件・セーブ形式は変えない(未決着の戦闘を
  * リタイアと同じく報酬なしで終わらせるだけ)。
  */
+// 2026/12/26修正(周DI): 決着後の結果画面(電波レベルアップ→勝利
+// リザルト→進化演出→図鑑登録)の世代。セーブ置き換えで進め、旧結果の
+// 続き(リザルト表示・ボス帰還・図鑑登録・ステージ9ゲート)が置き換え後の
+// 冒険へ進まないようにする(周CCの挑戦世代・周DFのepochと同じ作法)。
+let battleResultDisplayGeneration = 0;
+let battleVictoryCloseHandler: (() => void) | null = null;
+let evolutionModalCancel: (() => void) | null = null;
+
+/**
+ * 2026/12/26修正(周DI): 結果画面表示中にセーブが置き換わったら、結果
+ * モーダルと控えを続きを呼ばずに畳む。従来は戦闘自体だけ畳まれ、勝利・
+ * 進化・電波・図鑑登録モーダルが置き換え後の冒険の上に残り、閉じると
+ * 置き換え前の進化演出・帰還・図鑑登録が成立していた。図鑑登録は
+ * endBattle 後(battleState=null)に出るため、戦闘の有無によらず畳む。
+ * 報酬・経験値・進化・登録自体は決着時点で付与済みで、ここで消えるのは
+ * 表示と控えだけ。数値・判定・報酬・解放条件・セーブ形式は変えない。
+ */
+function foldBattleResultDisplaysForSaveRestore(): void {
+  battleResultDisplayGeneration++;
+  const victoryModal = document.getElementById('battle-victory-modal');
+  if (victoryModal) victoryModal.style.display = 'none';
+  if (battleVictoryCloseHandler) {
+    const victoryCloseBtn = document.getElementById('btn-battle-victory-close');
+    if (victoryCloseBtn) victoryCloseBtn.removeEventListener('click', battleVictoryCloseHandler);
+    battleVictoryCloseHandler = null;
+  }
+  if (evolutionModalCancel) {
+    const cancelEvolution = evolutionModalCancel;
+    evolutionModalCancel = null;
+    cancelEvolution();
+  }
+  const evolutionModal = document.getElementById('evolution-modal');
+  if (evolutionModal) evolutionModal.style.display = 'none';
+  if (typeof (window as any).cancelDenpaStatusModalForSaveRestore === 'function') {
+    (window as any).cancelDenpaStatusModalForSaveRestore();
+  }
+  const dexEl = document.getElementById('dex-new-registration') as
+    (HTMLElement & { _pendingOnClose?: (() => void) | null }) | null;
+  if (dexEl) {
+    dexEl.style.display = 'none';
+    dexEl._pendingOnClose = null;
+  }
+  if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
+  if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
+  if (typeof pendingBattleDrops !== 'undefined') pendingBattleDrops.length = 0;
+  battleLoreSnapshot = {};
+  window.lastBattleRewardExp = 0;
+  window.lastBattleRewardCoins = 0;
+}
+
 function resetBattleStateForSaveRestore(): void {
+  // 周DI: 結果画面は battleState が消えた後にも残るため、早期returnより
+  // 前に必ず畳む(図鑑登録・電波ステータス表示中の置き換えを含む)。
+  foldBattleResultDisplaysForSaveRestore();
   const pvpActive = typeof (window as any).isPvpBattleActive === 'function'
     && (window as any).isPvpBattleActive();
   if (!battleState && !pvpActive) {
@@ -4469,7 +4522,12 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
 }
 
 function showPostBattlePopups(onDone: () => void): void {
+  // 周DI: 結果表示中にセーブが置き換わったら、旧結果の帰還・図鑑登録・
+  // リザルト表示を置き換え後の冒険へ進めない(戦闘自体は置き換え側で
+  // 畳み済み。ボスラッシュ・無限の島の finish もここで止まる)。
+  const resultGen = battleResultDisplayGeneration;
   const afterBattleEnds = () => {
+    if (resultGen !== battleResultDisplayGeneration) return;
     const returnToIsland = bossReturnAfterResults; // endBattle が false に戻すので、先に控える
     const chestWatch = bossChestReturnAfterResults;
     onDone(); // 戦闘画面を閉じてフィールド/島に戻す
@@ -4494,6 +4552,7 @@ function showPostBattlePopups(onDone: () => void): void {
   };
 
   const proceedToResults = () => {
+    if (resultGen !== battleResultDisplayGeneration) return; // 周DI: 置き換え後は旧リザルトを開かない
     // レベルアップした仲間がいれば、画像1の電波人間風ステータス画面を1人ずつ表示してじっくり確認
     const results: LevelUpResult[] = (typeof levelUpResultsQueue !== 'undefined') ? [...levelUpResultsQueue] : [];
     if (results.length > 0 && typeof window.showDenpaLevelUpSequence === 'function') {
@@ -4712,6 +4771,7 @@ function showBattleVictoryResults(onDone: () => void): void {
   const onClose = () => {
     modal.style.display = 'none';
     if (closeBtn) closeBtn.removeEventListener('click', onClose);
+    if (battleVictoryCloseHandler === onClose) battleVictoryCloseHandler = null;
 
     // 2026/08/17 追加: 進化した仲間がいる場合、リザルト画面の後に専用進化演出を順次再生
     const evolvedEntries = results.filter((r: LevelUpResult) => r.evolved);
@@ -4721,6 +4781,8 @@ function showBattleVictoryResults(onDone: () => void): void {
       onDone();
     }
   };
+  // 周DI: 表示中にセーブが置き換わったら畳み側からこの処理を外せるよう控える
+  battleVictoryCloseHandler = onClose;
   if (closeBtn) closeBtn.addEventListener('click', onClose);
 }
 
@@ -4786,8 +4848,13 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
     tick();
   };
 
+  // 周DI: 表示中にセーブが置き換わったら変身タイマーを止める
+  // (畳み用キャンセルの控えは onCloseClick 定義後に置く)。
+  let evolutionCancelled = false;
+
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
   evolutionHeldTimeout(() => {
+    if (evolutionCancelled) return;
     if (typeof window.triggerScreenFlashGlobal === 'function') window.triggerScreenFlashGlobal('#ffffff', 0.95);
     if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.18);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.evolve === 'function') window.SFX.evolve();
@@ -4828,16 +4895,26 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
 
     // 閉じるボタンを表示
     evolutionHeldTimeout(() => {
+      if (evolutionCancelled) return; // 周DI: 畳まれた後にボタンを出さない
       if (closeBtn) closeBtn.style.display = 'inline-block';
     }, 400);
   }, 1800);
 
   const onCloseClick = () => {
     if (closeBtn) closeBtn.removeEventListener('click', onCloseClick);
+    evolutionModalCancel = null;
     modal.style.display = 'none';
     if (auraEl) auraEl.className = '';
     iconEl.className = '';
     if (onComplete) onComplete();
+  };
+  // 周DI: 続き(onComplete)を呼ばずに畳めるよう控える
+  evolutionModalCancel = () => {
+    evolutionCancelled = true;
+    if (closeBtn) closeBtn.removeEventListener('click', onCloseClick);
+    modal.style.display = 'none';
+    if (auraEl) auraEl.className = '';
+    iconEl.className = '';
   };
   if (closeBtn) closeBtn.addEventListener('click', onCloseClick);
 }

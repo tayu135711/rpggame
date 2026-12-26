@@ -109,7 +109,9 @@ check('会話は発表バナーが終わるまで待つ (story.ts のガード�
 check('開始待ちの会話は「控えている」状態として数えられる (isDialogueStartPending)',
   story.includes('let dialogueStartPendingCount: number = 0;') &&
   story.includes('dialogueStartPendingCount++;') &&
-  story.includes('dialogueStartPendingCount--; showDialogue(lines, onComplete);') &&
+  story.includes('dialogueStartPendingCount--;') &&
+  story.includes('if (startGeneration !== dialogueStartGeneration) return;') &&
+  story.includes('showDialogue(lines, onComplete);') &&
   story.includes('function isDialogueStartPending(): boolean') &&
   story.includes('isDialogueStartPending = isDialogueStartPending'));
 check('スモークテストの会話捌きは開始待ち・発表中を「静か」と判定しない',

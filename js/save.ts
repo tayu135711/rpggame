@@ -3027,6 +3027,21 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetBattleStateForSaveRestore === 'function') {
     (window as any).resetBattleStateForSaveRestore();
   }
+  // 2026/12/26修正(周DF): 置き換え前の協力ロビー/結果・部屋コード対戦の
+  // 待機/結果・みんなと対戦の相手発見/VS/結果待ちも畳む。戦闘中は上の
+  // 戦闘畳みが片付けるが、戦闘前/結果待ちは battleState が無く素通りし、
+  // 置き換え前の準備・相手編成・部屋接続で置き換え後の冒険の戦闘開始・
+  // 協力報酬・結果表示が成立していた。戦闘畳みの後に行うこと
+  // (対戦のリタイア決着・協力/みんなの戦闘片付けを先に通すため)。
+  if (typeof (window as any).resetCoopStateForSaveRestore === 'function') {
+    (window as any).resetCoopStateForSaveRestore();
+  }
+  if (typeof (window as any).resetPvpRoomStateForSaveRestore === 'function') {
+    (window as any).resetPvpRoomStateForSaveRestore();
+  }
+  if (typeof (window as any).resetOnlineArenaStateForSaveRestore === 'function') {
+    (window as any).resetOnlineArenaStateForSaveRestore();
+  }
   // 2026/12/26修正(周DE): 置き換え前のアリーナ(試合・相手・結果待ち)と
   // 試練EX(祭壇帰還タイマー・帰還保留)も畳む。勝敗確定後の結果画面や
   // 祭壇自動帰還が置き換え後の冒険へ漏れていた。結果控え・節目控えの

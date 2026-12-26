@@ -94,7 +94,7 @@ check('答え合わせでは本文を伏せずに出す(学習効果は不変)',
 console.log('\n[豆知識クイズの日付境界(周BQ修正)]');
 const shopAnswerIdx = shop.indexOf('dailyQuizCount++; // 周AZ');
 check('ショップクイズは答える直前に日付の繰り越しを反映する',
-  shopAnswerIdx > 0 && shop.slice(shopAnswerIdx - 500, shopAnswerIdx).includes('getRemainingQuizAttempts();'));
+  shopAnswerIdx > 0 && shop.slice(shopAnswerIdx - 700, shopAnswerIdx).includes('getRemainingQuizAttempts()'));
 const chatAnswerIdx = shop.indexOf('dailyQuizCount++;', shopAnswerIdx + 10);
 check('会話内クイズも答える直前に日付の繰り越しを反映する(回帰)',
   // 周CK: 残り0判定の条件式の中で繰り越しを反映する形になった

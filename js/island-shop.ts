@@ -1642,6 +1642,13 @@ function isDiamondShopOpen(): boolean {
 
 function playMukimukiJanken(handId: string) {
   if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return;
+  // 2026/12/26修正(周DM): ムキムキマン会話(紹介・会話内クイズ)中は勝負を
+  // 成立させない。会話ボックスは画面下部だけを覆うため会話中でも手が押せ、
+  // 豆知識クイズの周CKブロックと食い違っていた(回数・景品は不変)。
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    showToast('会話が終わってから勝負してね！');
+    return;
+  }
   if (getRemainingJankenAttempts() <= 0) {
     mukimukiJankenResultHtml = 'ムキムキマン「きょうは ここまでだ！ また明日 勝負しよう！」';
     renderDiamondShopList();
@@ -1743,7 +1750,16 @@ function openShopQuiz() {
       // 答えると前日分に数えられ、その直後に当日分が丸ごと戻って1回多く
       // 挑戦できた(会話内クイズの周BD修正の横展開)。数える前に日付の
       // 繰り越しを反映し、答えた日の分として数える(1日3回・報酬は不変)。
-      getRemainingQuizAttempts();
+      // 2026/12/26修正(周DM): 答えた時点で残り0なら数えず報酬も出さない
+      // (会話内クイズの周CK防御と同系統。出題後に別の入口で使い切った場合に
+      // 1日3回を超えないための防御。回数・報酬は不変)。
+      if (getRemainingQuizAttempts() <= 0) {
+        optsEl.style.display = 'none';
+        resultEl.style.display = 'block';
+        closeBtn.style.display = 'inline-block';
+        resultEl.innerHTML = 'きょうは もう挑戦したよ。また 明日ためそう！';
+        return;
+      }
       dailyQuizCount++; // 周AZ: 答えた時点で1回消費し、報酬と一緒に保存する
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
@@ -2322,6 +2338,10 @@ const DIAMOND_SHOP_LINES = [
 
 function showDiamondShopConfirm() {
   if (!diamondShopUiReady) return;
+  // 2026/12/26修正(周DM): 未解放では入店確認を開かない。近接判定は解放済み
+  // のときだけ呼ぶが、残留した確認経路から未解放の冒険で開けないよう守る
+  // (解放条件は不変)。
+  if (typeof isDiamondShopUnlocked === 'function' && !isDiamondShopUnlocked()) return;
   openConfirmDialog({
     id: 'diamond-shop',
     message: 'ムキムキマン「おう！ ダイヤのお店に来るか？」',
@@ -2377,15 +2397,27 @@ let diamondShopTab: 'buy' | 'quiz' | 'janken' = 'buy';
  * (2026/12/06 ガチャ削除により、ダイヤの買い物はすべてここで確認する)
  */
 function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => void) {
+  // 2026/12/26修正(周DM): ムキムキマン会話中は購入確認を開かない。会話
+  // ボックスは画面下部だけを覆うため会話中でも商品が押せ、確認の決定キーと
+  // 会話送りが同じキーで二重に走り得た(豆知識クイズの周CKと同系統。
+  // 価格・商品は不変)。確認表示中に会話が割り込んだ場合も購入しない。
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    showToast('会話が終わってから買ってね！');
+    return;
+  }
+  const guardedOnYes = () => {
+    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+    onYes();
+  };
   if (typeof openConfirmDialog === 'function') {
     // 2026/12/03 修正(QA第1周・C): openConfirmDialog は既に開いているとき false を返す
     // (M3)。汎用ダイアログには全面の暗幕が無く、店のボタンが裏から押せてしまうため、
     // ダイアログ表示中に別のダイヤ商品をタップしても購入だけが黙って消えていた。
     // 購入が二重になることはないが、何も起きないのは分かりにくいので一言出す。
-    const opened = openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', keyboardFollowsFocus: true, onYes }); // 2026/12/10 誤タップ点検: ダイヤ購入は決定キーも「やめる」側を初期実行にする
+    const opened = openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', keyboardFollowsFocus: true, onYes: guardedOnYes }); // 2026/12/10 誤タップ点検: ダイヤ購入は決定キーも「やめる」側を初期実行にする
     if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
   } else {
-    onYes();
+    guardedOnYes();
   }
 }
 
@@ -2712,6 +2744,9 @@ function buyNutritionEquip(part: EquipPartKey, name: string) {
 function openDiamondShop() {
   if (!diamondShopUiReady) return;
   ensureShopRenderer(); // 2026/12/04: 初めての入店でだけ共用レンダラーを作る(遅延生成)
+  // 2026/12/26修正(周DM): 未解放では入店しない(入店確認側のガードと二重。
+  // セーブ置き換えで未解放の冒険へ替わった直後の残留経路対策。解放条件は不変)。
+  if (typeof isDiamondShopUnlocked === 'function' && !isDiamondShopUnlocked()) return;
   document.getElementById('island-overlay')!.style.display = 'none';
   diamondShopScreenEl.style.display = 'block';
   applyShopTheme('diamond');

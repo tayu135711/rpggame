@@ -664,6 +664,10 @@ function shipPartSourceLabel(def: ShipPartDef): string {
    タップで飛ばせ、スキップ・終了・画面離脱で同じ後片付けをする。 */
 const SHIP_UPGRADE_FX_SLOTS: ShipPartSlot[] = ['hull', 'sail', 'figurehead', 'cannon'];
 let shipUpgradeFxTimer: number | null = null;
+// 2026/12/26追加(周DL): セーブ置き換えの世代。購入確認・案内会話の
+// 終了処理が置き換え前の冒険の購入・画面表示を置き換え後の冒険へ
+// 成立させないための印。
+let shipPartsSaveEpoch = 0;
 function shipUpgradeFxCleanup(): void {
   if (shipUpgradeFxTimer !== null) { clearTimeout(shipUpgradeFxTimer); shipUpgradeFxTimer = null; }
   const el = document.getElementById('ship-upgrade-fx');
@@ -696,7 +700,11 @@ function buyShipPart(key: string): boolean {
     if (typeof showToast === 'function') showToast('コインが足りない……');
     return false;
   }
+  // 2026/12/26修正(周DL): 確認を開いた後にセーブが置き換わったら、
+  // 置き換え前の確認で置き換え後の冒険の購入を成立させない。
+  const epochAtBuy = shipPartsSaveEpoch;
   const doBuyShipPart = (): boolean => {
+    if (shipPartsSaveEpoch !== epochAtBuy) return false;
     // 確認中に条件が変わっていたら買わない(再チェック)
     const now = typeof (window as any).coins === 'number' ? (window as any).coins : 0;
     if (shipPartsOwned.has(key) || now < def.price!) return false;
@@ -1207,6 +1215,37 @@ function closeShipPartsUI(): void {
   if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
 }
 
+/**
+ * 2026/12/26修正(周DL): セーブ置き換えで冒険が替わったら船パーツ
+ * 画面も畳む。開いたまま島メニューから設定を開いて復元すると、
+ * 置き換え前の所持・装着・性能・所持コイン表示と購入確認が残り、
+ * 確認を押すと置き換え後の冒険の購入が成立し得た。閉じるときの
+ * 保存はしない(置き換え直後の保存は復元側が済ませており、
+ * 「はじめから」では保存自体が新しい冒険の記録を作ってしまうため)。
+ * 所持・装着・旗のセーブ対象は restoreShipPartsSaveState が
+ * 置き換え済みのためここでは触らない。価格・効果は不変。
+ */
+// 周DL: 船パーツの畳み入口
+function resetShipPartsStateForSaveRestore(): void {
+  shipPartsSaveEpoch++;
+  if (typeof (window as any).closeConfirmDialog === 'function') {
+    (window as any).closeConfirmDialog('ship-part-buy-confirm');
+  }
+  shipUpgradeFxCleanup();
+  stopShipPreview();
+  if (typeof closeModal === 'function') closeModal('ship-parts-modal');
+  const modal = document.getElementById('ship-parts-modal');
+  if (modal) modal.style.display = 'none';
+  shipPartsSelectedSlot = 'hull';
+  for (const id of ['ship-parts-list', 'ship-parts-slots', 'ship-parts-perf', 'ship-parts-comment']) {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = '';
+  }
+  const coinsEl = document.getElementById('ship-parts-coins');
+  if (coinsEl) coinsEl.textContent = '';
+}
+(window as any).resetShipPartsStateForSaveRestore = resetShipPartsStateForSaveRestore;
+
 /* ---------------------------------------------------------
    ムキムキマンの会話からの案内 (island-scene.ts が締めに呼ぶ)。
    船移動が未解放・機能OFFなら fallback をそのまま実行する。
@@ -1251,7 +1290,11 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
       : 'おう、船の整備士ムキムキマンだ。パーツの付け替えもやってるぜ。旗に集めたキャラを出すこともできるぜ。')
     : '船の調子はどうだ？ パーツの付け替えをするか？';
   if (first) shipPartsSeenIntro = true;
+  // 2026/12/26修正(周DL): 会話の間にセーブが置き換わったら、置き換え前の
+  // 案内で置き換え後の冒険へ保存・確認・画面表示を成立させない。
+  const epochAtOffer = shipPartsSaveEpoch;
   showDialogue([{ name: 'ムキムキマン', text: line }], () => {
+    if (shipPartsSaveEpoch !== epochAtOffer) return;
     if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
     openConfirmDialog({
       message: '船をカスタマイズする？',

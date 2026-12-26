@@ -2958,6 +2958,9 @@ let dexstandInteractKeyWasDown = false;
 let dexstandModalOpen = false;
 let dexstandBgmBeforeOpen: string | null = null;
 let dexstandPlayingPath: string | null = null;
+// 2026/12/26追加(周DJ): セーブ置き換えの世代。初調べ会話の終了処理が
+// 置き換え後の冒険で図鑑台を開かないための印(畳み入口で進める)。
+let dexstandSaveEpoch = 0;
 
 /** 飾ってある黄金の図鑑台の位置一覧(固定スポット+じゆう配置) */
 function getPlacedDexStandPositions(): { x: number; z: number }[] {
@@ -2998,10 +3001,14 @@ function updateDexStandProximity(): void {
   if (!flags.dexstandFirstExamineChoice && typeof showDialogue === 'function') {
     flags.dexstandFirstExamineChoice = true;
     if (typeof saveGame === 'function') saveGame(false);
+    // 2026/12/26修正(周DJ): 会話の途中でセーブが置き換わったら、
+    // 終了処理で置き換え後の冒険(図鑑台を持っていない場合を含む)に
+    // ジュークボックスを開かない。
+    const epochAtExamine = dexstandSaveEpoch;
     showDialogue([
       { name: '黄金の図鑑台', text: '黄金の図鑑台が、静かに光っている。' },
-      
-    ], () => openDexStandModal());
+
+    ], () => { if (dexstandSaveEpoch === epochAtExamine) openDexStandModal(); });
     return;
   }
   openDexStandModal();
@@ -3116,6 +3123,34 @@ document.getElementById('btn-dexstand-stop')?.addEventListener('click', () => {
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.island);
   renderDexStandTracks(stoppedPath);
 });
+
+/**
+ * 2026/12/26修正(周DJ): セーブ置き換えで冒険が置き換わったら、
+ * 黄金の図鑑台(ジュークボックス)も畳む。開いたまま置き換えると
+ * 置き換え前の達成日表示と選んだ曲が置き換え後の冒険へ残り、
+ * 図鑑台を持っていない冒険でも曲を聴き続けられ、閉じたときに
+ * 開く前の曲(置き換え前の場面の曲)へ戻していた。
+ * 閉じ経路(closeDexStandModal)は開く前の曲へ戻す作りのためここでは
+ * 使わず、島の曲へ戻す(図鑑台は島でしか開けない)。
+ * 達成条件・報酬・セーブ形式は変えない。
+ */
+// 周DJ: 図鑑台の畳み入口
+function resetDexStandStateForSaveRestore(): void {
+  dexstandSaveEpoch++;
+  const wasOpen = dexstandModalOpen || !!dexstandPlayingPath;
+  const modal = document.getElementById('dexstand-modal');
+  if (modal) modal.style.display = 'none';
+  dexstandModalOpen = false;
+  dexstandPlayingPath = null;
+  dexstandBgmBeforeOpen = null;
+  dexstandInteractKeyWasDown = false;
+  const infoEl = document.getElementById('dexstand-complete-info');
+  if (infoEl) infoEl.textContent = '';
+  if (wasOpen && typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') {
+    playBgm(BGM_PATHS.island);
+  }
+}
+window.resetDexStandStateForSaveRestore = resetDexStandStateForSaveRestore;
 
 /* ---------------------------------------------------------
    もちものメニュー(inventory-modal)向けの一覧データ (2026/09/01 追加)

@@ -326,7 +326,8 @@ ev('vtVillagerTip(1, "granny")')!== ev('vtVillagerTip(1, "child")')
 && ev('vtVillagerTip(1, "granny")') === ev('vtVillagerTip(1, "granny")'));
 check('掲示板・子ども・おばあさんの会話に豆知識が足されている', (() => {
 const src = fsx('js/village-town.ts');
-return /vtNextBoardTip\(\)/.test(src) && src.includes("vtVillagerTip(stageNo, 'child')") && src.includes("vtVillagerTip(vtStageNo, 'granny')");
+// 周DG: 住民セリフは話しかけた時点判定のため stageNoAtBuild を使う
+return /vtNextBoardTip\(\)/.test(src) && src.includes("vtVillagerTip(stageNo, 'child')") && src.includes("vtVillagerTip(stageNoAtBuild, 'granny')");
 })());
 check('既存の掲示板ヒントと村人の会話データは変えていない', (() => {
 const src = fsx('js/village-town.ts');

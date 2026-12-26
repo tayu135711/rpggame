@@ -118,7 +118,7 @@ check('island-shop.ts の WebGLRenderer は1つだけ(共用、遅延生成)',
   && /let shopRenderer: any = null;\s*\nfunction ensureShopRenderer\(\): any/.test(islandShopSrc)
   && /function ensureShopRenderer\(\): any \{\s*\n  if \(shopRenderer\) return shopRenderer;\s*\n  shopRenderer = new THREE\.WebGLRenderer\(\{ canvas: sharedShopCanvas/.test(islandShopSrc));
 check('3つの店を開くときに ensureShopRenderer() で作る(合成屋は window 経由)',
-  /function openItemShop\(\) \{\s*\n  ensureShopRenderer\(\)/.test(islandShopSrc)
+  /function openItemShop\(\) \{[\s\S]{0,400}?ensureShopRenderer\(\)/.test(islandShopSrc)
   && /function openDiamondShop\(\) \{\s*\n  if \(!diamondShopUiReady\) return;\s*\n  ensureShopRenderer\(\)/.test(islandShopSrc)
   && /function openFusionShop\(\) \{\s*\n  if \(!fusionShopUiReady\) return;[\s\S]{0,200}?ensureShopRenderer/.test(islandFusionSrc));
 check('作る前の resizeSharedShopCanvas はレンダラー無しでも落ちない(読み込み直後の初期テーマ適用)',

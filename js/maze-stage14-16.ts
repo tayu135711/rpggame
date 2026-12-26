@@ -4928,12 +4928,17 @@ function refreshMarket103RushGuide(force: boolean): void {
 /** 屋台を調べたとき(ラッシュ前): ルールを2行だけ伝えてラッシュ開始 */
 function openMarket103RushIntro(): void {
   if (market103Rush.state !== 'idle') return;
+  // 2026/12/26修正(周DR): 声かけ時点の冒険を覚え、会話中にセーブが
+  // 置き換わっていたら置き換え後の冒険でラッシュを始めない
+  // (買い物屋台の声かけ周CRと統一。報酬・解放条件は不変)。
+  const offeredStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   // 2026/12/25修正(周BG): 会話中に場面が切り替わっていたら次の場面で始めない
   const begin = () => {
     if (typeof currentStageNo !== 'undefined' && currentStageNo !== 103) return;
     // 2026/12/26修正(周CM): 島帰還後もcurrentStageNoは103のままのため、
     // 片付けで0に戻る lateStageMechanicNo でも判定する。
     if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo !== 103) return;
+    if (offeredStoryFlags && (typeof storyFlags === 'undefined' || storyFlags !== offeredStoryFlags)) return;
     beginMarket103Rush();
   };
   if (typeof window.showDialogue === 'function') {
@@ -5041,6 +5046,14 @@ function serveMarket103Item(idx: number): void {
   const rush = market103Rush;
   // 周BG: モーダルを閉じている間は時計が止まるため、残留ボタンで売上だけ進めない
   if (!marketStallOpen) return;
+  // 2026/12/26修正(周DR): 開始後にセーブが置き換わっていたら、置き換え前の
+  // ラッシュの売上・応対を置き換え後の冒険で進めず、屋台を畳む
+  // (買い物・値引き交渉周CRと統一)。
+  if (typeof marketStallOpenedStoryFlags !== 'undefined' && marketStallOpenedStoryFlags
+    && typeof storyFlags !== 'undefined' && storyFlags !== marketStallOpenedStoryFlags) {
+    closeMarketStallModal();
+    return;
+  }
   if (rush.state !== 'running' || rush.phase !== 'choice' || rush.quiz || !rush.current) return;
   const item = rush.current.items[idx];
   if (!item) return;
@@ -5074,6 +5087,12 @@ function serveMarket103Item(idx: number): void {
 function answerMarket103RushQuiz(idx: number): void {
   const rush = market103Rush;
   if (!marketStallOpen) return; // 周BG: 閉じた後の残留選択肢で客足アップを成立させない
+  // 2026/12/26修正(周DR): 出題後にセーブが置き換わっていたら客足アップを成立させない
+  if (typeof marketStallOpenedStoryFlags !== 'undefined' && marketStallOpenedStoryFlags
+    && typeof storyFlags !== 'undefined' && storyFlags !== marketStallOpenedStoryFlags) {
+    closeMarketStallModal();
+    return;
+  }
   if (rush.state !== 'running' || !rush.quiz) return;
   const q = rush.quiz;
   const chosen = q.options[idx];

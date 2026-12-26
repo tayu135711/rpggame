@@ -2765,6 +2765,30 @@ if (btnDiamondShopExit) {
   btnDiamondShopExit.addEventListener('click', closeDiamondShop);
 }
 
+/**
+ * 2026/12/26修正(周CT・日付記録のセーブ置き換え境界): セーブ競合控え
+ * 復元・ファイル読み込みで冒険が置き換わったら、置き換え前の
+ * ダイヤショップ(豆知識クイズ出題中・ジャンケン・購入確認・入店確認)を
+ * 畳む。開いたまま復元すると、置き換え後の冒険でダイヤショップ未解放
+ * (ステージ4未クリア)でもクイズ/ジャンケンの当日回数を消費して報酬が
+ * 出たり、置き換え前の購入確認が成立したりしていた。クイズ/ジャンケンの
+ * 回数・日付記録そのものは読み込み済みの置き換え後の値をそのまま残す。
+ * 1日3回・報酬・解放条件・セーブ形式は不変。閉店経路はクイズモーダルと
+ * 購入確認の取消つき(closeDiamondShop)。
+ */
+function resetDiamondShopForSaveRestore(): void {
+  mukimukiJankenResultHtml = '';
+  if (typeof closeConfirmDialog === 'function') closeConfirmDialog('diamond-shop');
+  if (diamondShopUiReady && diamondShopScreenEl.style.display === 'block') {
+    closeDiamondShop();
+  } else {
+    if (typeof closeConfirmDialog === 'function') closeConfirmDialog('diamond-shop-buy');
+    const shopQuizModal = document.getElementById('shop-quiz-modal');
+    if (shopQuizModal) shopQuizModal.style.display = 'none';
+  }
+}
+window.resetDiamondShopForSaveRestore = resetDiamondShopForSaveRestore;
+
 window.renderPurchaseButton = renderPurchaseButton; // 2026/10/23 追加: 食材合成屋の「ごうせいする」ボタンもどうぐやと同じ形にする
 window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;

@@ -271,6 +271,21 @@ function updateIslandDiscoveries(dt: number): void {
   }
 }
 
+/**
+ * 2026/12/26修正(周CT・セーブ置き換え境界): 発見物の取得済み集合は
+ * セッション内だけの控えで、正の記録は storyFlags 側にある。セーブ
+ * 競合控え復元・ファイル読み込みで冒険が置き換わっても集合が残り、
+ * 置き換え後の冒険で未取得の発見物(夜の月明かりの魚影など)が
+ * 拾えなくなっていた。置き換え時は集合を空に戻し、可否は
+ * 置き換え後の storyFlags で判定し直させる(見た目のフェードは
+ * updateIslandDiscoveries が追随する)。報酬・出現条件は不変。
+ */
+function resetIslandDiscoveryForSaveRestore(): void {
+  islandDiscoveryCollected.clear();
+  hideIslandDiscoveryHint();
+}
+window.resetIslandDiscoveryForSaveRestore = resetIslandDiscoveryForSaveRestore;
+
 window.hideIslandDiscoveryHint = hideIslandDiscoveryHint;
 window.updateIslandDiscoveries = updateIslandDiscoveries;
 window.spawnIslandShopBeam = spawnIslandShopBeam; // 2026/10/23 追加: 店の紹介(island-stage.ts checkShopRevealEvents)から呼ぶ

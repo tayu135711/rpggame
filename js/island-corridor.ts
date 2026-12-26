@@ -133,6 +133,9 @@ window.grantCorridorReward = grantCorridorReward;
 
 /** 全問正解後の進行状態。null=通常 / 'door'=扉が開いて箱へ向かう / 'choosing' / 'effect' */
 let corridorRewardPhase: string | null = null;
+/** 2026/12/26追加(周CP): セーブ置き換えで回廊を畳んだ世代。星5演出の
+ *  遅延コールバックが置き換え後の冒険へ結果発表を持ち込まないよう照合する */
+let corridorRewardGeneration = 0;
 function corridorRewardPending(): boolean { return corridorRewardPhase === 'door'; }
 window.corridorRewardPending = corridorRewardPending;
 function resetCorridorRewardState(): void {
@@ -167,6 +170,46 @@ function hasCorridorRewardPending(stageNo: number | null): boolean {
     && !!storyFlags[corridorRewardPendingKey(stageNo)];
 }
 window.hasCorridorRewardPending = hasCorridorRewardPending;
+
+/**
+ * 2026/12/26修正(周CP): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前の回廊状態を畳む。扉が開いた状態(door)で
+ * 設定から復元すると、置き換え後の冒険に未受け取り印が無くても箱を
+ * 選べて報酬が付いていた。回廊の中にいる場合は島へ戻し、置き換え後の
+ * 冒険で未解放かもしれないステージへは戻さない。報酬・抽選率・
+ * 解放条件・セーブ形式は変えない(未受け取り印は置き換え後の冒険の
+ * ものをそのまま残し、同じ回廊へ入り直せば従来どおり復元する)。
+ */
+function resetCorridorStateForSaveRestore(): void {
+  corridorRewardGeneration += 1;
+  const inCorridor = typeof currentMapMode !== 'undefined' && currentMapMode === 'corridor';
+  const modalOpen = ['shrine-quiz-modal', 'shrine-result-modal', 'corridor-box-modal']
+    .some((id) => {
+      const el = document.getElementById(id);
+      return !!el && el.style.display === 'flex';
+    });
+  shrineQuizzes = [];
+  shrineAnswers = [];
+  shrineStageNo = null;
+  shrineQuizFinished = true; // 置き換え前の結果確定を遅れて成立させない
+  resetCorridorRewardState();
+  for (const id of ['shrine-quiz-modal', 'shrine-result-modal']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+  corridorGuideHide();
+  if (inCorridor || modalOpen) {
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    document.body.classList.remove('dialogue-active');
+    window.dialogueOpen = false;
+  }
+  if (inCorridor) {
+    // 島へ戻る処理側でも回廊状態を片付ける(currentMapMode・鳥居・戻り先)
+    if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
+    else if (typeof shrineGates !== 'undefined') shrineGates = [];
+  }
+}
+window.resetCorridorStateForSaveRestore = resetCorridorStateForSaveRestore;
 
 /** 全問正解の結果を閉じたあと: 奥の扉を開け、箱を置いて歩いてもらう */
 function beginCorridorRewardDoor(restored: boolean = false): void {
@@ -212,6 +255,23 @@ window.openCorridorRewardBoxes = openCorridorRewardBoxes;
 
 function chooseCorridorRewardBox(size: string): void {
   if (corridorRewardPhase !== 'choosing') return;
+  // 2026/12/26修正(周CP): 箱は未受け取り印がある冒険でのみ受け取れる。
+  // 扉が開いたあと設定からセーブを復元して印の無い冒険に替わっていたら、
+  // 置き換え前の全問正解で置き換え後の冒険へ報酬を付けない。回廊を
+  // 畳んで島へ戻し、行き止まりにもしない(抽選率・報酬は不変)。
+  if (typeof storyFlags !== 'undefined' && !hasCorridorRewardPending(shrineStageNo)) {
+    resetCorridorRewardState();
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('dialogue-active');
+    }
+    window.dialogueOpen = false;
+    if (typeof showToast === 'function') {
+      showToast('セーブが替わったため、ごほうび箱は受け取れなかったよ');
+    }
+    if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
+    return;
+  }
   corridorRewardPhase = 'effect';
   const w: any = window as any;
   w.corridorChosenBoxSize = size;
@@ -269,6 +329,7 @@ function playCorridorStar5Effect(onDone: () => void): void {
     fx.classList.add('show');
   }
 
+  const generation = corridorRewardGeneration;
   const player = w.player;
   const duration = 2100;
   const start = performance.now();
@@ -277,6 +338,16 @@ function playCorridorStar5Effect(onDone: () => void): void {
     rotX: player.rotation.x,
   } : null;
   const tick = () => {
+    // 2026/12/26修正(周CP): 演出中にセーブが置き換わったら、姿勢だけ
+    // 戻して結果発表は持ち込まない(付与自体は置き換え前の冒険で済んでいる)
+    if (generation !== corridorRewardGeneration) {
+      if (player && from) {
+        player.position.y = from.y;
+        player.rotation.x = from.rotX;
+      }
+      if (fx) fx.classList.remove('show');
+      return;
+    }
     const t = Math.min(1, (performance.now() - start) / duration);
     if (player && from && amp > 0) {
       // 前半で後ろへ吹っ飛んで着地し、後半は起き上がって余韻を残す
@@ -317,6 +388,7 @@ function showCorridorRewardResult(granted: CorridorRewardGranted): void {
   title.textContent = granted.title;
   body.innerHTML = granted.bodyHtml;
   modal.style.display = 'flex';
+  const resultStageNo = shrineStageNo;
   let shrineResultClosed = false;
   closeBtn.onclick = () => {
     if (shrineResultClosed) return;
@@ -325,6 +397,9 @@ function showCorridorRewardResult(granted: CorridorRewardGranted): void {
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
     document.body.classList.remove('dialogue-active');
     window.dialogueOpen = false;
+    // 2026/12/26修正(周CP): 表示中にセーブが置き換わっていたら、
+    // 置き換え前のステージへ戻さない(島帰還側で畳み済み)
+    if (shrineStageNo !== resultStageNo) return;
     exitShrineArena();
   };
 }
@@ -513,6 +588,9 @@ function openShrineQuiz(questionIdx: number) {
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
       if (shrineQuizAnswered) return;
+      // 2026/12/26修正(周CP): 場面遷移・セーブ置き換えでモーダルが
+      // 閉じられた後の残留選択肢では答え合わせを成立させない
+      if (modal.style.display !== 'flex') return;
       shrineQuizAnswered = true;
       const chosen = quiz.options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';
@@ -547,7 +625,11 @@ function openShrineQuiz(questionIdx: number) {
     }, { once: true });
   });
 
+  const quizStageNo = shrineStageNo;
   nextBtn.onclick = () => {
+    if (modal.style.display !== 'flex') return;
+    // 2026/12/26修正(周CP): 置き換え前の「つぎへ」で結果確定を持ち込まない
+    if (shrineStageNo !== quizStageNo) return;
     if (questionIdx === 0) corridorGuideFinish();
     modal.style.display = 'none';
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
@@ -635,6 +717,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
   }
 
   modal.style.display = 'flex';
+  const resultStageNo = shrineStageNo;
   let shrineResultClosed = false;
   closeBtn.onclick = () => {
     if (shrineResultClosed) return;
@@ -643,6 +726,9 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel
     if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加
+    // 2026/12/26修正(周CP): 表示中にセーブが置き換わっていたら、
+    // 置き換え前の扉開け・ステージ帰還を持ち込まない
+    if (shrineStageNo !== resultStageNo) return;
     if (onClose) onClose();
   };
 }

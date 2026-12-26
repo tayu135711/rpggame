@@ -4310,6 +4310,13 @@ function showGateConfirm() {
       // 遷移が完了するまでエンカウントを一時的にロックして競合を防ぐ。
       encounterLocked = true;
       gate.promptOpen = false;
+      // 2026/12/26修正(周DH): エンカウント遷移と同じ場面世代ガード。
+      // 遷移待ち(300ms・縦持ち/非表示で保留)の間に場面が切り替わったら
+      // (島帰還・セーブ置き換えの畳み等)、古いゲートの遷移を後から
+      // 発火させない。ゲート自体は場面ごと捨てられるため戻しは不要。
+      const gateGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+      const gateSceneChanged = () => gateGeneration !== null
+        && typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== gateGeneration;
       // 2026/12/03 追加(dc): 階段のときは「2かいへ のぼる…」ローディングを出す。
       // 2かいのセットアップは同期的に重いので、表示→rAF×2で描画→実行→非表示の流れにする。
       // ボスの間は従来どおり(ローディングなし)。
@@ -4334,6 +4341,7 @@ function showGateConfirm() {
       // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
       // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
       const runGateAction = () => {
+        if (gateSceneChanged()) { hideStairsLoading(); return; }
         // 2026/12/09 追加: 遷移の直前に戦闘が始まっていたら遷移せず、ゲートを再挑戦可能に戻す
         if (battleState) {
           gate.triggered = false;
@@ -4365,6 +4373,12 @@ function showGateConfirm() {
         else setTimeout(fn, waitMs);
       };
       scheduleGate(() => {
+        if (gateSceneChanged()) {
+          // 周DH: 場面が切り替わっていたら古いゲート遷移は発火しない
+          encounterLocked = false;
+          hideStairsLoading();
+          return;
+        }
         if (battleState) {
           // 万が一タイミングの隙間で戦闘が始まっていた場合はリセットして再挑戦可能にする
           gate.triggered = false;

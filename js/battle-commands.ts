@@ -123,6 +123,11 @@ function canJoinAllOut(f: Fighter | null | undefined): boolean {
 
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
+  // 2026/12/25 変更(kani判断「食中毒は捨てる」): 食中毒中は総攻撃も使えない。
+  if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+    if (typeof window.showToast === 'function') window.showToast('食中毒中は 総攻撃が まとまらない！');
+    return false;
+  }
   // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
   if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) return false;
   // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
@@ -203,9 +208,7 @@ function queueAllOut(special: boolean): boolean {
     isDefend: false,
     allOutParticipants: fightersToAct,
   } as any);
-  // 2026/12/26修正(周CX): 参加者全員をキュー済みとして記録する。
-  // 代表者だけだと残留コマンドで参加者がもう1件積める余地があった。
-  fightersToAct.forEach(f => { if (!queuedFighters.includes(f)) queuedFighters.push(f); });
+  queuedFighters.push(leadFighter);
   log(special ? 'パーティ 特殊必殺技！' : 'パーティ そうこうげき！');
   // 2026/12/04 追加(段階1・案2): 栄養の誘導実習中に特殊必殺技が押せたら、誘導を終える
   if (special && typeof window !== 'undefined' && typeof (window as any).completeNutritionAllOutPractice === 'function') {
@@ -3732,15 +3735,6 @@ function runBossVictorySequence(captured: boolean): void {
       window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
     }
-    // 2026/12/26修正(周CQ): ステージ17の麹の精加入とエンディング予約も
-    // 勝利確定時点で確定する。従来はフィナーレ会話完了後だったため、
-    // 会話中に再読み込みするとクリア記録だけが残り、加入と予約は
-    // 菌王に再戦して勝つまで取り戻せなかった(タケオ/桜餅と同じ形)。
-    // 加入・予約とも冪等なので、フィナーレ側の再呼び出しで二重にならない。
-    if (currentStageNo === 17 && currentMapMode === 'bossArena') {
-      if (typeof (window as any).grantKojiSprite === 'function') (window as any).grantKojiSprite();
-      if (typeof window.queueEnding === 'function') window.queueEnding();
-    }
     if ((window as any).golemBossActive === true && typeof window.storyFlags !== 'undefined') {
       window.storyFlags.stoneGolemDefeated = true;
     }
@@ -4757,11 +4751,6 @@ function renderItemPanel(): void {
  */
 function openItemTargetSelect(kind: string): void {
   if (!battleState || !activeFighter) return;
-  // 2026/12/26修正(周CX): アイテムパネルが開いている間だけ対象選択へ
-  // 進める。閉じた後の残留「つかう」で次のキャラの対象選択を開き直し、
-  // そのまま次のキャラの行動を道具で奪えた(周BO確定ガードの入口版)。
-  if (itemPanel && itemPanel.style.display !== 'flex') return;
-  const actor = activeFighter;
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const isRevive = REVIVE_TIERS.some(t => t.key === kind);
   const candidates = fighters.filter(f => isRevive ? f.hp <= 0 : (f.hp > 0 && !(f as any).coconutTaken));
@@ -4790,7 +4779,7 @@ function openItemTargetSelect(kind: string): void {
     }).join('') + `<button class="btn" id="btn-item-target-back">もどる</button>`;
 
     itemPanelList.querySelectorAll('button[data-idx]').forEach((btn: Element) => {
-      btn.addEventListener('click', () => confirmItemTarget(kind, candidates[Number((btn as HTMLElement).dataset.idx)]!, actor));
+      btn.addEventListener('click', () => confirmItemTarget(kind, candidates[Number((btn as HTMLElement).dataset.idx)]!));
     });
   }
   const backBtn = document.getElementById('btn-item-target-back');
@@ -4798,11 +4787,8 @@ function openItemTargetSelect(kind: string): void {
 }
 
 /** 対象の味方が決まったら、実際にアイテムを消費して行動をキューに入れる */
-function confirmItemTarget(kind: string, target: Fighter, actor?: Fighter | null): void {
+function confirmItemTarget(kind: string, target: Fighter): void {
   if (!target || !battleState || !activeFighter) return;
-  // 2026/12/26修正(周CX): 対象選択を開いた本人の番だけ確定できる
-  // (とくぎ対象選択の本人ガードと同系統)。
-  if (actor && activeFighter !== actor) return;
   // 周BO: アリーナではアイテムを使えない(btnItemの無効化と二重に守る)
   if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
   // 2026/12/25修正(周BO): アイテムパネルが開いている間だけ確定できる。
@@ -4817,20 +4803,20 @@ function confirmItemTarget(kind: string, target: Fighter, actor?: Fighter | null
     consumables[potionTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performPotionHeal(target, potionTier, actor),
-      { refund: () => { consumables[potionTier.key]++; }, foodPoisonExempt: true }); // どうぐは食中毒でもランダム化しない
+      { refund: () => { consumables[potionTier.key]++; } })
   } else if (kind === 'mpPotion') {
     if (consumables.mpPotion <= 0) return;
     consumables.mpPotion--;
     const actor = activeFighter;
     queueAction(actor, () => performMpPotionHeal(target, actor),
-      { refund: () => { consumables.mpPotion++; }, foodPoisonExempt: true });
+      { refund: () => { consumables.mpPotion++; } })
   } else {
     const reviveTier = REVIVE_TIERS.find(t => t.key === kind);
     if (!reviveTier || consumableCount(reviveTier.key) <= 0) return;
     consumables[reviveTier.key]--;
     const actor = activeFighter;
     queueAction(actor, () => performReviveHeal(target, reviveTier, actor),
-      { refund: () => { consumables[reviveTier.key]++; }, foodPoisonExempt: true });
+      { refund: () => { consumables[reviveTier.key]++; } })
   }
 }
 
@@ -4847,7 +4833,7 @@ function confirmFullRevivePotion(): void {
   consumables.fullRevivePotion--;
   const actor = activeFighter;
   queueAction(actor, () => performFullRevivePotion(actor),
-    { refund: () => { consumables.fullRevivePotion++; }, foodPoisonExempt: true });
+    { refund: () => { consumables.fullRevivePotion++; } })
 }
 window.confirmFullRevivePotion = confirmFullRevivePotion;
 
@@ -5145,9 +5131,11 @@ if (btnItemClose) {
 if (btnRun) {
   btnRun.addEventListener('click', async () => {
     if (!battleState || btnRun.disabled || !activeFighter) return;
-    // 2026/12/26修正(周CX): 待ち時間のあとに別の戦闘が始まっていたら、
-    // 古い逃走結果で新しい戦闘を終わらせたり実行したりしない。
-    const fleeBattle = battleState;
+    // 2026/12/25 変更(kani判断): 食中毒中はにげられない。
+    if (typeof (window as any).isFoodPoisonBattleActive === 'function' && (window as any).isFoodPoisonBattleActive()) {
+      log('食中毒中は おなかが いたくて にげられない！');
+      return;
+    }
     // 2026/08/18 追加: 初めて「にげる」を押した時に一言だけ教える
     if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceRun
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceRunToast) {
@@ -5182,11 +5170,8 @@ if (btnRun) {
       log(isArena ? 'みんなと対戦からは にげられない！' : 'この戦闘からは にげられない！');
 
       await wait(1000);
-      if (battleState !== fleeBattle) return;
-      // 2026/12/26修正(周CX): 逃走不可は今のキャラの番のまま選び直させる。
-      // nextActor を呼ぶと今のキャラの番を飛ばしていた。
-      setActionButtons(true);
-      if (typeof updateCommandUI === 'function') updateCommandUI();
+      if (!battleState) return;
+      nextActor();
       return;
     }
 
@@ -5215,7 +5200,7 @@ if (btnRun) {
     // 2026/12/02 追加(音): 逃走の試みは今まで無音だった。SFX.flee(定義はあるが呼ばれていなかった)を鳴らす。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.flee === 'function') window.SFX.flee();
     await wait(800);
-    if (battleState !== fleeBattle) return;
+    if (!battleState) return;
 
     if (Math.random() < runChance) {
       log('うまく にげきれた！');
@@ -5260,7 +5245,7 @@ if (btnRun) {
       const fleeMotionMs = (typeof (window as any).FLEE_MOTION_MS === 'number')
         ? (window as any).FLEE_MOTION_MS : 1100;
       await wait(fleeMotionMs / 1.15);
-      if (battleState !== fleeBattle) return;
+      if (!battleState) return;
       if (typeof window.pushEnemyAway === 'function') {
         fledFieldEnemies.forEach((en: any) => window.pushEnemyAway(en));
       }
@@ -5283,7 +5268,7 @@ if (btnRun) {
         if (f.chargingSkill) { f.chargingSkill = null; f.chargeTargetRef = null; log(`${escapeHtml(f.name)} の ためは とけてしまった！`); }
       });
       await wait(1000);
-      if (battleState !== fleeBattle) return;
+      if (!battleState) return;
       await resolveRound();
     }
   });

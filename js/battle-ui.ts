@@ -68,19 +68,6 @@ battleMenuButton?.addEventListener('click', () => {
 });
 battleMenuBackdrop?.addEventListener('click', closeBattleMenu);
 battleMenuClose?.addEventListener('click', closeBattleMenu);
-// 2026/12/26修正(周CO): 戦闘メニューは共通のオーバーレイ検出・焦点範囲・
-// 場面遷移掃除へ載せた(modal-manager.ts)。掃除から自身の閉じ経路を
-// 呼べるよう公開し、Escape/Xでも手前のこのメニューだけを閉じる
-// (従来は閉じず、背後の画面へキャンセルが漏れる余地があった)。
-(window as any).closeBattleMenu = closeBattleMenu;
-window.addEventListener('keydown', (event: KeyboardEvent) => {
-  if (!battleMenuPanel || battleMenuPanel.style.display !== 'flex') return;
-  const key = event.key.toLowerCase();
-  if (key !== 'escape' && key !== 'x') return;
-  event.preventDefault();
-  event.stopPropagation();
-  closeBattleMenu();
-}, true);
 battleRetireButton?.addEventListener('click', () => {
   closeBattleMenu();
   // 2026/12/09 変更(戦闘リタイア): 戦闘中のリタイアは探索の「島にもどる」とは別経路。
@@ -659,6 +646,11 @@ function battleRetireBlockedByDecidedOutcome(kind: string): boolean {
 
 function requestBattleRetire(): void {
   if (battleRetireInProgress) return;
+  // 2026/12/25 変更(kani判断「食中毒は捨てる」): 食中毒中はリタイアもできない。
+  if (isFoodPoisonBattleActive()) {
+    if (typeof window.showToast === 'function') window.showToast('食中毒中は リタイアできないよ。3ターン以内に勝とう！');
+    return;
+  }
   const kind = battleRetireKind();
   if (!kind) return;
   if (battleRetireBlockedByDecidedOutcome(kind)) {
@@ -1052,7 +1044,7 @@ function setActionButtons(enabled: boolean): void {
   if (btnRun) {
     // 2026/12/08 変更(逃走不可の戦闘): ボス戦・トレーナー戦・イベント戦・アリーナ戦は
     // 「にげる」ボタン自体を選べなくする(判定は battleFleeBlocked に集約)。
-    const fleeBlocked = battleFleeBlocked();
+    const fleeBlocked = battleFleeBlocked() || isFoodPoisonBattleActive();
     btnRun.disabled = !enabled || fleeBlocked;
     // 2026/12/13 追加(逃走のレベル帯化): 押す前に成功率が分かるよう、
     // ボタンの説明に判定と同じ定義 (currentBattleFleeChance) の値を出す。
@@ -1079,7 +1071,7 @@ function setActionButtons(enabled: boolean): void {
     // 2026/12/09 追加(戦闘リタイア): リタイアは逃走とは別扱いで、にげるが選べない
     // 戦闘でも選べる。通常はコマンド選択中(enabled)だけ押せるが、協力では
     // 全員の選択待ち・再生中でも離脱できるよう押せるままにする。
-    btnBattleRetireCmd.disabled = battleRetireInProgress || (!enabled && !coopBattle);
+    btnBattleRetireCmd.disabled = battleRetireInProgress || isFoodPoisonBattleActive() || (!enabled && !coopBattle);
   }
   if (btnItem) {
     btnItem.disabled = !enabled || coopBattle || arenaBattle;
@@ -1385,9 +1377,9 @@ function updateCommandUI(): void {
   if (btnAllOut) {
     const remainingActors = [activeFighter, ...turnQueue].filter((f: Fighter) => typeof (window as any).canJoinAllOut !== 'function' || (window as any).canJoinAllOut(f)).length; // 参加可能な者だけ数える
     // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
-    const canAllOut = remainingActors >= 2 && !isCoopBattle();
+    const canAllOut = remainingActors >= 2 && !isCoopBattle() && !isFoodPoisonBattleActive();
     btnAllOut.disabled = !cmdEnabled || !canAllOut;
-    setCmdLabel(btnAllOut, '総攻撃', isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
+    setCmdLabel(btnAllOut, '総攻撃', isFoodPoisonBattleActive() ? '食中毒中は不可' : isCoopBattle() ? '協力では不可' : canAllOut ? '' : '仲間がたりない');
     btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     // 2026/12/08 変更(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
@@ -1951,8 +1943,6 @@ function updateEnemyTargetRow(): void {
       // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
       // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
       if ((window as any).isBattleResolving) return;
-      // 2026/12/26修正(周CX): 前の戦闘のチップが残っていても古い状態を触らない
-      if (typeof battleState !== 'undefined' && battleState !== state) return;
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
       if (state.enemies[idx] && state.enemies[idx].hp > 0) {
         state.targetIdx = idx;
@@ -3066,13 +3056,7 @@ function skipBossIntroCard(): void {
 (function bindBossIntroCardSkip(): void {
   const el = document.getElementById('boss-intro-card');
   if (el) el.addEventListener('pointerdown', skipBossIntroCard);
-  // 2026/12/26修正(周CQ): 決定キー長押しの keydown repeat では飛ばさない。
-  // 会話送りで押しっぱなしのままカードが出ると、300msの猶予を過ぎた
-  // repeat が名前・肩書き・一言を勝手に飛ばしていた。押し直しだけ受ける。
-  document.addEventListener('keydown', (event: KeyboardEvent) => {
-    if (event.repeat) return;
-    skipBossIntroCard();
-  });
+  document.addEventListener('keydown', () => skipBossIntroCard());
 })();
 
 function isBossIntroCardVisible(): boolean {
@@ -3579,7 +3563,7 @@ function pickFoodPoisonRandomAction(fighter: Fighter): { label: string; isDefend
   return candidates[Math.floor(Math.random() * candidates.length)]!;
 }
 
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean; foodPoisonExempt?: boolean } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string }; actLast?: boolean; auto?: boolean } = {}): void {
   // 2026/12/25修正(周BU): 同じキャラの行動を1ラウンドに2件積まない。
   // とくぎ対象選択の「えらぶ」を二重押しすると、閉じたパネルの残留
   // ボタンから同じキャラがもう1件積まれ、nextActor が次のキャラを
@@ -3592,7 +3576,7 @@ function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { 
   // 食中毒中: プレイヤーが選んだコマンドを実行時にランダム化する。
   // アイテム(薬)は逃げ道なので対象外。自動行動(ゲスト・こんらん等)も対象外。
   // ランダム化した行動は auto 扱いにして「もどる」で引き直せないようにする。
-  if (isFoodPoisonBattleActive() && !opts.auto && !opts.foodPoisonExempt && !fighter.isGuestNPC) {
+  if (isFoodPoisonBattleActive() && !opts.auto && !fighter.isGuestNPC) {
     if (opts.refund) opts.refund(); // フォーク等の使用回数は消費しない
     const picked = pickFoodPoisonRandomAction(fighter);
     log(`<span style="color:var(--red); font-weight:bold;">食中毒で 指示が 乱れた！ ${escapeHtml(fighter.name)} は ${escapeHtml(picked.label)} することになった！</span>`);
@@ -3624,12 +3608,6 @@ function undoLastQueuedAction(): void {
   //  chargingSkill が残ったまま翌ラウンドに自動発動させたりできてしまうため)
   const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
   if (lastPending && lastPending.auto) return;
-  // 2026/12/26修正(周CX): 総攻撃・実行中・戦闘外は差し戻せない
-  // (総攻撃は参加者全員の行動で、代表者1人分だけ戻すと番が消える)
-  if (lastPending && (lastPending as any).allOutParticipants) return;
-  if (typeof battleState !== 'undefined' && !battleState) return;
-  if (typeof commandButtonsEnabled !== 'undefined' && !commandButtonsEnabled) return;
-  if ((window as any).isBattleResolving) return;
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
   // 2026/10/13 修正: アイテムは対象を選んだ時点で個数が減るので、取り消すときは返す
   const undone = pendingActions.pop();
@@ -3641,11 +3619,6 @@ function undoLastQueuedAction(): void {
     turnQueue.unshift(activeFighter);
   }
   activeFighter = lastFighter;
-  // 2026/12/26修正(周CX): パネルを開いたまま戻ると、次のキャラの
-  // とくぎ/アイテム表示のまま前のキャラで確定でき、表示と実判定が
-  // 食い違っていた。戻る時点でパネルを閉じる。
-  if (typeof itemPanel !== 'undefined' && itemPanel) itemPanel.style.display = 'none';
-  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
 
   try {
     if (typeof window.hideAllAllyModels === 'function') window.hideAllAllyModels();
@@ -3691,10 +3664,7 @@ if (typeof document !== 'undefined') {
       ? target.closest('button') as HTMLElement | null : null;
     if (!button) return;
     const commandIds = ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-capture',
-      'btn-magic-fork', 'btn-all-out', 'btn-item', 'btn-run', 'btn-cmd-back',
-      // 2026/12/26修正(周CX): リタイアと胃袋パネルの総攻撃も二重押しの
-      // 2回目で次のキャラ/確認へ漏らさない
-      'btn-battle-retire-cmd', 'btn-nutrition-all-out', 'btn-normal-all-out'];
+      'btn-magic-fork', 'btn-all-out', 'btn-item', 'btn-run', 'btn-cmd-back'];
     const inPanel = typeof button.closest === 'function'
       && !!(button.closest('#skill-panel') || button.closest('#item-panel'));
     if (commandIds.includes(button.id) || inPanel) {
@@ -3767,7 +3737,7 @@ function startRound(): void {
     turnQueue = [];
   }
   if (isFoodPoisonBattleActive()) {
-    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（にげる・どうぐ・総攻撃・ためた技の発動は 乱れない。つかまえるは できない）</span>`);
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒中！ コマンドが ランダムになる。あと${battleState!.foodPoisonRoundsLeft}ターン以内に 勝てないと ゲームオーバー！（どうぐも 乱れる。にげる・リタイア・総攻撃・つかまえるは できない。ためた技も 乱れる）</span>`);
     syncFoodPoisonBattleBadge();
   }
   battlePresentationGuard('協力のラウンド開始', () => {
@@ -3846,11 +3816,6 @@ async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<v
 
 function nextActor(): void {
   if (!battleState) return;
-  // 2026/12/26修正(周CX): 番が移ったら前のキャラのとくぎ/アイテム
-  // パネルを必ず閉じる。自動行動(こんらん・おこり・ため発動・離脱)の
-  // 番では閉じておらず、前のキャラの表示のまま残留確定できた。
-  if (typeof itemPanel !== 'undefined' && itemPanel) itemPanel.style.display = 'none';
-  if (typeof skillPanel !== 'undefined' && skillPanel) skillPanel.style.display = 'none';
   if (turnQueue.length === 0) {
     resolveRound();
     return;
@@ -3937,6 +3902,14 @@ function nextActor(): void {
   // 2026/12/11 追加(キャラ強さ調整): ため攻撃の発動。前のターンにためた味方は
   // コマンド選択をせず、ためた技をそのまま実行する (対象はためた時点の控え)。
   // ため中の表示 (構え・光) はモーション担当の表示フック (setChargeGlow) へ委ねる。
+  if (f.chargingSkill && isFoodPoisonBattleActive() && !isCoopBattle()) {
+    // 2026/12/25 変更(kani判断): ためた技の発動も逃げ道にしない。
+    f.chargingSkill = null; f.chargeTargetRef = null;
+    log(`<span style="color:var(--red); font-weight:bold;">食中毒で ${escapeHtml(f.name)} の ためが 乱れた！</span>`);
+    setActionButtons(false);
+    queueAction(f, () => {}, {});
+    return;
+  }
   if (f.chargingSkill) {
     const chargeSkill = f.chargingSkill;
     const chargeTarget = f.chargeTargetRef || null;
@@ -4284,50 +4257,6 @@ function endBattle(): void {
   if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleEnd === 'function') (window as any).onSeaBattleEnd();
 }
 window.endBattle = endBattle;
-
-/**
- * 2026/12/26修正(周CX): セーブ置き換え(競合控え復元・ファイル読み込み)の
- * 適用が戦闘中へ割り込んだら、置き換え前の戦闘を報酬なしで畳む。
- * 設定の入口自体は戦闘中に出ないが、ファイル読み込みの適用待ちや
- * 協力・アリーナのマッチ成立と重なると割り込み得る。畳まないと
- * 置き換え前の敵・行動キュー・捕獲保留が残り、勝利報酬・経験値・
- * 捕獲が置き換え後の冒険へ付いていた(周CP〜CTの戦闘版)。
- * 数値・報酬・解放条件・セーブ形式は変えない(未決着の戦闘を
- * リタイアと同じく報酬なしで終わらせるだけ)。
- */
-function resetBattleStateForSaveRestore(): void {
-  const pvpActive = typeof (window as any).isPvpBattleActive === 'function'
-    && (window as any).isPvpBattleActive();
-  if (!battleState && !pvpActive) {
-    if (itemPanel) itemPanel.style.display = 'none';
-    if (skillPanel) skillPanel.style.display = 'none';
-    closeBattleMenu();
-    return;
-  }
-  if (pvpActive && typeof (window as any).pvpRetireBattle === 'function') {
-    (window as any).pvpRetireBattle();
-  }
-  if (battleState) {
-    discardPendingActions(); // 選択済みアイテムは消費せず返す(逃走・リタイアと同じ)
-    turnQueue = [];
-    activeFighter = null;
-    // 戦闘中につかまえた個体も報酬にしない(endBattle の加入処理へ渡さない)
-    if (typeof (window as any).discardPendingRecruits === 'function') {
-      (window as any).discardPendingRecruits();
-    }
-    if (typeof (window as any).settleBattleEndPoses === 'function') {
-      (window as any).settleBattleEndPoses();
-    }
-    endBattle();
-  }
-  if (itemPanel) itemPanel.style.display = 'none';
-  if (skillPanel) skillPanel.style.display = 'none';
-  closeBattleMenu();
-  if (typeof (window as any).openIslandOverlay === 'function') {
-    (window as any).openIslandOverlay();
-  }
-}
-(window as any).resetBattleStateForSaveRestore = resetBattleStateForSaveRestore;
 
 /**
  * 戦闘終了後の演出をまとめて呼ぶ入り口 (2026/08/06 追加、同日中に順序を再修正)。

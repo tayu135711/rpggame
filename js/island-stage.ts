@@ -5121,8 +5121,13 @@ function commitStageEntryDeparture(req: StageEntryDepartureRequest): void {
 (window as any).prepareStageEntryDeparture = prepareStageEntryDeparture;
 (window as any).commitStageEntryDeparture = commitStageEntryDeparture;
 
+// 2026/12/26修正(周CM): 出発を確定したら印を立て、見送り会話中(初回出発は
+// ステージ選択が開いたまま会話が出る)の連打で胃袋消費・出発演出・
+// セットアップが二重に走らないようにする。印は選択画面を開き直すときに解く。
+let stageDepartureLaunchInProgress = false;
 btnDepart.addEventListener('click', () => {
   if (!guardTutorialPortDeparture()) return;
+  if (stageDepartureLaunchInProgress) return; // 周CM: 確定済みの出発を連打で二重にしない
   const launchingEvent = selectedEventStage;
   if (!launchingEvent && (!selectedStage || !selectedStage.unlocked)) return;
   if (!prepareStageEntryDeparture()) return;
@@ -5175,6 +5180,7 @@ btnDepart.addEventListener('click', () => {
       showToast('イベントステージを読み込めませんでした');
       return;
     }
+    stageDepartureLaunchInProgress = true;
     commitStageEntryDeparture({ kind: 'event', stageNo: 106 });
     closeStageSelectScreen();
     (window as any).openNutritionTrialEvent();
@@ -5191,6 +5197,7 @@ btnDepart.addEventListener('click', () => {
     }
     return;
   }
+  stageDepartureLaunchInProgress = true;
   commitStageEntryDeparture(launchingEvent
     ? { kind: 'event', stageNo: selectedEventStageNo }
     : { kind: 'main', stageNo: selectedStage.no });
@@ -5314,6 +5321,7 @@ let stageSelectPreselectNo: number | null = null;
 function openStageSelectScreen(preselectStageNo?: number) {
   if (!guardTutorialPortDeparture()) return;
   reconcileFeatureFlagUnlocks();
+  stageDepartureLaunchInProgress = false; // 周CM: 開き直したら次の出発を受け付ける
   stageSelectPreselectNo = (typeof preselectStageNo === 'number') ? preselectStageNo : null;
   selectedStage = null;
   // 2026/12/06 追加(船移動 Phase 1): 「船で出航する」ボタンの表示を今の解放状態に合わせる

@@ -64,3 +64,15 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 }, true);
 
 window.openHelpBook = openHelpBook;
+
+/**
+ * 2026/12/26追加(周DB): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから)で、開いたままのあそびかたを畳む。「いまのおすすめ」は
+ * 開いた時点の冒険で組み立てられるため、残すと置き換え後の冒険と
+ * 食い違う案内が出続けた。設定の中から呼ばれるため、焦点は動かさない
+ * (closeHelpBook のメニュートグルへの焦点戻しは使わない)。
+ */
+function resetHelpBookForSaveRestore(): void {
+  if (helpModal && helpModal.style.display === 'flex') closeModal('help-modal');
+}
+window.resetHelpBookForSaveRestore = resetHelpBookForSaveRestore;

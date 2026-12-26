@@ -4979,6 +4979,17 @@ function startNewGameConfirmed(): void {
   // 残るため、タイトルへ戻って「はじめから」すると、タケオの説明前から
   // 実習の道しるべ・港のお絵かき・出発制限が新しい冒険へ漏れていた。
   if (typeof (window as any).resetIslandTutorialTour === 'function') (window as any).resetIslandTutorialTour();
+  // 2026/12/26修正(周DB): 前の冒険の実習・案内状態(実習オーバーレイ・
+  // ボックス案内・メニュー解放案内の待ち・戦闘実習・栄養実習・
+  // あそびかた・やること帳バッジ・村の魚実習・船の初回案内)も同じ理由で
+  // 畳む。残すと新しい冒険で案内が飛ばされたり済み扱いになったりした。
+  if (typeof (window as any).resetTutorialGuideStateForSaveRestore === 'function') (window as any).resetTutorialGuideStateForSaveRestore();
+  if (typeof (window as any).resetBattleTutorialForSaveRestore === 'function') (window as any).resetBattleTutorialForSaveRestore();
+  if (typeof (window as any).resetNutritionTutorialForSaveRestore === 'function') (window as any).resetNutritionTutorialForSaveRestore();
+  if (typeof (window as any).resetHelpBookForSaveRestore === 'function') (window as any).resetHelpBookForSaveRestore();
+  if (typeof (window as any).resetTodoBookForSaveRestore === 'function') (window as any).resetTodoBookForSaveRestore();
+  if (typeof (window as any).resetVillageFishPracticeForSaveRestore === 'function') (window as any).resetVillageFishPracticeForSaveRestore();
+  if (typeof (window as any).sailHideFirstDepartGuide === 'function') (window as any).sailHideFirstDepartGuide();
   openAppearanceChooser(() => {
     // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わったので保存の抑制を解く
     // (選択中に閉じたらセーブ無しのまま。deleteSave が抑制を立てている)

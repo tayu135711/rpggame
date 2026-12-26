@@ -1689,6 +1689,13 @@ function shopQuizContentHtml(content?: string): string {
 /** クイズを開始する。問題は既存の豆知識バンクから自動生成(getRandomQuizQuestion)をそのまま使う */
 function openShopQuiz() {
   if (typeof isDiamondShopOpen === 'function' && !isDiamondShopOpen()) return; // 周AZ: 閉店後の残留ボタンでは出題しない
+  // 2026/12/26修正(周CK): ムキムキマン会話(会話内クイズ含む)中は重ねて開かない。
+  // 会話ボックスは画面下部だけを覆うため会話中でもクイズタブが押せ、残り1回の日に
+  // 両方へ答えると1日3回を超えて4回目の報酬が出ていた(回数・報酬は不変)。
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    showToast('会話が終わってから挑戦してね！');
+    return;
+  }
   if (getRemainingQuizAttempts() <= 0) {
     showToast('きょうは もう挑戦したよ。また 明日ためそう！');
     return;
@@ -1845,7 +1852,13 @@ function getDiamondShopChatQuizLines(): any[] {
         // 2026/12/25 修正(周BD・日付境界): 会話を開いたまま日付をまたいで答えると
         // 前日分に数えられ、その直後に当日分が丸ごと戻って1回多く挑戦できた。
         // 数える前に日付の繰り越しを反映し、答えた日の分として数える。
-        getRemainingQuizAttempts();
+        // 2026/12/26修正(周CK): 声かけ後に別の入口で回数を使い切っていたら
+        // 数えず報酬も出さない(1日3回の上限を並行入口で超えないための防御。
+        // 声かけ日の記録だけは残す)。
+        if (getRemainingQuizAttempts() <= 0) {
+          if (typeof saveGame === 'function') saveGame(false);
+          return;
+        }
         dailyQuizCount++;
         // 2026/12/25 修正(周T): 報酬を足してから保存する。先に保存すると、
         // 正解直後に閉じたとき回数だけ消費して えさが消えていた。

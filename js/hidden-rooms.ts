@@ -1121,6 +1121,8 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
     btn.addEventListener('click', () => {
       if (hiddenQuizAnswered) return;
+      // 2026/12/26修正(周CP): 閉じた後の残留選択肢で報酬を成立させない
+      if (modal.style.display !== 'flex') return;
       hiddenQuizAnswered = true;
       const idx = Number(btn.dataset.idx);
       const { correct } = answerHiddenRoomQuiz(room, q, idx);

@@ -157,8 +157,8 @@ check('429は1日5回上限として分けて表示し、ルール方式へ戻�
   draw.includes('result.status === 429') && draw.includes('今日のAI評価は上限（1日5回）'));
 check('強さはルール計算(calcRecruitStats)のまま',
   draw.includes('calcRecruitStats(effectiveBaseHp, false)'));
-check('合成候補は主人公・タケオ・桜餅・お絵かき味方を除く',
-  fusion.includes('!f.isTrainer && !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isDrawnAlly'));
+check('合成候補は主人公・タケオ・桜餅・ムキムキマン・お絵かき味方を除く(周DMでムキムキマン追加)',
+  fusion.includes('!f.isTrainer && !f.isTakeoAlly && !f.isSweetPotatoAlly && !f.isMukimukiAlly && !f.isDrawnAlly'));
 check('合成結果は解放済みステージの種族から選ぶ',
   fusion.includes('STAGES.filter(s => s.unlocked)'));
 check('このテストがpackage.jsonのtestに登録されている',

@@ -57,7 +57,9 @@ check('再戦時は短い表示時間',
   && battleUi.includes('showBossIntroCard(bossCardText, { short: !firstTime }, guardedNext)'));
 check('タップとキーで飛ばせる',
   battleUi.includes("el.addEventListener('pointerdown', skipBossIntroCard)")
-  && battleUi.includes("document.addEventListener('keydown', () => skipBossIntroCard())"));
+  // 周CQ: 決定キー長押しの repeat では飛ばさず、押し直しだけ受ける
+  && battleUi.includes('if (event.repeat) return;')
+  && battleUi.includes('skipBossIntroCard();'));
 check('表示直後の入力では飛ばない猶予がある',
   battleUi.includes('BOSS_INTRO_CARD_SKIP_GUARD_MS'));
 check('何があっても終わって戦闘開始を止めない保険がある',

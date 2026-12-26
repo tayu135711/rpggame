@@ -11585,7 +11585,15 @@ window.addEventListener('resize', () => {
 window.addEventListener('wheel', (e: WheelEvent) => {
   if (!sailCanZoomInput()) return;
   const t = e.target as HTMLElement | null;
-  if (t && t.closest && t.closest('input, textarea, select, .modal')) return;
+  // 2026/12/26修正(周DP): 除外が古い .modal のままで実在する
+  // .modal-overlay に当たらず、モーダル上のホイールで航行カメラが
+  // ズームしスクロールも奪っていた。実在する画面へそろえる。
+  if (t && t.closest && t.closest(
+    'input, textarea, select, .modal-overlay, .pvp-overlay, .confirm-panel'
+    + ', #dex-new-registration, #market-stall-modal, #village-shop-modal'
+    + ', .fridge-practice-overlay, #nutrition-trial-overlay, #battle-menu-panel'
+    + ', #sail-salvage-overlay, #ending-overlay, #feast-photo-overlay',
+  )) return;
   e.preventDefault();
   sailCamZoomTarget = sailZoomTargetForWheel(sailCamZoomTarget, e.deltaY, e.deltaMode);
 }, { passive: false });

@@ -83,7 +83,8 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'ut
 const islandStageSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
 const storySrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'story.ts'), 'utf8');
 check('マウス左ボタンの押しっぱなしでダッシュ判定になる', configSrc.includes('isPointerDashHeld') && configSrc.includes("document.addEventListener('pointerdown'"));
-check('ボタンや会話の上ではダッシュにならない', configSrc.includes("closest('button, a, input, select, textarea, .modal, #dialogue-box"));
+// 周DP: 除外は実在する .modal-overlay / #joystick-base へそろえた
+check('ボタンや会話の上ではダッシュにならない', configSrc.includes("'button, a, input, select, textarea, [data-no-dash]'") && configSrc.includes('.modal-overlay, .pvp-overlay, .confirm-panel, #dialogue-box') && configSrc.includes('#joystick-base'));
 check('フィールド移動がマウスダッシュを見る', mainSrc.includes('isPointerDashHeld()'));
 check('島の移動がマウスダッシュを見る', islandStageSrc.includes('isPointerDashHeld()'));
 check('チュートリアルでBキーとマウス左ボタンのダッシュを案内する', storySrc.includes('ダッシュは Bキー（ShiftでもOK）か、マウスの左ボタンを押しながら移動だよ'));

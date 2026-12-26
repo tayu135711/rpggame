@@ -252,6 +252,7 @@ if (healFnSrc && rewardFnSrc && battleFnSrc) {
     const TRAINER = { hp: 10, maxHp: 100 };
     const getAllFighters = () => [TRAINER, ...window.party];
     const updatePartyPanel = () => { globalThis.__pairTestWindow.panelUpdated = true; };
+    let pairReplyGeneration = 0; // 周CW: 置き換え世代(このテストでは置き換えなし)
     ${clean(healFnSrc)}
     ${clean(battleFnSrc)}
     ${clean(rewardFnSrc)}

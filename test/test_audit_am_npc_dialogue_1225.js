@@ -65,6 +65,9 @@ console.log('\n[仲良し2人組: 反応途中の中断で報酬を失わない]
     },
     saveGame: () => { saved++; },
     console,
+    pairReplyGeneration: 0, // 周CW: 置き換え世代(このテストでは置き換えなし)
+    pairDialogueActive: false,
+    pairActiveDialogueGeneration: 0,
   };
   loadTs(`${fn}\nwindow.__choose = choosePairReply;`, sandbox);
   const def = { options: [{ label: '返事', reaction: [{ name: '相手', text: '反応' }], reward: { kind: 'coins', min: 50, max: 100 } }] };

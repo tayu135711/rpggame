@@ -922,33 +922,71 @@ function setBgmDucking(on: boolean, source: string = 'takeo'): void {
 }
 window.setBgmDucking = setBgmDucking;
 
+// 再生中・予約中の音源1件を短くフェードして止める(周Zのミュート後始末と共用)。
+function stopTrackedVoice(src: AudioBufferSourceNode | OscillatorNode, gain: GainNode): void {
+  try {
+    if (audioCtx) {
+      const now = audioCtx.currentTime;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      gain.gain.linearRampToValueAtTime(0.0001, now + 0.015);
+      src.stop(now + 0.02);
+    } else {
+      src.stop();
+    }
+  } catch { /* 止められなくても後始末自体は続ける */ }
+}
+
 // 2026/12/25 追加(周Z): 再生中・予約中のSE(実音源+合成音)を全部止める。
 // ミュート時に呼び、長い環境音・ボスの声・ゲームオーバー音が
 // ミュート後も鳴り続けないようにする。ダッキングも残さない。
 function stopAllSeVoices(): void {
   voiceDuckToken++; // 止めた声の onEnded でダッキングを戻し直さない
-  const ctx = audioCtx;
-  const stopVoice = (src: AudioBufferSourceNode | OscillatorNode, gain: GainNode) => {
-    try {
-      if (ctx) {
-        const now = ctx.currentTime;
-        gain.gain.cancelScheduledValues(now);
-        gain.gain.setValueAtTime(gain.gain.value, now);
-        gain.gain.linearRampToValueAtTime(0.0001, now + 0.015);
-        src.stop(now + 0.02);
-      } else {
-        src.stop();
-      }
-    } catch { /* 止められなくてもミュート自体は続ける */ }
-  };
-  allActiveSampleVoices.forEach((v) => stopVoice(v.src, v.gain));
+  allActiveSampleVoices.forEach((v) => stopTrackedVoice(v.src, v.gain));
   allActiveSampleVoices.clear();
   activeSampleVoices.clear();
-  activeSynthVoices.forEach((v) => stopVoice(v.src, v.gain));
+  activeSynthVoices.forEach((v) => stopTrackedVoice(v.src, v.gain));
   activeSynthVoices.clear();
   bgmDuckSources.clear();
   bgmDuckFactor = 1;
 }
+
+// 2026/12/26 追加(周CY): ボスの声(SFX.voice)だけを止める。ボイス設定を
+// オフ/音量0にしても、再生中のボスの声だけ止まらずダッキングも残っていた
+// (タケオの声と主人公TTSは止まっていた)。通常SEとタケオ側のダッキングは
+// 残す。ボスの声は absoluteBase を持つ実音源だけが該当する。
+function stopBossVoice(): void {
+  voiceDuckToken++; // 止めた声の onEnded でダッキングを戻し直さない
+  allActiveSampleVoices.forEach((v) => {
+    if (v.absoluteBase === null) return;
+    stopTrackedVoice(v.src, v.gain);
+    allActiveSampleVoices.delete(v);
+  });
+  activeSampleVoices.forEach((v, name) => {
+    if ((v as ActiveSampleVoice).absoluteBase !== null) activeSampleVoices.delete(name);
+  });
+  setBgmDucking(false, 'bossVoice');
+}
+window.stopBossVoice = stopBossVoice;
+
+// 2026/12/26 追加(周CY): セーブ置き換え(競合控え復元・ファイル読み込み)
+// 成功時の音の後始末。置き換え前の場面の効果音(遅延予約含む)・合成音・
+// ボスの声・タケオの声・主人公TTS・ダッキングが、置き換え後の冒険で
+// 鳴り続けていた。場面自体は変わらないためBGMの曲はそのまま鳴らし続け、
+// ダッキング解除を実音量へ反映する。クロスフェード途中なら前の曲も畳む。
+function resetAudioForSaveRestore(): void {
+  if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
+  if (typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
+  stopAllSeVoices();
+  const el = getBgmEl();
+  if (el) {
+    cancelBgmFade(el);
+    el.volume = effectiveBgmVolume();
+  }
+  const inactiveEl = getBgmEl(bgmActiveSlot === 1 ? 2 : 1);
+  if (inactiveEl) { inactiveEl.volume = 0; inactiveEl.pause(); }
+}
+window.resetAudioForSaveRestore = resetAudioForSaveRestore;
 
 // 2026/12/25 追加(周Z): 音量スライダーを再生中のSE・ボスの声へ即時反映する
 // (表示と実態を一致させる。合成音は音量包絡を予約済みのため対象外で、

@@ -3502,6 +3502,10 @@ function refreshStation104Guide(force: boolean): void {
 function startStation104Run(): void {
   if (station104Run.state !== 'idle') return;
   const begin = () => {
+    // 2026/12/26修正(周CM): 会話中に場面が片付けられていたら次の場面で計測を
+    // 始めない(103の周BGガードの横展開。currentStageNoは島帰還後も残るため、
+    // 片付けで0に戻る lateStageMechanicNo で判定する)。
+    if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo !== 104) return;
     if (station104Run.state !== 'idle') return;
     station104Run.state = 'running';
     station104Run.attempts++;
@@ -4166,6 +4170,9 @@ function buildWarehouse102BellMesh(): any {
 function startWarehouse102Rush(): void {
   if (warehouse102Rush.state !== 'idle') return;
   const begin = () => {
+    // 2026/12/26修正(周CM): 会話中に場面が片付けられていたら次の場面で
+    // ラッシュを始めない(104と同じ判定)。
+    if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo !== 102) return;
     if (warehouse102Rush.state !== 'idle') return;
     warehouse102Rush.state = 'running';
     warehouse102Rush.timeLeft = WAREHOUSE102_RUSH_DURATION;
@@ -4477,7 +4484,10 @@ function openMarketStallIntro(): void {
       { name: '屋台のマカロンの精', text: '旅のどうぐを売っているよ。豆知識クイズで値引き交渉もできるから、やってみてね' },
     ], () => {
       // 2026/12/25修正(周BG): 会話中に場面が切り替わっていたら次の場面で開店しない
+      // 2026/12/26修正(周CM): currentStageNoは島帰還後も103のまま残るため、
+      // 片付けで0に戻る lateStageMechanicNo でも判定する。
       if (typeof currentStageNo !== 'undefined' && currentStageNo !== 103) return;
+      if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo !== 103) return;
       openMarketStallModal();
     });
   } else {
@@ -4866,6 +4876,9 @@ function openMarket103RushIntro(): void {
   // 2026/12/25修正(周BG): 会話中に場面が切り替わっていたら次の場面で始めない
   const begin = () => {
     if (typeof currentStageNo !== 'undefined' && currentStageNo !== 103) return;
+    // 2026/12/26修正(周CM): 島帰還後もcurrentStageNoは103のままのため、
+    // 片付けで0に戻る lateStageMechanicNo でも判定する。
+    if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo !== 103) return;
     beginMarket103Rush();
   };
   if (typeof window.showDialogue === 'function') {
@@ -6367,7 +6380,11 @@ function grantKojiSprite() {
 
 /** 倉庫(イベント第2章)の最後: 会話 → 報酬(コイン・実り)と梅干しの精 → (続けて)通常のクリア処理 */
 function runEventWarehouseFinale(next: () => void) {
+  // 2026/12/26修正(周CM): 完了コールバックが二度呼ばれても報酬・クリア回数を二重付与しない
+  let finaleDone = false;
   const done = () => {
+    if (finaleDone) return;
+    finaleDone = true;
     let messages: string[] = [];
     if (typeof window.grantEventWarehouseClearRewards === 'function') messages = window.grantEventWarehouseClearRewards().messages;
     grantRecruitByName('梅干しの精', 'event-warehouse-ume-joined');
@@ -6383,7 +6400,11 @@ function runEventWarehouseFinale(next: () => void) {
 
 /** 難破船(イベント)の最後: 会話 → 報酬(コイン・実り)とブルーチーズの精 → (続けて)通常のクリア処理 */
 function runEventWreckFinale(next: () => void) {
+  // 2026/12/26修正(周CM): 完了コールバックが二度呼ばれても報酬・ランク報酬・クリア回数を二重付与しない
+  let finaleDone = false;
   const done = () => {
+    if (finaleDone) return;
+    finaleDone = true;
     let messages: string[] = [];
     let firstClear = false;
     if (typeof window.grantEventWreckClearRewards === 'function') {
@@ -6411,7 +6432,11 @@ function runEventWreckFinale(next: () => void) {
  * 「魚のうらみ」(105) の最後: 会話 → 報酬(コイン・実り) → 通常のクリア処理
  */
 function runEventFishGrudgeFinale(next: () => void) {
+  // 2026/12/26修正(周CM): 完了コールバックが二度呼ばれても報酬・クリア回数を二重付与しない
+  let finaleDone = false;
   const done = () => {
+    if (finaleDone) return;
+    finaleDone = true;
     let messages: string[] = [];
     if (typeof (window as any).grantEventFishGrudgeClearRewards === 'function') {
       messages = (window as any).grantEventFishGrudgeClearRewards().messages;

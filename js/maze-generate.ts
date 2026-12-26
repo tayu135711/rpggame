@@ -8627,17 +8627,20 @@ function spawnSillyMimic(x: number, z: number): void {
  * (フィールドが止まっている間に逃げて、トーストも裏で終わっていた)。
  * ステージを離れた・倒された場合は何もしない。
  */
-function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40, chestStateGen: number = chestStateGeneration): void {
+function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, attemptsLeft: number = 40, chestStateGen?: number): void {
   const delay = (typeof waitMs === 'number') ? waitMs
     : ((typeof SILLY_MIMIC_ESCAPE_MS === 'number') ? SILLY_MIMIC_ESCAPE_MS : 9000);
+  // 2026/12/26修正(周DA): 出現時点の宝箱世代を控える(抽出実行でも落ちない形)
+  const escapeGen = (typeof chestStateGen === 'number') ? chestStateGen
+    : ((typeof chestStateGeneration === 'number') ? chestStateGeneration : -1);
   schedulePortraitHeldTimeout(() => {
-    // 2026/12/26修正(周DA): 置き換え前の逃走コインを置き換え後の冒険へ付けない
-    if (chestStateGen !== chestStateGeneration) return;
+    // 置き換え前の逃走コインを置き換え後の冒険へ付けない
+    if (typeof chestStateGeneration === 'number' && escapeGen !== chestStateGeneration) return;
     if (typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== generation) return;
     if (currentMapMode !== 'stage') return;
     if (!e || !e.alive) return;
     if (typeof (window as any).battleState !== 'undefined' && (window as any).battleState) {
-      if (attemptsLeft > 0) scheduleSillyMimicEscape(e, generation, 2000, attemptsLeft - 1, chestStateGen); // 戦闘が終わるまで待つ
+      if (attemptsLeft > 0) scheduleSillyMimicEscape(e, generation, 2000, attemptsLeft - 1, escapeGen); // 戦闘が終わるまで待つ
       return;
     }
     e.alive = false;

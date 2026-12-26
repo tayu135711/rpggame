@@ -123,7 +123,7 @@ console.log('\n[遅延処理の世代照合]');
     /const onChestClosed = \(\) => \{\s*\/\/[^\n]*\n\s*if \(chestStateGen !== chestStateGeneration\) return;/.test(open)
     || /onChestClosed[\s\S]{0,300}chestStateGen !== chestStateGeneration/.test(open));
   check('あほなミミックの逃走コインは世代違いでは付かない',
-    /chestStateGen !== chestStateGeneration/.test(functionBody(maze, 'scheduleSillyMimicEscape')));
+    /escapeGen !== chestStateGeneration/.test(functionBody(maze, 'scheduleSillyMimicEscape')));
   check('金箱バナーの消去タイマーは世代違いで新しい発表を消さない',
     /fxGeneration !== chestStateGeneration/.test(functionBody(maze, 'showGoldenChestFx')));
 }

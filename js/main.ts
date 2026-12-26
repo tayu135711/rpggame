@@ -4979,6 +4979,11 @@ function startNewGameConfirmed(): void {
   // 残るため、タイトルへ戻って「はじめから」すると、タケオの説明前から
   // 実習の道しるべ・港のお絵かき・出発制限が新しい冒険へ漏れていた。
   if (typeof (window as any).resetIslandTutorialTour === 'function') (window as any).resetIslandTutorialTour();
+  // 2026/12/26修正(周DB): 前の冒険の実習・案内状態は deleteSave の
+  // 共通入口(resetTransientStateForSaveReplacement)で畳まれる。
+  // やること帳バッジだけは、共通入口が storyFlags 差し替え前に数えるため、
+  // 差し替え後の新しい冒険の状態でもう一度数え直す。
+  if (typeof (window as any).resetTodoBookForSaveRestore === 'function') (window as any).resetTodoBookForSaveRestore();
   openAppearanceChooser(() => {
     // 2026/12/14 追加(セーブ最終点検): 見た目選択が終わったので保存の抑制を解く
     // (選択中に閉じたらセーブ無しのまま。deleteSave が抑制を立てている)

@@ -1031,10 +1031,18 @@ function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine,
     if (onComplete) onComplete();
     return;
   }
+  // 2026/12/26修正(周DB): 会話中にセーブ置き換え・はじめからで冒険が
+  // 替わったら、既読は見せ始めた冒険にだけ付ける。loadGame は
+  // storyFlags の実体を差し替えるため同一性で照合できる。替わっていたら
+  // 新しい冒険へ既読を付けず保存もしない(案内が飛ばされない側へ倒す)。
+  // onComplete は呼び出し側の後始末(進行中フラグ解除等)があるため従来どおり呼ぶ。
+  const offeredStoryFlags = storyFlags;
   showDialogue(lines, () => {
-    storyFlags[flagKey] = true;
-    const saveFn = typeof window !== 'undefined' ? window.saveGame : (globalThis as unknown as Window).saveGame;
-    if (typeof saveFn === 'function') saveFn(false);
+    if (storyFlags === offeredStoryFlags) {
+      storyFlags[flagKey] = true;
+      const saveFn = typeof window !== 'undefined' ? window.saveGame : (globalThis as unknown as Window).saveGame;
+      if (typeof saveFn === 'function') saveFn(false);
+    }
     if (onComplete) onComplete();
   });
 }
@@ -3338,10 +3346,15 @@ function showTakeoIslandTutorial(): boolean {
   const lockEl = document.getElementById('takeo-tutorial-lock');
   if (lockEl) lockEl.classList.add('active');
   if (typeof window.saveGame === 'function') window.saveGame(false);
+  // 2026/12/26修正(周DB): 会話中にセーブ置き換え・はじめからで冒険が
+  // 替わったら、置き換え後の冒険へ済みフラグ・実習ツアー開始を持ち込まない
+  // (進行中フラグとロックだけは必ず解く)。
+  const tutorialStoryFlags = storyFlags;
   showDialogue(STORY.takeoIslandTutorial, () => {
-    storyFlags.seenTakeoIslandTutorial = true;
     takeoIslandTutorialInProgress = false;
     if (lockEl) lockEl.classList.remove('active');
+    if (typeof storyFlags === 'undefined' || storyFlags !== tutorialStoryFlags) return;
+    storyFlags.seenTakeoIslandTutorial = true;
     if (typeof window.saveGame === 'function') window.saveGame(false);
     // 2026/08/17 変更: 短い操作説明の後は、施設を実際に歩いて回る実習ツアーへつなげる
     // (旧仕様: 港だけへの単発誘導)

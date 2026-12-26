@@ -1355,6 +1355,31 @@ function completeNutritionAllOutPractice(): void {
 window.completeNutritionAllOutPractice = completeNutritionAllOutPractice;
 window.isNutritionAllOutPracticeActive = () => nutritionAllOutPracticeActive;
 
+/**
+ * 2026/12/26追加(周DB): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから)で、置き換え前の戦闘実習・栄養実習を畳む。進行や予約を
+ * 残すと、置き換え後の冒険で済みフラグが付いたり、体験済みの栄養実習が
+ * もう一度誘導されたり、実習のボタン制限だけが残ったりしていた。
+ * 済みフラグ・完了トースト・保存は出さず、戦闘中ならコマンド可否を
+ * 実判定(updateCommandUI)で組み直す。数値・判定・報酬は変えない。
+ */
+function resetBattleTutorialForSaveRestore(): void {
+  const wasPracticeActive = battleTutorialPracticeActive || nutritionAllOutPracticeActive;
+  battleTutorialPracticeActive = false;
+  battleTutorialStepIndex = 0;
+  nutritionAllOutPracticePending = false;
+  nutritionAllOutPracticeActive = false;
+  if (battleTutorialCursorTimer !== null) {
+    window.clearInterval(battleTutorialCursorTimer);
+    battleTutorialCursorTimer = null;
+  }
+  const hint = document.getElementById('battle-tutorial-hint');
+  if (hint) hint.style.display = 'none';
+  if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
+  if (wasPracticeActive && battleState && activeFighter) updateCommandUI();
+}
+window.resetBattleTutorialForSaveRestore = resetBattleTutorialForSaveRestore;
+
 /** 行動中キャラのコマンドボタン・行動キュー表示を更新する */
 function updateCommandUI(): void {
   if (!activeFighter) return;
@@ -2671,7 +2696,13 @@ function startBattle(enemy: BattleEnemy): void {
   const battlePracticeDone = typeof window.storyFlags !== 'undefined' && window.storyFlags.seenTakeoBattlePractice;
   if (!enemy.isBoss && !battlePracticeDone && typeof window.STORY !== 'undefined' && window.STORY.takeoFirstBattleAdvice && typeof window.showDialogueOnce === 'function') {
     setActionButtons(false); // 説明が終わるまで誤操作できないようにする
+    // 2026/12/26修正(周DB): 説明会話中にセーブ置き換え・はじめからで
+    // 冒険が替わっていたら、置き換え後の冒険で実習を始めない
+    // (済み判定も完了時点の冒険で見直す)。
+    const adviceStoryFlags = typeof window.storyFlags !== 'undefined' ? window.storyFlags : null;
     window.showDialogueOnce('seenTakeoFirstBattleAdvice', window.STORY.takeoFirstBattleAdvice, () => {
+      if (adviceStoryFlags && window.storyFlags !== adviceStoryFlags) return;
+      if (typeof window.storyFlags !== 'undefined' && window.storyFlags.seenTakeoBattlePractice) return;
       startBattleTutorialPractice();
     });
   }

@@ -3077,6 +3077,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
         (window as any).resetIslandDiscoveryForSaveRestore();
       }
+      // 2026/12/26修正(周CY): 置き換え前の音(効果音・合成音・ボスの声・
+      // タケオの声・主人公TTS・ダッキング)も畳む。場面は変わらないため
+      // BGMの曲はそのまま鳴らし続け、音量だけ実効値へ戻す。
+      if (typeof (window as any).resetAudioForSaveRestore === 'function') {
+        (window as any).resetAudioForSaveRestore();
+      }
       // 2026/12/26修正(周CV): 置き換え前のお絵かき(AI生成待ち・誕生
       // リビール含む)と食材合成屋(選択・確認・演出)も畳む。開いたまま
       // 復元すると、置き換え前の絵・候補・確認で置き換え後の冒険へ

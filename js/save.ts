@@ -3087,6 +3087,21 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
         (window as any).resetFusionShopForSaveRestore();
       }
+      // 2026/12/26修正(周CZ): 置き換え前の釣り(島の待ち・アタリ・釣果
+      // 演出・レシピ通知、海・迷路の釣り)も畳む。待ちや演出中に島
+      // メニューから設定を開いて復元すると、置き換え後の冒険でアタリや
+      // 結果表示が成立し、えさ・竿を持っていなくても釣果・レシピ習得が
+      // 付いていた。島側を先に畳んで通知行列を捨ててから海・迷路を畳む
+      // (海側の中断は通知を出す作りのため、順序を入れ替えないこと)。
+      if (typeof (window as any).resetFishingStateForSaveRestore === 'function') {
+        (window as any).resetFishingStateForSaveRestore();
+      }
+      if (typeof (window as any).resetSeaFishingForSaveRestore === 'function') {
+        (window as any).resetSeaFishingForSaveRestore();
+      }
+      if (typeof (window as any).resetMazeFishingForSaveRestore === 'function') {
+        (window as any).resetMazeFishingForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

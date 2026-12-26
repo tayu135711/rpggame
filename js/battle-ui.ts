@@ -3618,21 +3618,18 @@ function discardPendingActions(): void {
 
 /** 直前にキューに入れた行動を取り消して、前のキャラへ戻す (UIの「もどる」ボタン用) */
 function undoLastQueuedAction(): void {
-  // 2026/12/26修正(周CX): コマンド選択中だけ差し戻せる。実行中・総攻撃・
-  // 戦闘外の残留ボタン/焦点では、実行中の行動を差し戻してコマンドを
-  // 再有効化したりしない。
-  if (typeof battleState !== 'undefined' && !battleState) return;
-  if (typeof commandButtonsEnabled !== 'undefined' && !commandButtonsEnabled) return;
-  if ((window as any).isBattleResolving) return;
   if (queuedFighters.length === 0) return;
   // 2026/12/14 修正(リリース前点検): 自動行動は差し戻せない
   // (こんらん・おこりを手動操作に戻したり、ため発動を差し戻して
   //  chargingSkill が残ったまま翌ラウンドに自動発動させたりできてしまうため)
   const lastPending = pendingActions.length > 0 ? pendingActions[pendingActions.length - 1] : null;
   if (lastPending && lastPending.auto) return;
-  // 2026/12/26修正(周CX): 総攻撃は参加者全員の行動なので、代表者1人分だけ
-  // 差し戻すと参加者の番が消える。総攻撃自体は差し戻せない。
+  // 2026/12/26修正(周CX): 総攻撃・実行中・戦闘外は差し戻せない
+  // (総攻撃は参加者全員の行動で、代表者1人分だけ戻すと番が消える)
   if (lastPending && (lastPending as any).allOutParticipants) return;
+  if (typeof battleState !== 'undefined' && !battleState) return;
+  if (typeof commandButtonsEnabled !== 'undefined' && !commandButtonsEnabled) return;
+  if ((window as any).isBattleResolving) return;
   // pendingActionsは同順で積まれているはずなので末尾を取り除く
   // 2026/10/13 修正: アイテムは対象を選んだ時点で個数が減るので、取り消すときは返す
   const undone = pendingActions.pop();

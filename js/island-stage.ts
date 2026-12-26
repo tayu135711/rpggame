@@ -5126,8 +5126,8 @@ function commitStageEntryDeparture(req: StageEntryDepartureRequest): void {
 // セットアップが二重に走らないようにする。印は選択画面を開き直すときに解く。
 let stageDepartureLaunchInProgress = false;
 btnDepart.addEventListener('click', () => {
-  if (stageDepartureLaunchInProgress) return;
   if (!guardTutorialPortDeparture()) return;
+  if (stageDepartureLaunchInProgress) return; // 周CM: 確定済みの出発を連打で二重にしない
   const launchingEvent = selectedEventStage;
   if (!launchingEvent && (!selectedStage || !selectedStage.unlocked)) return;
   if (!prepareStageEntryDeparture()) return;
@@ -5320,8 +5320,8 @@ let stageSelectPreselectNo: number | null = null;
 (window as any).openStageSelectScreen = openStageSelectScreen;
 function openStageSelectScreen(preselectStageNo?: number) {
   if (!guardTutorialPortDeparture()) return;
-  stageDepartureLaunchInProgress = false; // 周CM: 開き直したら次の出発を受け付ける
   reconcileFeatureFlagUnlocks();
+  stageDepartureLaunchInProgress = false; // 周CM: 開き直したら次の出発を受け付ける
   stageSelectPreselectNo = (typeof preselectStageNo === 'number') ? preselectStageNo : null;
   selectedStage = null;
   // 2026/12/06 追加(船移動 Phase 1): 「船で出航する」ボタンの表示を今の解放状態に合わせる

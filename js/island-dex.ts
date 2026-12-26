@@ -110,6 +110,12 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
 }
 window.renderDenpaSignatureBox = renderDenpaSignatureBox;
 
+// 2026/12/26追加(周DK): セーブ置き換えでステータス画面を畳むための取消。
+// 通常の閉じ経路(doClose)は onDone(レベルアップ連続表示の次・勝利
+// リザルト・一覧の再描画)へ進むため、置き換え時は onDone を呼ばずに
+// 閉じる取消を別に控える(resetPartyEquipStateForSaveRestore が使う)。
+let denpaStatusCancel: (() => void) | null = null;
+
 function showDenpaStatusModal(fighter: Fighter, options: {
   levelUpResult?: LevelUpResult;
   isLevelUp?: boolean;
@@ -434,9 +440,18 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const doClose = () => {
     if (closed) return;
     closed = true;
+    denpaStatusCancel = null;
     modal.style.display = 'none';
     cleanup();
     options.onDone?.();
+  };
+  // 周DK: 置き換え時の畳み用。onDone を呼ばないので、置き換え前の
+  // レベルアップ連続表示・勝利リザルト・再描画へ進まない。
+  denpaStatusCancel = () => {
+    if (closed) return;
+    closed = true;
+    modal.style.display = 'none';
+    cleanup();
   };
 
   const openTime = Date.now();
@@ -640,6 +655,8 @@ function renderDenpaPartyTray(): string {
   // ゲスト参加(タケオ等)がいるときは getAllFighters() が上限を超えるので、人数ぶんは必ず枠を描く。
   // 2026/12/26修正(周CI): ゲストは上限に数えないので、仲間が上限未満なら
   // ゲストがいても空き枠を1つ出す(人数表示2/3なのに枠が埋まって見えていた)
+  // 2026/12/26修正(周DK): ゲストは party[] にいないため外せない実判定
+  // (actionSendToBox)なのに✕が出ていた。外せる仲間だけに✕を出す。
   const maxParty = Math.max((typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) + 1,
     partyFighters.length + (party.length < (typeof MAX_PARTY === 'number' ? MAX_PARTY : 3) ? 1 : 0));
 
@@ -657,7 +674,7 @@ function renderDenpaPartyTray(): string {
         : '';
       slotsHtml += `
         <div class="denpa-tray-slot${f === denpaSelectedFighter ? ' selected' : ''}${freshnessCls}" onclick="selectDenpaFighterByIndex(${i})" title="${escapeHtml(f.name)} (HP: ${Math.ceil(f.hp)}/${f.maxHp})">
-          ${isLeader ? '<span class="denpa-tray-slot-leader">👑</span>' : (!explorationPartyLocked ? `<span class="denpa-tray-slot-remove" onclick="event.stopPropagation(); actionSendToBox(${i});" title="パーティからはずす">✕</span>` : '')}
+          ${isLeader ? '<span class="denpa-tray-slot-leader">👑</span>' : (!explorationPartyLocked && (typeof party !== 'undefined' && party.includes(f)) ? `<span class="denpa-tray-slot-remove" onclick="event.stopPropagation(); actionSendToBox(${i});" title="パーティからはずす">✕</span>` : '')}
           ${freshnessBadge}
           <img class="denpa-tray-slot-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">
           <div class="denpa-tray-slot-info">
@@ -1986,8 +2003,11 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
       const isParty = item.isParty;
       const iconUrl = getFighterIconUrl(item.f);
       const globalIdx = allEntries.findIndex(e => e.f === item.f);
+      // 周DK: ゲストは isParty 表示でも party[] にいないため外せない。
+      // ✔(タップで外す)は外せる仲間だけに出す(トレイの✕・詳細と統一)。
       const badgeHtml = isParty
-        ? '<div class="denpa-slot-check" title="タップでパーティからはずす">✔</div>'
+        ? ((typeof party !== 'undefined' && party.includes(item.f))
+          ? '<div class="denpa-slot-check" title="タップでパーティからはずす">✔</div>' : '')
         : (!explorationPartyLocked ? '<div class="denpa-slot-add" title="タップでパーティに入れる">＋</div>' : '');
       const freshInfo = getDenpaFreshnessInfo(item.f);
       const freshnessCls = freshInfo ? ` freshness-${freshInfo.cls}` : '';
@@ -2046,6 +2066,10 @@ function renderDenpaRosterView(justChangedFighter?: Fighter, justPaged = false, 
     if (isParty) {
       if (isTrainer) {
         partyBtnHtml = `<span class="roster-action-disabled">👑 リーダー（はずせません）</span>`;
+      } else if (!(typeof party !== 'undefined' && party.includes(sel))) {
+        // 周DK: ゲスト(タケオ/桜餅)は party[] にいないため外せない実判定
+        // (togglePartyMembership)なのに「はずす」が出ていた。表示を合わせる。
+        partyBtnHtml = `<span class="roster-action-disabled">ゲスト参加中（はずせません）</span>`;
       } else if (explorationPartyLocked) {
         partyBtnHtml = `<span class="roster-action-disabled">探索中入替不可（島にもどると入れかえできるよ）</span>`;
       } else {
@@ -4017,6 +4041,80 @@ function closeInventoryModal() {
   const modal = document.getElementById('inventory-modal')!;
   if (modal) modal.style.display = 'none';
 }
+
+// 周DK: 装備・編成・道具画面の畳み入口
+/**
+ * 2026/12/26追加(周DK): セーブ置き換え(競合控え復元・ファイル読み込み・
+ * はじめから・つづきから)の共通入口から呼ばれる畳み処理。
+ * 編成・そうび画面、もちもの(道具の対象選択中)、ステータス画面
+ * (専用装備の付け外し・プレゼント・レベルアップ連続表示)を開いたまま
+ * 置き換わると、置き換え前の画面が残り、番号指定の道具使用が
+ * 置き換え後の仲間へ成立したり、プレゼントが置き換え後の材料を
+ * 消費して置き換え前の個体を育てたり、レベルアップ画面を閉じた
+ * ときに置き換え前の勝利リザルトへ進んだりしていた。
+ * 復元時の再描画(renderPartyRoster)で探索ロックが外れる点も含め、
+ * 画面・選択・試着・保留確認をまとめて畳む。数値・判定・報酬・
+ * 解放条件・セーブ形式は変えない。次に開くときは各入口
+ * (renderPartyRoster / openInventoryModal)が描き直す。
+ */
+function resetPartyEquipStateForSaveRestore(): void {
+  // 捨てる・ボックス送り(カビ警告)の保留確認は、置き換え前の個体を
+  // 掴んだままなので畳む(他の施設の確認は閉じない)。
+  if (typeof closeConfirmDialog === 'function') {
+    closeConfirmDialog('discard-fighter');
+    closeConfirmDialog('fridge-mold-warning');
+  }
+  // ステータス画面は onDone を呼ばずに畳む(レベルアップ連続表示・
+  // 勝利リザルト・一覧再描画へ進まない)。
+  if (denpaStatusCancel) {
+    const cancel = denpaStatusCancel;
+    denpaStatusCancel = null;
+    cancel();
+  }
+  const statusModal = document.getElementById('denpa-status-modal');
+  if (statusModal) statusModal.style.display = 'none';
+  const sigBox = document.getElementById('denpa-signature-box');
+  if (sigBox) { sigBox.style.display = 'none'; sigBox.innerHTML = ''; }
+  document.querySelectorAll<HTMLButtonElement>('.denpa-present-btn')
+    .forEach((b) => { b.onclick = null; });
+  // 編成・そうび画面: 残留ボタンごと消す。開いていた場合は閉じる
+  // ボタンと同じく、開く前のBGMへ戻す。
+  const partyWasOpen = !!partyModal && partyModal.style.display === 'flex';
+  if (partyModal) partyModal.style.display = 'none';
+  const roster = document.getElementById('party-roster');
+  if (roster) roster.innerHTML = '';
+  document.getElementById('party-box')?.classList.remove('equipment-mode');
+  updatePartyScreenTabs(null);
+  const titleEl = document.getElementById('party-modal-title');
+  if (titleEl) titleEl.textContent = 'パーティ編成';
+  const autoEquipBtnEl = document.getElementById('btn-auto-equip');
+  if (autoEquipBtnEl) autoEquipBtnEl.style.display = '';
+  const openBoxBtnEl = document.getElementById('btn-open-box');
+  if (openBoxBtnEl) {
+    openBoxBtnEl.style.display = '';
+    openBoxBtnEl.textContent = '📦 ボックスへ';
+  }
+  // もちもの: 対象選択の残留ボタン(番号指定)ごと消す。
+  closeInventoryModal();
+  const invList = document.getElementById('inventory-list');
+  if (invList) invList.innerHTML = '';
+  // 選択・試着・ロック等のメモリ状態を置き換え前から残さない。
+  // 探索ロックは画面を閉じて残留操作を消したうえで解く
+  // (次に開く入口が島/探索で正しく張り直す)。
+  denpaSelectedFighter = null;
+  partyDetailOpen = false;
+  denpaRosterTab = 'party';
+  denpaRosterPage = 0;
+  equipmentSelectedPart = '頭';
+  equipmentPreviewItemId = null;
+  inventoryListScrollBeforeTarget = 0;
+  explorationPartyLocked = false;
+  if (partyWasOpen && partyBgmBeforeOpen && typeof playBgm === 'function') {
+    playBgm(partyBgmBeforeOpen);
+  }
+  partyBgmBeforeOpen = null;
+}
+window.resetPartyEquipStateForSaveRestore = resetPartyEquipStateForSaveRestore;
 const openInventoryBtn = document.getElementById('btn-open-inventory')!;
 if (openInventoryBtn) openInventoryBtn.addEventListener('click', openInventoryModal);
 const closeInventoryBtn = document.getElementById('btn-inventory-close')!;

@@ -1039,6 +1039,9 @@ function sailStartSalvage(id: string): void {
   sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
 }
 (window as any).sailStartSalvage = sailStartSalvage;
+// 2026/12/26修正(周CO): 場面遷移の掃除(closeAllVisibleOverlays)から
+// 「やめる」と同じ閉じ経路を通せるよう公開する。
+(window as any).sailSalvageClose = sailSalvageClose;
 // 動作確認用: ミニゲームの状態と進行関数への参照 (実機確認・自動確認で使う)
 (window as any).sailSalvageDebug = () => ({ state: sailSalvageState, step: sailSalvageStep, render: sailSalvageRender, holding: sailSalvageHolding });
 

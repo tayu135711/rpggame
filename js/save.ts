@@ -3244,6 +3244,11 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
         try { localStorage.setItem(`${SAVE_KEY}_conflictBackup`, current); } catch (err) { /* noop */ }
       }
       updateSaveMeta();
+      // 2026/12/26修正(周DN点検): 設定を開いたまま読み込むと、新しく残した
+      // 「もうひとつの続き」の入口が出ない/古い要約のままだった。控えを
+      // 書き終えたここで入口も描き直す(競合控え復元では入れ替え側でも
+      // 描き直すため二重でも害はない)。
+      refreshConflictBackupEntry();
       showToast(successMessage);
       if (typeof renderPartyRoster === 'function') renderPartyRoster();
       if (typeof renderBoxRoster === 'function') renderBoxRoster();

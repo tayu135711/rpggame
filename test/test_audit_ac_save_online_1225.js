@@ -86,6 +86,8 @@ function runIn(sandbox, code) {
     console,
     cloudState: { deviceId: 'd', transferred: false, serverAdoptPending: false, dirty: false },
     cloudStatus: 'synced',
+    // 周DN: 置き換え後は通信停止中かどうかで状態表示を分けるため環境に足す
+    cloudCommStopped: false,
     cloudSaveState: () => {},
     cloudSetStatus: (s) => { statuses.push(s); sandbox.cloudStatus = s; },
     cloudScheduleSync: () => {},
@@ -170,7 +172,8 @@ async function displayNameCase(status) {
   check('保留表示名を起動時に送り直す',
     cloud.includes('if (cloudState.pendingDisplayName) void cloudApplyPendingDisplayName();'));
   check('表示名ダイアログは取得失敗時に控えを出す',
-    cloud.includes("cloudOpenDisplayNameDialog(cloudState.displayName || '')"));
+    // 周DN: 送信待ち表示名も控えとして出す形へ更新
+    cloud.includes("cloudOpenDisplayNameDialog(cloudState.displayName || cloudState.pendingDisplayName || '')"));
 
   // ---- 4) ランキング外の文面 ----
   check('ランキング: 上限未満では未掲載として出す',

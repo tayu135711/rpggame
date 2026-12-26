@@ -243,7 +243,7 @@ function sliceFn(src, name) {
     gate.includes("id: 'boss-gate-confirm'"));
   check('会話開始待ちの世代ガードと畳みでの世代進行がある',
     story.includes('dialogueStartGeneration')
-    && (story.match(/dialogueStartGeneration\+\+/g) || []).length >= 2);
+    && (story.match(/dialogueStartGeneration(\+\+| \+= 1)/g) || []).length >= 2);
 }
 
 // ---- 5. 回帰: 既知の判断待ち・確定タイミングを変えていない ----

@@ -70,7 +70,7 @@ let dialogueStartPendingCount: number = 0; // 2026/12/07 追加: 結果画面待
 let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢表示中(選ぶまで会話を送らない。2026/12/07に会話ボックス内表示へ)
 let dialogueChoiceGeneration: number = 0; // 2026/12/26追加(周CW): セーブ置き換えで進める世代。置き換え前の選択肢の残留クリックで onChoose を成立させない
 let dialogueOnChooseGeneration: number = -1; // 2026/12/26追加(周CW): onChoose 付き選択肢を選んだ世代。反応中に置き換わったら終了処理(実行予約)も畳む
-let dialogueStartGeneration: number = 0; // 2026/12/26追加(周DU): 結果画面待ちで開始を遅らせている会話の世代。セーブ置き換えで進め、置き換え前の会話(ボス勝利・導入等)を置き換え後の冒険で開かせない
+let dialogueStartGeneration: number = 0; // 2026/12/26追加(周DW): セーブ置き換えで進める世代。結果画面待ちで開始が遅れている会話が、置き換え後の冒険で開いて旧セリフ・選択肢・終了処理を持ち込まないようにする
 let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
@@ -424,7 +424,13 @@ function preloadDialogueVoices(lines: DialogueLine[]): void {
   if (ids.length > 0) window.preloadTakeoVoices(ids);
 }
 
-function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => void): void {
+function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => void, startGeneration?: number): void {
+  // 2026/12/26修正(周DW): 開始待ちに入った時点の世代を控える。待っている間に
+  // セーブが置き換わったら(世代が進んだら)、置き換え前の会話は開かずに捨てる。
+  // ペア返事の紹介・反応や会話選択肢付きの会話が遅延していた場合、置き換え後の
+  // 冒険で旧セリフが表示されたり、選択肢の onChoose・終了処理が成立したり
+  // していた(報酬側は周CWでガード済みだったが表示と選択は残っていた)。
+  const generation = typeof startGeneration === 'number' ? startGeneration : dialogueStartGeneration;
   if (!lines) {
     if (onComplete) onComplete();
     return;
@@ -446,14 +452,11 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
     // 開始待ちの間は「会話が控えている」状態として数える。待つ側(帰還処理や
     // テストの会話捌き)が「会話なし」と誤判定して先へ進まないようにするため
     dialogueStartPendingCount++;
-    // 2026/12/26修正(周DU): 開始待ちの間にセーブが置き換わったら、
-    // 置き換え前の会話と終了処理(宝箱・クリア・戦闘開始等)を
-    // 置き換え後の冒険で成立させない。数えだけ戻して捨てる。
-    const startGeneration = dialogueStartGeneration;
     setTimeout(() => {
       dialogueStartPendingCount--;
-      if (startGeneration !== dialogueStartGeneration) return;
-      showDialogue(lines, onComplete);
+      // 周DW: 待っている間に冒険が置き換わったら開かない(終了処理も呼ばない)
+      if (generation !== dialogueStartGeneration) return;
+      showDialogue(lines, onComplete, generation);
     }, 300);
     return;
   }
@@ -650,7 +653,9 @@ function closeDialogueChoiceArea(): void {
  * あるため)。選択肢を閉じたあとは通常の会話送りで終わりまで進める。
  */
 function resetDialogueChoiceForSaveRestore(): void {
-  dialogueStartGeneration++; // 周DU: 開始待ちの旧会話も置き換え後に開かせない
+  // 2026/12/26修正(周DW): 結果画面待ちで開始が遅れている会話も畳む。
+  // 世代を進めると、置き換え前の遅延会話は開かずに捨てられる。
+  dialogueStartGeneration += 1;
   // onChoose 付き選択肢を選んだあと反応行の途中で置き換わった場合は、
   // 終了処理に控えた実行予約(魚渡し・ようじ等)が置き換え後の冒険で
   // 成立してしまうため、会話ごと畳む。選択肢表示中・onChoose 無しの
@@ -675,7 +680,7 @@ function resetDialogueChoiceForSaveRestore(): void {
  * 戻し、会話ロックも解く(向きの復帰は各NPC側の待機処理が行う)。
  */
 function closeDialogueForSaveRestore(): void {
-  dialogueStartGeneration++; // 周DU: 開始待ちの旧会話も置き換え後に開かせない
+  dialogueStartGeneration += 1; // 周DW: 開始待ちの会話も一緒に畳む
   dialogueChoiceGeneration += 1;
   dialogueQueue = [];
   dialogueOnComplete = null;

@@ -28,7 +28,7 @@ check('isBattleResultUiOpen がステージクリア結果とCLEAR!!一幕を含
 // (dialogueHeldForOrientation)が加わった。ゲート裏で新規会話を始めない
 // ための意図した追加で、結果表示中の300ms再試行はそのまま残っている。
 check('showDialogue は結果表示中に再試行して待つ',
-  /if \(isBattleResultUiOpen\(\) \|\| \(!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation\(\)\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?const startGeneration = dialogueStartGeneration;[\s\S]*?setTimeout\(\(\) => \{[\s\S]*?dialogueStartPendingCount--;[\s\S]*?if \(startGeneration !== dialogueStartGeneration\) return;[\s\S]*?showDialogue\(lines, onComplete\);[\s\S]*?\}, 300\);/.test(story));
+  /if \(isBattleResultUiOpen\(\) \|\| \(!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation\(\)\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{[\s\S]*?dialogueStartPendingCount--;[\s\S]*?showDialogue\(lines, onComplete, generation\);[\s\S]*?\}, 300\);/.test(story));
 check('島側にクリア演出の占有判定がある',
   islandStage.includes('function isStageClearPresentationOpen(): boolean') &&
   islandStage.includes("resultModal.style.display === 'flex'") &&

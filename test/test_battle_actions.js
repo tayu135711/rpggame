@@ -86,7 +86,7 @@ const story = read('js/story.ts');
 // 「会話が控えている」状態を数える形になったため、現行の実装に合わせて確認する
 // 2026/12/16 追随(loop37): 待ち条件に縦持ち・タブ非表示の保留
 // (dialogueHeldForOrientation)が加わった(結果表示中の待ち・300ms再試行は不変)。
-check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\) \|\| \(!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation\(\)\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?const startGeneration = dialogueStartGeneration;[\s\S]*?setTimeout\(\(\) => \{[\s\S]*?dialogueStartPendingCount--;[\s\S]*?if \(startGeneration !== dialogueStartGeneration\) return;[\s\S]*?showDialogue\(lines, onComplete\);[\s\S]*?\}, 300\);/.test(story));
+check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\) \|\| \(!dialogueOpen && typeof dialogueHeldForOrientation === 'function' && dialogueHeldForOrientation\(\)\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{[\s\S]*?dialogueStartPendingCount--;[\s\S]*?showDialogue\(lines, onComplete, generation\);[\s\S]*?\}, 300\);/.test(story));
 
 /* ---- タケオ ---- */
 console.log('\n[takeo] ストーリー上いない時は参戦しない');

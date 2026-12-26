@@ -116,6 +116,8 @@ function makeWorld(opts = {}) {
     sailPlayAreaBgm() {},
     sailBigLineUntil: 0,
     sailCancelSeaFishing() {},
+    // 2026/12/26追加(周CJ): 戦闘開始時に案内ボタンを隠す呼び出し先スタブ
+    sailUpdatePromptButton() {},
     closeConfirmDialog() {},
     startBattle(e) {
       calls.push({ kind: 'startBattle', overlay: elements['island-overlay'].style.display, flash: elements['encounter-flash'].style.opacity });

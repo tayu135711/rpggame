@@ -1022,6 +1022,7 @@ function sailStartSalvage(id: string): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
   // 2026/12/10 追加(お宝地図): 地図がないお宝は引き上げられない
   if (!def || sailTreasureCollected(id) || !sailTreasureMapOwned(id) || sailSalvageOpen) return;
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive || sailChartOpen) return;
   sailSalvageEls = sailSalvageBuildDom();
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageChestY = 178;
@@ -6518,6 +6519,12 @@ function sailPlayAreaBgm(): void {
 const SAIL_DIALOG_IDS = [
   'sail-land', 'sail-land-locked', 'sail-home',
   'sail-treasure', 'sail-turtle', 'sail-fasttravel',
+  // 2026/12/26追加(周CJ): 航行中に sailing.ts の外で開く確認も同じ。
+  // 中央パネルの脇から航行HUDが押せるため、帰港・海図・直接移動の
+  // 後にも残ると、別の場所からゲート入場・クジラ戦を始められてしまう。
+  // 胃袋案内 (emergency-food-buy 等) は閉じると進行フラグが残るため入れない。
+  'boss-rush-gate', 'infinite-island-gate',
+  'infinite-island-checkpoint', 'field-battle-whale',
 ];
 function sailCloseDialogs(): void {
   if (typeof (window as any).closeConfirmDialog !== 'function') return;
@@ -6762,7 +6769,8 @@ function endSailingMode(restoreHeroToPort: boolean): void {
 
 /** 帰港 (無料・無処理)。確認ダイアログと「港にもどる」ボタンの両方から */
 function sailReturnToPort(): void {
-  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
+  // 2026/12/26追加(周CJ): 引き上げ中は帰らない (画面が島に残る。焦点の残った決定キー対策)
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive || sailSalvageOpen) return;
   // 甲羅の島を歩いている間は、船にもどってから帰る (主人公を置いていかない)
   if (sailTurtleWalkActive) {
     if (typeof showToast === 'function') showToast('桟橋から船にもどってから帰ろう');
@@ -6811,7 +6819,7 @@ function sailMaybeShowNewAreaDialogue(areaId: number): void {
 
 /** 海域間ゲートを通って隣の海域へ出る (無料・無処理) */
 function sailTravelThroughGate(gate: SailGateDef): void {
-  if (!sailingActive || sailTransitioning) return;
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
   // 海図の行き先がこのゲートだったら、くぐった時点で到着として消す
   if (sailChartTarget && sailChartTarget.kind === 'gate'
     && sailChartTarget.areaId === gate.areaId && sailChartTarget.toAreaId === gate.toAreaId) {
@@ -7006,7 +7014,7 @@ function sailResolveSetupFn(port: SailPortDef): any {
    決戦アリーナへ移る。胃袋の門番はステージ入場と同じものを使う。
 --------------------------------------------------------- */
 function sailEnterBossRushGate(): void {
-  if (!sailingActive || sailTransitioning) return;
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
   if (typeof (window as any).isBossRushUnlocked !== 'function' || !(window as any).isBossRushUnlocked()) return;
   if (typeof (window as any).prepareStageEntryDeparture === 'function'
     && !(window as any).prepareStageEntryDeparture()) {
@@ -7036,7 +7044,7 @@ function sailEnterBossRushGate(): void {
  * (出発の準備→暗転→胃袋を1つ使って挑戦開始)。
  */
 function sailEnterInfiniteIsland(startFloor: number): void {
-  if (!sailingActive || sailTransitioning) return;
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
   if (typeof (window as any).isInfiniteIslandUnlocked !== 'function' || !(window as any).isInfiniteIslandUnlocked()) return;
   if (typeof (window as any).prepareStageEntryDeparture === 'function'
     && !(window as any).prepareStageEntryDeparture()) {
@@ -7064,7 +7072,7 @@ function sailEnterInfiniteIsland(startFloor: number): void {
 
 /** 上陸前にステージ情報(選択画面)を開く。発見登録・停泊・修理はここで確定させる。 */
 function sailOpenStageInfoForLanding(port: SailPortDef): void {
-  if (!sailingActive || sailTransitioning) return;
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
   if (!sailIsPortLandable(port.stageNo)) {
     if (typeof showToast === 'function') showToast(`まだ行けない。${sailLockedPortReason(port.stageNo)}`);
     return;
@@ -7097,7 +7105,7 @@ function sailOpenStageInfoForLanding(port: SailPortDef): void {
 (window as any).sailOpenStageInfoForLanding = sailOpenStageInfoForLanding;
 
 function sailLandAtPort(port: SailPortDef): void {
-  if (!sailingActive || sailTransitioning) return;
+  if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
   // 2026/12/07 追加: 上陸の門はここで一元化する (順次解放)。
   // プロンプト経由でも直接移動経由でも、未解放の港には入れない。
   // 発見登録より前に止めるので、未解放の島が発見済みになることもない。
@@ -7471,7 +7479,8 @@ function sailMaybeShowPrompt(): void {
 /** 案内ボタンから確認を開く (明示操作なので「やめる」後でも開ける) */
 function sailOpenPromptFromButton(): void {
   if (sailTurtleWalkActive) { sailTurtleReboard(); return; }
-  if (!sailingActive || sailTransitioning || sailChartOpen) return;
+  // 2026/12/26追加(周CJ): 敵船接触の演出中も案内を開かない (海戦と二重遷移になる)
+  if (!sailingActive || sailTransitioning || sailChartOpen || seaBattlePending || seaBattleActive) return;
   // 2026/12/26修正(周BW): 釣果カットイン表示中は、閉じる決定キーや
   // 焦点の残った案内ボタンから次の釣り・上陸確認を始めない。
   if (sailFishCatchModalOpen()) return;
@@ -7684,7 +7693,7 @@ function sailDisposeObject(obj: any): void {
 
 /** 海上釣りの開始確認 (つりざお/えさが無ければ確認せずトースト案内のみ。迷路の釣りゲートと同じ流儀) */
 function sailRequestSeaFishing(spot: SailFishSpotDef): void {
-  if (!sailingActive || seaFishState !== 'idle') return;
+  if (!sailingActive || seaFishState !== 'idle' || sailTransitioning || seaBattlePending || seaBattleActive || sailChartOpen || sailSalvageOpen) return;
   if (sailFishingRodTier() <= 0) {
     if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
@@ -8678,7 +8687,7 @@ function sailTurtleStateNow(): SailGiantState | null {
  * 係留される。桟橋のそばで「船にもどる」ボタンが出る。
  */
 function sailLandOnTurtle(): void {
-  if (!sailingActive || sailTransitioning || sailTurtleWalkActive) return;
+  if (!sailingActive || sailTransitioning || sailTurtleWalkActive || seaBattlePending || seaBattleActive) return;
   const turtle = sailTurtleStateNow();
   const boat = sailBoat();
   if (!turtle || !boat) return;
@@ -9182,6 +9191,7 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   sailCancelSeaFishing();
   sailCloseDialogs();
   sailPromptTarget = null;
+  sailUpdatePromptButton(null); // 2026/12/26追加(周CJ): 演出中に案内ボタンを残さない
   sailSpeed = 0;
   sailTurnVel = 0;
   sailInputVecX = 0;
@@ -11044,6 +11054,11 @@ function sailChartRevealElapsedMs(prevMs: number, deltaMs: number, held: boolean
 
 function openSeaChart(): void {
   if (!isSailingFeatureOn()) return;
+  // 2026/12/26追加(周CJ): 遷移の暗転中・敵船戦の演出/戦闘中・お宝
+  // 引き上げ中は開かない。暗転は pointer-events:none のため航行HUDが
+  // 押せ、海図が遷移先・戦闘画面の上に残ってしまっていた。
+  if (sailTransitioning || seaBattlePending || seaBattleActive || sailSalvageOpen) return;
+  if (sailFishCatchModalOpen()) return; // 釣果表示中も重ねない (周BWの横展開)
   if (!isSailingUnlocked()) {
     if (typeof showToast === 'function') showToast('船移動は ステージ1をクリアすると 解放されるよ');
     return;
@@ -11111,6 +11126,9 @@ function closeSeaChart(): void {
 }
 
 function sailChartCanvasTap(clientX: number, clientY: number): void {
+  // 2026/12/26追加(周CJ): 直接移動の確認表示中は裏の海図を操作しない
+  // (行き先だけ書き換わって確認文と食い違っていた)
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   const canvas = document.getElementById('sea-chart-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
   const rect = canvas.getBoundingClientRect();
@@ -11442,6 +11460,9 @@ window.addEventListener('touchend', sailPinchEnd, { passive: true });
 window.addEventListener('touchcancel', sailPinchEnd, { passive: true });
 document.addEventListener('keydown', e => {
   if (!sailChartOpen) return;
+  // 2026/12/26追加(周CJ): 確認ダイアログ表示中はそちらのキャンセルを
+  // 先に効かせる (capture で海図だけ閉じると確認が海図なしで残る)
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
     e.preventDefault();
     e.stopPropagation();

@@ -2622,6 +2622,7 @@ function pvpHandleMessage(data: string): void {
     let code = 0;
     try { code = Number(JSON.parse(data).code) || 0; } catch { /* コード不明でも拒否として扱う */ }
     pvpClearTimeout();
+    pvpStopPing(); // 周DF: close側は同一性チェックで戻るため、ここで止める
     if (pvpSocket) {
       const socket = pvpSocket;
       pvpSocket = null;
@@ -2815,10 +2816,13 @@ function pvpConnect(rawCode: string): void {
     pvpSetStatus('接続エラーです。接続先とネットワークを確認してください。');
   });
   socket.addEventListener('close', (event) => {
+    // 2026/12/26修正(周DF): 同一性チェックを先に行う。従来は古い接続の
+    // closeでもping停止・タイムアウト消去が走り、部屋を閉じてすぐ別の
+    // 部屋へ入ると新しい部屋のping/タイムアウトが止まっていた。
+    if (pvpSocket !== socket) return;
     pvpStopPing();
     pvpClearTimeout();
-    if (pvpSocket === socket) pvpSocket = null;
-    else return;
+    pvpSocket = null;
     if (pvpFinished) return;
     // 2026/12/05 修正 (対戦監査): 「left」を伴わずソケットだけ切れた場合 (サーバー障害など)、
     // 以前はステータス表示だけで対戦画面が残り続け、試合が宙に浮いていた。
@@ -2935,6 +2939,19 @@ function pvpClose(): void {
   if (pvpOverlay) pvpOverlay.hidden = true;
   pvpSocket = null;
 }
+
+/**
+ * 2026/12/26修正(周DF): セーブ置き換えで部屋コード対戦の状態も畳む。
+ * 対戦中は周CXの戦闘畳みがリタイア決着させるが、部屋待機(接続済み・
+ * パーティ交換済み)と結果画面は battleState が無く素通りしていた。
+ * 残すと置き換え前の編成で対戦が始まったり、結果画面が置き換え後の
+ * 冒険の上に残ったりしていた。通常の閉じ処理(pvpClose)で接続・
+ * タイマー・画面・編成を片付ける。
+ */
+function resetPvpRoomStateForSaveRestore(): void {
+  pvpClose();
+}
+(window as any).resetPvpRoomStateForSaveRestore = resetPvpRoomStateForSaveRestore;
 
 function initOnlineRoom(): void {
   document.getElementById('btn-open-pvp')?.addEventListener('click', pvpOpen);

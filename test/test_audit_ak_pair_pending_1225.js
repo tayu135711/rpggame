@@ -99,6 +99,9 @@ function makeWorld(saved) {
     const getAllFighters = () => window.party;
     const updatePartyPanel = () => {};
     const pairRewardClaimInFlight = new Set();
+    let pairReplyGeneration = 0; // 周CW: 置き換え世代(このテストでは置き換えなし)
+    let pairDialogueActive = false;
+    let pairActiveDialogueGeneration = 0;
     ${parts.map(clean).join('\n')}
     return { choosePairReply, claimPairPendingReward, getPairPendingOptionIndex };
   `;
@@ -181,7 +184,9 @@ check('未受け取りがあれば反応を再開する行を返す',
   maze.includes('さっきの へんじの つづきだよ')
   && maze.includes('pendingOpt.reaction'));
 check('再開した会話の終わりに報酬を受け取る',
-  /const onComplete = \(\) => \{\s*\n\s*if \(getPairPendingOptionIndex/.test(maze)
+  // 周CW: 終了処理は handlePairDialogueComplete へ集約(世代照合付き)
+  maze.includes('handlePairDialogueComplete(stageNo, pairIdx, def, pairActiveDialogueGeneration)')
+  && /function handlePairDialogueComplete[\s\S]{0,600}getPairPendingOptionIndex/.test(maze)
   && maze.includes('claimPairPendingReward(stageNo, pairIdx, def);'));
 {
   const healAt = maze.indexOf('healPartyByPct(0.04);');

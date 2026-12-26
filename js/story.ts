@@ -68,6 +68,8 @@ let dialogueOnComplete: (() => void) | null = null;
 let dialogueOpen: boolean = false;
 let dialogueStartPendingCount: number = 0; // 2026/12/07 追加: 結果画面待ちで開始を遅らせている会話の数(「会話なし」と誤判定させないため)
 let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢表示中(選ぶまで会話を送らない。2026/12/07に会話ボックス内表示へ)
+let dialogueChoiceGeneration: number = 0; // 2026/12/26追加(周CW): セーブ置き換えで進める世代。置き換え前の選択肢の残留クリックで onChoose を成立させない
+let dialogueOnChooseGeneration: number = -1; // 2026/12/26追加(周CW): onChoose 付き選択肢を選んだ世代。反応中に置き換わったら終了処理(実行予約)も畳む
 let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
@@ -544,6 +546,7 @@ function advanceDialogue(): void {
     dialogueSpeakerModel = null;
     (window as any).dialogueSpeakerModel = null;
     hideTakeoTutorialCursor();
+    dialogueOnChooseGeneration = -1; // 周CW: 通常終了で実行予約の控えを消す
     const cb = dialogueOnComplete;
     dialogueOnComplete = null;
     if (cb) cb();
@@ -630,6 +633,61 @@ function closeDialogueChoiceArea(): void {
 }
 
 /**
+ * 2026/12/26修正(周CW): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、表示中の会話選択肢だけを畳む。開いたまま復元すると、
+ * 置き換え前の選択肢の onChoose(ようじの実行予約など)が置き換え後の
+ * 冒険で成立していた。会話の残りの行と終了処理は畳まない(トレーナー
+ * 勝利会話の終了処理=戦闘終了のように、場面の後片付けを担うものが
+ * あるため)。選択肢を閉じたあとは通常の会話送りで終わりまで進める。
+ */
+function resetDialogueChoiceForSaveRestore(): void {
+  // onChoose 付き選択肢を選んだあと反応行の途中で置き換わった場合は、
+  // 終了処理に控えた実行予約(魚渡し・ようじ等)が置き換え後の冒険で
+  // 成立してしまうため、会話ごと畳む。選択肢表示中・onChoose 無しの
+  // 会話は従来どおり残りの行と終了処理を残す(場面の後片付けのため)。
+  if (dialogueOpen && dialogueOnChooseGeneration === dialogueChoiceGeneration) {
+    dialogueOnChooseGeneration = -1;
+    closeDialogueForSaveRestore();
+    return;
+  }
+  dialogueChoiceGeneration += 1;
+  if (!dialogueChoiceOpen) return;
+  closeDialogueChoiceArea();
+  dialogueChoiceOpen = false;
+  (window as any).dialogueChoiceOpen = false;
+}
+(window as any).resetDialogueChoiceForSaveRestore = resetDialogueChoiceForSaveRestore;
+
+/**
+ * 2026/12/26修正(周CW): 会話そのものを終了処理なしで閉じる。ペア返事の
+ * ように、終了処理が報酬付与・選択肢表示を担う会話を、セーブ置き換え
+ * 時に置き換え後の冒険へ持ち込まないための畳み。話者の姿勢は待機へ
+ * 戻し、会話ロックも解く(向きの復帰は各NPC側の待機処理が行う)。
+ */
+function closeDialogueForSaveRestore(): void {
+  dialogueChoiceGeneration += 1;
+  dialogueQueue = [];
+  dialogueOnComplete = null;
+  stopDialogueTyping();
+  closeDialogueChoiceArea();
+  dialogueChoiceOpen = false;
+  (window as any).dialogueChoiceOpen = false;
+  dialogueCurrentVoiceId = '';
+  if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
+  stopDialogueSpeech();
+  if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
+  if (typeof window.repositionToast === 'function') window.repositionToast();
+  dialogueOpen = false;
+  document.body.classList.remove('dialogue-active');
+  window.dialogueOpen = false;
+  restoreDialogueSpeakerPose(dialogueSpeakerModel);
+  dialogueSpeakerModel = null;
+  (window as any).dialogueSpeakerModel = null;
+  hideTakeoTutorialCursor();
+}
+(window as any).closeDialogueForSaveRestore = closeDialogueForSaveRestore;
+
+/**
  * 会話の途中で選択肢を出す (2026/12/05 追加: 会話選択肢パイロット)。
  * 2026/12/07 変更(実機指摘): 中央のクイズモーダル流用をやめ、会話ボックス内の
  * #dialogue-choice-area に出す。直前のセリフを読み切った状態で見せたまま、その下に
@@ -690,6 +748,7 @@ function openDialogueChoice(line: any): void {
   if (indicatorEl) indicatorEl.style.display = 'none';
   optsEl.innerHTML = '';
   let resolved = false;
+  const choiceGeneration = dialogueChoiceGeneration;
   options.forEach((opt: any, i: number) => {
     const btn = document.createElement('button');
     btn.className = 'btn dialogue-choice-btn';
@@ -699,11 +758,17 @@ function openDialogueChoice(line: any): void {
       // ボックス側のクリック送りへ伝播させない(反応行を飛ばさないため)
       e.stopPropagation();
       if (resolved) return;
+      // 2026/12/26修正(周CW): セーブ置き換えで畳んだ選択肢の残留
+      // クリックでは、置き換え前の onChoose・反応行を持ち込まない
+      if (choiceGeneration !== dialogueChoiceGeneration) return;
       resolved = true;
       closeDialogueChoiceArea();
       dialogueChoiceOpen = false;
       (window as any).dialogueChoiceOpen = false;
       // 効果フック(中段階の小さな結果)は、失敗しても会話の進行を止めない
+      // 2026/12/26追加(周CW): 実行予約型 onChoose の反応中にセーブが
+      // 置き換わったら終了処理も畳めるよう、選んだ世代を控える
+      if (typeof opt.onChoose === 'function') dialogueOnChooseGeneration = dialogueChoiceGeneration;
       try { if (typeof opt.onChoose === 'function') opt.onChoose(); } catch (_) { /* noop */ }
       const insertLines = (Array.isArray(opt.lines) ? opt.lines : [])
         .filter((l: DialogueLine) => !isDialogueChoiceLine(l));

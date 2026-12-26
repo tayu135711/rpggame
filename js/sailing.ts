@@ -7895,6 +7895,20 @@ function sailCancelSeaFishing(): void {
   sailResetSeaFishingCameraFocus();
 }
 
+/**
+ * 2026/12/26修正(周CZ): セーブ置き換えで冒険が替わったら海釣りも畳む。
+ * 航行中は島メニューが隠れるため設定からの復元には現状到達しにくいが、
+ * 入口が増えても置き換え前のアタリ・釣果演出・レシピ通知が置き換え後の
+ * 冒険で成立しないよう、島釣りと同じ系統で防御する。レシピ通知の
+ * 待ち行列は島側のリセットが先に捨てるため、ここでの中断が通知を
+ * 出すことはない。クールダウンも置き換え前のものを持ち越さない。
+ */
+function resetSeaFishingForSaveRestore(): void {
+  sailCancelSeaFishing();
+  seaFishCooldownUntil = 0;
+}
+(window as any).resetSeaFishingForSaveRestore = resetSeaFishingForSaveRestore;
+
 /* ---------------------------------------------------------
    漂流物 (触れると拾える)
 --------------------------------------------------------- */

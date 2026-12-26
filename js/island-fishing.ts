@@ -674,6 +674,12 @@ let lastFishingDoubleCatch: { name: string; sizeCm: number } | null = null;
  * 通知と待機プロンプトが表示されていた。通知は結果ダイアログを閉じた後にまとめて出す。
  */
 let pendingFishRecipeNotices: Array<{ name: string; sizeCm: number }> = [];
+/**
+ * 2026/12/26追加(周CZ): セーブ置き換えで釣りを畳んだ世代。釣果カットインの
+ * 閉じ処理・あわせリングの結果・鮮度案内の遅延トーストが、置き換え後の
+ * 冒険へレシピ習得・決着・完了処理を持ち込まないよう照合する。
+ */
+let fishingStateGeneration = 0;
 function queueFishRecipeNotice(name: string, sizeCm: number): void {
   pendingFishRecipeNotices.push({ name, sizeCm });
 }
@@ -866,6 +872,7 @@ window.isRareFish = isRareFish;
  * 「つづける」ボタンを押すまで残る (2026/12/13 実機指摘で自動で消すのをやめた)。
  */
 function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose?: () => void): void {
+  const cutinGeneration = fishingStateGeneration;
   const modal = document.getElementById('fish-catch-modal');
   if (!modal) {
     showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}匹</span>`);
@@ -923,6 +930,13 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose
   const doClose = () => {
     if (closed) return;
     closed = true;
+    // 2026/12/26修正(周CZ): 表示中にセーブが置き換わっていたら、共有の
+    // カットイン要素には触らず(新しい冒険で釣り直している最中かもしれない)、
+    // 自分のリスナーだけ片付けて通知・完了処理を持ち込まない
+    if (cutinGeneration !== fishingStateGeneration) {
+      if (closeBtn) closeBtn.removeEventListener('click', doClose);
+      return;
+    }
     modal.style.display = 'none';
     if (closeBtn) closeBtn.removeEventListener('click', doClose);
     // 2026/12/09 修正(実機動画の順序バグ): 結果ダイアログを閉じてから
@@ -1829,7 +1843,11 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
   }, FISH_JUMP_MS, true); // 桟橋に着地した瞬間からピチピチ(メニュー・縦持ち中は繰り延べ)
 
   scheduleFishingHeldTimeout(() => {
-    if (animationGeneration !== fishingAnimGeneration || !islandOverlayOpen || fishingReel?.fish !== fish) {
+    // 2026/12/26修正(周CZ): 世代が変わっていたら中断・セーブ置き換え側で
+    // 通知の扱いが済んでいる。ここで出すと、置き換え後の冒険で釣り直した
+    // 新しい通知行列まで結果表示より先に出してしまうため触らない
+    if (animationGeneration !== fishingAnimGeneration) return;
+    if (!islandOverlayOpen || fishingReel?.fish !== fish) {
       // 2026/12/09 修正: 演出が中断されたら、結果表示の代わりに通知だけ出して状態を戻す
       fishCatchPresentationOpen = false;
       flushFishRecipeNotices();
@@ -2206,6 +2224,44 @@ function cancelFishing(): void {
   cancelFishingAnims();
 }
 
+/**
+ * 2026/12/26修正(周CZ): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前の釣りを畳む。待ち・釣果演出中に島メニュー
+ * から設定を開いて復元すると、アタリや結果表示が置き換え後の冒険で
+ * 成立し、その冒険でえさ・竿を持っていなくても釣果・レシピ習得が
+ * 付いていた。レシピ通知は出さずに捨て(魚自体は置き換え前のセーブに
+ * 入庫・保存済み)、世代を進めてカットインの閉じ処理・リングの結果・
+ * 鮮度案内の遅延トーストも無効化する。竿の収納包絡・カメラの戻り・
+ * 主人公の向きは通常の中断と同じく idle 側の更新が待機へ戻す。
+ * 竿ゲート・重み・倍率・上限・セーブ形式は変えない。
+ */
+function resetFishingStateForSaveRestore(): void {
+  fishingStateGeneration += 1;
+  pendingFishRecipeNotices = [];
+  lastFishingDoubleCatch = null;
+  fishCatchPresentationOpen = false;
+  lastCastPremiumBait = false;
+  fishingCooldownUntil = 0;
+  const cutin = document.getElementById('fish-catch-modal');
+  if (cutin) cutin.style.display = 'none';
+  const ringModal = document.getElementById('fishing-ring-modal');
+  if (ringModal) ringModal.style.display = 'none';
+  disposeFishingRing();
+  // 通知行列と演出フラグを先に落としてあるため、中断側の
+  // cancelFishingAnims が置き換え前の通知を出すことはない
+  cancelFishing();
+  // cancelFishing が idle で早期終了した場合も含め、残りを確実に落とす
+  clearFishingBiteTimer();
+  fishingState = 'idle';
+  window.fishingState = fishingState;
+  fishingCast = null;
+  fishingReel = null;
+  fishingFaceTurn = null;
+  fishingBobber.visible = false;
+  fishingLine.visible = false;
+}
+window.resetFishingStateForSaveRestore = resetFishingStateForSaveRestore;
+
 // アタリを待つタイマー(2026/11/27 追加)。中断・投げ直しのときに必ず消せるように、番号を持っておく
 let fishingBiteTimer: { cancel: () => void } | null = null;
 function clearFishingBiteTimer(): void {
@@ -2342,6 +2398,7 @@ function triggerFishingBite(rod: any) {
  * リングのパラメータ(レア魚ほど狭く・速く・短い)になる。渡さなければロッドの基本値。
  */
 function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catchInfo?: { name: string; sizeCm: number } | null) {
+  const ringGeneration = fishingStateGeneration;
   const modal   = document.getElementById('fishing-ring-modal')!;
   const promptEl = document.getElementById('fishing-ring-prompt')!;
   const wrapEl   = document.getElementById('fishing-ring-wrap')!;
@@ -2394,8 +2451,12 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
     },
     onResult: (success: boolean) => {
       if (fishingRingHitTimer !== null) { fishingRingHitTimer.cancel(); fishingRingHitTimer = null; }
-      modal.style.display = 'none';
       if (fishingRingCtrl === ring) fishingRingCtrl = null;
+      // 2026/12/26修正(周CZ): あわせ中にセーブが置き換わっていたら、
+      // 置き換え前の決着で置き換え後の冒険へ釣果を持ち込まない。
+      // 共有のリング要素にも触らない(新しい冒険で釣り直している最中かもしれない)
+      if (ringGeneration !== fishingStateGeneration) return;
+      modal.style.display = 'none';
       onResult(success);
     },
   });
@@ -2474,7 +2535,11 @@ window.discardSpoiledFishAndRefresh = discardSpoiledFishAndRefresh;
 function showFishSpoilHintOnce(): void {
   if (typeof storyFlags === 'undefined' || storyFlags.seenFishSpoilHint) return;
   storyFlags.seenFishSpoilHint = true;
+  const hintGeneration = fishingStateGeneration;
   scheduleFishingHeldTimeout(() => {
+    // 2026/12/26修正(周CZ): 遅延の間にセーブが置き換わっていたら、
+    // 置き換え前の案内を置き換え後の冒険へ出さない
+    if (hintGeneration !== fishingStateGeneration) return;
     // 釣り直後に出航・戦闘・別画面へ移った場合、古い島専用案内を
     // その画面へ持ち込まない。フラグは保存済みなので、表示を見逃しても再発しない。
     if (!islandOverlayOpen) return;

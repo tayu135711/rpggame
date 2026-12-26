@@ -88,7 +88,11 @@ check('掲示板クイズは3択(正解+間違い2つ。専用選択肢がある
 check('掲示板クイズの選択肢は8件の正解の中からのみ組む', villageSrc.includes('VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx)'));
 check('掲示板クイズの答え合わせで豆知識の本文を出す', villageSrc.includes('quizContentHtml(tip)'));
 check('掲示板クイズは回廊のクイズモーダルを流用する', villageSrc.includes("document.getElementById('shrine-quiz-modal')"));
-check('掲示板を読むと会話のあとに栄養クイズが開く', villageSrc.includes("]), () => { if (typeof vtOpenBoardNutritionQuiz === 'function') vtOpenBoardNutritionQuiz(); });"));
+// 周DG: 会話中にセーブが置き換わったらクイズを開かない照合つきで、
+// 同じ冒険のままなら会話のあとに栄養クイズが開く
+check('掲示板を読むと会話のあとに栄養クイズが開く',
+  villageSrc.includes('storyFlags !== boardStoryFlags')
+  && villageSrc.includes("if (typeof vtOpenBoardNutritionQuiz === 'function') vtOpenBoardNutritionQuiz();"));
 check('掲示板の会話の中に豆知識の文章表示はもう無い(残る vtNextBoardTip は定義とおまつりの掲示板だけ)',
   (villageSrc.match(/vtNextBoardTip/g) || []).length === 2, `出現=${(villageSrc.match(/vtNextBoardTip/g) || []).length}回`);
 check('村人の会話は今まで通り文章のまま', villageSrc.includes("return `そうそう、${tip}`;"));

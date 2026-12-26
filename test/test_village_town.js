@@ -663,8 +663,11 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
     }
 
     // ---- 村を巡って材料を集める収穫祭イベント ----
+    // 周DG: 材料かごは解放済みの村でのみ集められる(セーブ置き換え境界)。
+    // 実プレイではステージ5・6の村へ入る時点で解放済みのため、ここでもそろえる
     ev(`openedChestIds.clear();
         openedChestIds.add('stage-cleared:1');
+        STAGES.forEach(st => { if (st.no === 5 || st.no === 6) st.unlocked = true; });
         window.showDialogue = function () {};
         showDialogue = window.showDialogue;
         window.showToast = function () {};

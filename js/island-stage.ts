@@ -3660,7 +3660,9 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const stageArtEl = document.getElementById('stage-preview-art');
   if (stageArtEl) stageArtEl.style.display = 'none';
   const enemiesHeadingEl = document.getElementById('stage-preview-enemies-heading-text');
-  if (enemiesHeadingEl) enemiesHeadingEl.textContent = stageNo === 106 ? '調査イベント' : 'このステージに出現';
+  // 2026/12/26修正(周DO): 未解放106だけ見出しが「調査イベント」で、
+  // カード・詳細の「？？？」と食い違い内容の種類が漏れていた。
+  if (enemiesHeadingEl) enemiesHeadingEl.textContent = unlocked && stageNo === 106 ? '調査イベント' : 'このステージに出現';
   // 2026/12/25修正(周Y未解放漏れ): 未解放の詳細説明に目的文を出すと、
   // カードの「？？？」と食い違い、ボス名(船長・大佐・元帥・番人・
   // あおカニ大王)まで読めてしまっていた。メイン詳細と同じく、

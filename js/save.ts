@@ -3071,6 +3071,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
         (window as any).resetIslandDiscoveryForSaveRestore();
       }
+      // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
+      // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
+      // 報酬・経験値・捕獲が付いていた。
+      if (typeof (window as any).resetBattleStateForSaveRestore === 'function') {
+        (window as any).resetBattleStateForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

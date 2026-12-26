@@ -97,7 +97,8 @@ check('ショップクイズは答える直前に日付の繰り越しを反映�
   shopAnswerIdx > 0 && shop.slice(shopAnswerIdx - 500, shopAnswerIdx).includes('getRemainingQuizAttempts();'));
 const chatAnswerIdx = shop.indexOf('dailyQuizCount++;', shopAnswerIdx + 10);
 check('会話内クイズも答える直前に日付の繰り越しを反映する(回帰)',
-  chatAnswerIdx > 0 && shop.slice(chatAnswerIdx - 500, chatAnswerIdx).includes('getRemainingQuizAttempts();'));
+  // 周CK: 残り0判定の条件式の中で繰り越しを反映する形になった
+  chatAnswerIdx > 0 && shop.slice(chatAnswerIdx - 700, chatAnswerIdx).includes('getRemainingQuizAttempts()'));
 check('1日3回・報酬は変えない',
   shop.includes('const QUIZ_DAILY_LIMIT = 3;')
   && shop.includes('const coinReward = 15;'));

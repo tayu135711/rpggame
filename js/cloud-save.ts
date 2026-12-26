@@ -275,8 +275,21 @@ let cloudDeleteInFlight = false;
  * どれか1つが実行中なら、他のセーブ操作は理由を出して止める。
  */
 function cloudSaveOperationBusy(): boolean {
+  // 2026/12/26 修正(周CL点検): 周BLの4操作以外にも、セーブや端末登録を
+  // 置き換える進行中処理がある。この端末の続きで保存(上書き)・競合の
+  // 自動解決・引き継ぎ取り込み再試行・登録/確定の再開(再読み込み後に
+  // 自動で走る)・端末再登録・取り込み検証・前の続き一覧読み込みの最中に
+  // 発行/引き継ぎ/削除/復元を重ねると、置き換わる前の続きを指すコードの
+  // 発行や、削除したはずの登録の復活、古い端末向け応答による新しい
+  // 端末への「引き継ぎ済み」誤判定が起きていた。どれか実行中なら止める。
+  // (各処理の内部から呼ぶ同期・取り込み・上書きはこの判定を通らないため
+  //  自分自身で止まることはない)
   return !!(cloudRedeemInFlight || cloudIssueInFlight
-    || cloudGenerationRestoreInFlight || cloudDeleteInFlight);
+    || cloudGenerationRestoreInFlight || cloudDeleteInFlight
+    || cloudForceOverwriteInFlight || cloudConflictResolving
+    || cloudRedeemAdoptInFlight || cloudBootstrapInFlight
+    || cloudConfirmInFlight || cloudInvalidDeviceRecoveryInFlight
+    || cloudServerAdoptVerifyInFlight || cloudGenerationsInFlight);
 }
 function cloudGuardSaveOperation(): boolean {
   if (!cloudSaveOperationBusy()) return false;
@@ -516,6 +529,11 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
     return;
   }
   cloudSyncInFlight = true;
+  // 2026/12/26 修正(周CL点検): 送信中に削除・引き継ぎで端末が変わった場合、
+  // 旧端末向けの応答(401 invalid_device等)を今の状態へ反映しない。
+  // 反映すると削除した登録を再登録して削除を取り消したり、新しい端末へ
+  // 「引き継ぎ済み」を立てて同期を止めたりしていた。
+  const syncDeviceId = cloudState.deviceId;
   cloudSetStatus('syncing');
   // 実質差が無い競合で revision を合わせ直した場合は、その場で1回だけ送り直す
   // (予約だけだと上書き処理の成否判定が古い状態を見てしまうため)
@@ -528,7 +546,8 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
       saveSchemaVersion: cloudSaveSchemaVersion(saveData),
       clientVersion: CLOUD_CLIENT_VERSION,
       idempotencyKey,
-    }, cloudState.deviceId);
+    }, syncDeviceId);
+    if (cloudState.deviceId !== syncDeviceId) return;
     if (result.status === 200) {
       cloudLastErrorReason = '';
       cloudClearConflictRestorePending();
@@ -551,7 +570,8 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetr
       // 失われた場合、自分のセーブ同士の競合になる。クラウド側の内容が今回の
       // 送信内容と同一なら、競合ではなく同期済みとして扱う。
       try {
-        const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+        const current = await cloudApi('GET', '/api/v1/saves/me', undefined, syncDeviceId);
+        if (cloudState.deviceId !== syncDeviceId) return;
         if (current.status === 200 && current.body.saveData === saveData) {
           cloudClearConflictRestorePending();
           cloudLastSyncedSaveData = saveData;
@@ -2991,8 +3011,12 @@ async function cloudSaveDisplayName(name: string): Promise<CloudDisplayNameResul
     return 'invalid';
   }
   if (!cloudState.deviceId) return 'failed';
+  // 2026/12/26 修正(周CL点検): 送信中に削除・引き継ぎで端末が変わったら、
+  // 旧端末へ保存できた名前を今の端末の表示名として残さない。
+  const nameDeviceId = cloudState.deviceId;
   try {
-    const result = await cloudApi('PUT', '/api/v1/players/me/display-name', { displayName: name }, cloudState.deviceId);
+    const result = await cloudApi('PUT', '/api/v1/players/me/display-name', { displayName: name }, nameDeviceId);
+    if (cloudState.deviceId !== nameDeviceId) return 'failed';
     if (result.status === 200) {
       cloudState.displayName = name;
       if (cloudState.pendingDisplayName === name) cloudState.pendingDisplayName = '';
@@ -3108,6 +3132,10 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
   // 終わったことにしないよう世代番号で見分ける。
   if (cloudGenerationsInFlight && document.getElementById('cloud-generations-dialog')) return;
   cloudGenerationsInFlight = true;
+  // 2026/12/26 修正(周CL点検): 読み込み中に端末が変わっていたら、旧端末向け
+  // 応答を反映しない(401 device_transferred で新しい端末へ「引き継ぎ済み」
+  // を立てて同期を止めていた)。
+  const generationsDeviceId = cloudState.deviceId;
   const token = ++cloudGenerationsToken;
   const modal = cloudBuildModal('前の続きに戻す');
   modal.body.id = 'cloud-generations-dialog';
@@ -3127,11 +3155,13 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
   try {
     // 未保存分があると今の続きが残らないまま戻してしまうため、先に保存し終える
     if (cloudState.dirty) await cloudSyncNow(true);
+    if (cloudState.deviceId !== generationsDeviceId) return;
     if (cloudState.dirty) {
       listEl.textContent = '今の続きをまだ保存できていません。通信を確認して、もう一度試してください。';
       return;
     }
-    const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    const current = await cloudApi('GET', '/api/v1/saves/me', undefined, generationsDeviceId);
+    if (cloudState.deviceId !== generationsDeviceId) return;
     if (cloudHandleDeviceGone(current)) { modal.remove(); return; }
     if (current.status === 404) {
       listEl.textContent = '戻せる前の続きはまだありません。遊んで保存されると、自動で残ります。';
@@ -3143,7 +3173,8 @@ async function cloudOpenGenerationsDialog(): Promise<void> {
     }
     const currentRevision = Number(current.body.revision) || 0;
     const currentChecksum = typeof current.body.checksum === 'string' ? current.body.checksum : '';
-    const result = await cloudApi('GET', '/api/v1/saves/me/generations', undefined, cloudState.deviceId);
+    const result = await cloudApi('GET', '/api/v1/saves/me/generations', undefined, generationsDeviceId);
+    if (cloudState.deviceId !== generationsDeviceId) return;
     if (cloudHandleDeviceGone(result)) { modal.remove(); return; }
     if (result.status !== 200 || !result.body || !Array.isArray(result.body.generations)) {
       listEl.textContent = result.status === 429
@@ -3437,7 +3468,10 @@ function cloudRenderSettings(): void {
 function cloudRefreshDisplayName(): void {
   const nameEl = document.getElementById('cloud-display-name');
   if (!nameEl || !cloudState.deviceId || cloudCommStopped) return;
-  void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
+  const refreshDeviceId = cloudState.deviceId;
+  void cloudApi('GET', '/api/v1/players/me', undefined, refreshDeviceId).then((result) => {
+    // 周CL: 取得中に端末が変わっていたら旧端末の表示名を反映しない
+    if (cloudState.deviceId !== refreshDeviceId) return;
     if (result.status === 200) {
       cloudState.displayName = result.body.displayName || '';
       cloudSaveState(cloudState);
@@ -3454,6 +3488,8 @@ function cloudWireSettingsButtons(): void {
   cloudSettingsWired = true;
   const startBtn = document.getElementById('btn-cloud-start');
   if (startBtn) startBtn.addEventListener('click', () => {
+    // 周CL: 登録/確定の再開など処理中に設定案内を重ねて開かない
+    if (cloudGuardSaveOperation()) return;
     if (cloudState.deviceId || cloudState.transferred) return;
     cloudShowSetupDialog(!cloudLocalSaveData());
   });
@@ -3557,6 +3593,12 @@ async function cloudDeleteAccount(): Promise<void> {
       };
       cloudSaveState(cloudState);
       cloudClearConflictRestorePending();
+      // 2026/12/26 修正(周CL点検): 削除前の競合待ち・同期済み控え・恒久失敗
+      // 控えを残すと、再登録後の同期が競合待ちで止まったり、同じ内容の
+      // セーブが「同期済み」扱いで送られなかったりしていた。
+      cloudConflictPending = false;
+      cloudLastSyncedSaveData = null;
+      cloudPermanentFailSaveData = null;
       cloudSetStatus('local');
       cloudRenderSettings();
       showToast('保存されたデータを 削除しました');

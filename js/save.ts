@@ -3150,6 +3150,7 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       }
       if (typeof (window as any).sailHideFirstDepartGuide === 'function') {
         (window as any).sailHideFirstDepartGuide();
+      }
       // 2026/12/26修正(周DA): 置き換え前の宝箱(付与待ち・金箱発表・
       // ショーケース・ポップアップ・喜びモーション)と隠し部屋クイズも
       // 畳む。開封直後に島へ戻って設定を開くと付与タイマーが保留された

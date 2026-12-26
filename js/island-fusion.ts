@@ -308,8 +308,16 @@ function pickFusionResultType() {
   return ENEMY_TYPES[chosenIdx]!;
 }
 
+// 2026/12/26修正(周CK): 食材合成屋が開いている間だけ合成を成立させる
+// (ダイヤ購入・ジャンケンの周AZガードと同系統。閉店後に残ったボタンや
+// 焦点から確認だけが開いて仲間2体とコインが消費されないようにする)。
+function isFusionShopOpen(): boolean {
+  return fusionShopUiReady && fusionShopScreenEl.style.display === 'block';
+}
+
 function executeFusion() {
   if (!fusionShopUiReady) return;
+  if (typeof isFusionShopOpen === 'function' && !isFusionShopOpen()) return;
   const resultEl = document.getElementById('fusion-shop-result')!;
 
   if (!fusionSelectedA || !fusionSelectedB) {
@@ -340,8 +348,12 @@ function executeFusion() {
     && !f.isSweetPotatoAlly && !f.isDrawnAlly;
   if (fusionSelectedA !== fighterA || fusionSelectedB !== fighterB || fighterA === fighterB
       || coins < FUSION_COST_COINS || !stillEligible(fighterA) || !stillEligible(fighterB)) {
-    if (resultEl) resultEl.textContent = '選択が変わったので、もう一度えらんでね！';
+    // 2026/12/26修正(周CK): 先に再描画してから新しい結果欄へ出す。
+    // 以前は古い結果欄へ書いてから一覧を作り直していたため、案内が
+    // その場で消えて何も起きなかったように見えていた(消費は起きていない)。
     renderFusionShopList();
+    const freshResultEl = document.getElementById('fusion-shop-result');
+    if (freshResultEl) freshResultEl.textContent = '選択が変わったので、もう一度えらんでね！';
     return;
   }
   // 2026/12/25修正(周AY): 結果の構築(種族抽選・ステータス計算)が終わる前に
@@ -607,6 +619,30 @@ function finalizeFusionResult(
 
   if (typeof saveGame === 'function') saveGame(false);
 }
+
+// 2026/12/26修正(周CK): 合成演出モーダル表示中はキーボード焦点をモーダル内に
+// 閉じる(豆知識クイズの周AZ焦点閉じ込めと同系統)。以前はTabでモーダル裏の
+// 「お店を出る」等へ焦点が抜け、演出の途中で閉店して結果モーダルだけが島に
+// 残ったり、確定処理が店の外で走ったりできた。マウスは全面モーダルで元々
+// 塞がっている。決定キーは焦点の「とじる」だけを実行する。
+window.addEventListener('keydown', (e: KeyboardEvent) => {
+  const modal = document.getElementById('fusion-reveal-modal');
+  if (!modal || !modal.classList.contains('show')) return;
+  const closeBtn = document.getElementById('btn-fusion-reveal-close') as HTMLButtonElement | null;
+  if (!closeBtn) return;
+  const key = e.key.toLowerCase();
+  if (key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright' || key === 'tab') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeBtn.focus();
+    return;
+  }
+  if (['z', 'enter', ' '].includes(key)) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (document.activeElement === closeBtn) closeBtn.click();
+  }
+});
 
 function openFusionShop() {
   if (!fusionShopUiReady) return;

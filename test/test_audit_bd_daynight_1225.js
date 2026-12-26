@@ -152,8 +152,9 @@ console.log('[5] 会話クイズの日付跨ぎ');
   const onChooseAt = shopSrc.indexOf('onChoose: () => {');
   const slice = shopSrc.slice(onChooseAt, onChooseAt + 700);
   check('答える前に日付の繰り越しを反映する',
-    slice.indexOf('getRemainingQuizAttempts();') >= 0
-    && slice.indexOf('getRemainingQuizAttempts();') < slice.indexOf('dailyQuizCount++;'));
+    // 周CK: 残り0判定の条件式の中で繰り越しを反映する形になった
+    slice.indexOf('getRemainingQuizAttempts()') >= 0
+    && slice.indexOf('getRemainingQuizAttempts()') < slice.indexOf('dailyQuizCount++;'));
   // 残り回数の繰り越し自体: 前日3回消費→翌日は3回に戻り、時計を戻しても戻らない
   const start = shopSrc.indexOf('const QUIZ_DAILY_LIMIT');
   const end = shopSrc.indexOf('/* ---------------------------------------------------------\n   ムキムキマンのジャンケン');

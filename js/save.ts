@@ -3021,6 +3021,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       // 島にいる場合は新しい続きの状態で張り直し、タイトルでは
       // 「つづきから」で島を開くときに張り直す。
       if (typeof (window as any).resetIslandTutorialTour === 'function') (window as any).resetIslandTutorialTour();
+      // 2026/12/26修正(周CP): 置き換え前の学びの回廊(クイズ・ごほうび箱・
+      // 結果・星5演出)も畳む。扉が開いた状態で復元すると、置き換え後の
+      // 冒険に未受け取り印が無くても箱報酬が付いていた。
+      if (typeof (window as any).resetCorridorStateForSaveRestore === 'function') {
+        (window as any).resetCorridorStateForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

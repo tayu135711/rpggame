@@ -1631,8 +1631,13 @@ function updateIslandTutorialPractice() {
   islandTutorialAwaitingDialogue = true;
   const lines = wp.getLines ? wp.getLines() : null;
   if (wp.isPort) portPromptAnswered = true; // 到着直後に出発確認が割り込まないようにする
+  // 2026/12/26修正(周CP): 到着会話中にセーブ置き換え・はじめからで
+  // ツアーが畳まれたら、置き換え前の到着処理(竿プレゼント・お絵かき
+  // 導入・ステップ進行)を置き換え後の冒険へ持ち込まない
+  const tourGeneration = islandTutorialTourGeneration;
 
   const finishStep = () => {
+    if (tourGeneration !== islandTutorialTourGeneration) return;
     islandTutorialAwaitingDialogue = false;
     if (wp.isPort) {
       // 港はツアーの最終目的地。ここからは既存の「出発ボタンを押す」実演に引き継ぐ。
@@ -1658,6 +1663,7 @@ function updateIslandTutorialPractice() {
       if (rodTierNow <= 0 && typeof showDialogue === 'function' && giftLines && giftLines.length > 0) {
         islandTutorialAwaitingDialogue = true; // プレゼント会話の間、到着判定を止める
         showDialogue(giftLines, () => {
+          if (tourGeneration !== islandTutorialTourGeneration) return;
           window.grantTakeoRodGift();
           advanceAfterGift();
         });
@@ -1680,6 +1686,7 @@ function updateIslandTutorialPractice() {
         && typeof showDialogue === 'function'
         && typeof startCharacterDrawEvent === 'function') {
       showDialogue(STORY.takeoDrawAllyIntro, () => {
+        if (tourGeneration !== islandTutorialTourGeneration) return;
         // 導入(はじめての仲間)は戻るなしの現行どおり(2026/12/10 ユーザー決定)。
         // 描いて加入したときだけ drawnFirstAlly が立つ
         startCharacterDrawEvent(() => {

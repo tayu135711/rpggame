@@ -495,6 +495,8 @@ function vtOpenBoardNutritionQuiz(): void {
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
       if (boardQuizAnswered) return;
+      // 2026/12/26修正(周CP): 閉じた後の残留選択肢で答え合わせしない
+      if (modal.style.display !== 'flex') return;
       boardQuizAnswered = true;
       const chosen = options[Number((btn as HTMLElement).dataset.idx)];
       optsEl.style.display = 'none';

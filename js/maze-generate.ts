@@ -11588,6 +11588,18 @@ function showCorridorGateConfirm(c: MazeCorridorEntrance): void {
       c.promptOpen = false;
       // 2026/10/07 追加: 入場の確認で出していた体験型ガイドの指を消す(次は最初のクイズで出る)
       if (typeof window.corridorGuideHide === 'function') window.corridorGuideHide();
+      // 2026/12/26修正(周CP): 確認を開いたまま設定からセーブを復元すると、
+      // 置き換え後の冒険では未解放のステージの回廊へ入れてしまった。
+      // 確定時点の解放状態で再確認する(解放条件そのものは不変)。
+      const stages: any[] = (typeof window !== 'undefined' && Array.isArray(window.STAGES)) ? window.STAGES : [];
+      const stage = stages.find((s: any) => s && s.no === c.stageNo);
+      if (stage && !stage.unlocked) {
+        c.promptAnswered = true;
+        if (typeof window.showToast === 'function') {
+          window.showToast('まだ解放されていない ステージの回廊だよ');
+        }
+        return;
+      }
       if (typeof setupShrineArena !== 'function') return;
       const player = window.player;
       corridorReturnState = {
@@ -12277,6 +12289,8 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
   modal.style.display = 'flex';
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
     btn.addEventListener('click', () => {
+      // 2026/12/26修正(周CP): 閉じた後の残留選択肢で返事を確定しない
+      if (modal.style.display !== 'flex') return;
       const idx = Number(btn.dataset.idx);
       modal.style.display = 'none';
       if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;

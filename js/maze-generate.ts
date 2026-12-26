@@ -12399,7 +12399,15 @@ function spawnMonsterConvoNPCs(
   // pairActiveDialogueGeneration を読み直していたため、後から始まった
   // 別会話が世代を上書きすると、置き換え前の終了処理が現世代と一致して
   // 選択肢表示・報酬受け取りを持ち込み得た。
-  const npcEntry: any = { mesh: meshA, dialogueLines: null, cooldownUntil: 0, onDialogueComplete: null };
+  const spawnGeneration = pairReplyGeneration;
+  const npcEntry: any = {
+    mesh: meshA, dialogueLines: null, cooldownUntil: 0,
+    // 話しかける前でも終了処理の入口は持たせる(ペア判定・従来配線の維持)。
+    // 実際に話しかけたら linesFn がその時点の世代のものへ登録し直す。
+    onDialogueComplete: () => {
+      handlePairDialogueComplete(stageNo, pairIdx, def, spawnGeneration);
+    },
+  };
   const linesFn = () => {
     // 2026/12/26修正(周CW): 話しかけた時点の世代を控える。会話中に
     // セーブが置き換わったら、終了処理で置き換え後の冒険へ選択肢表示・

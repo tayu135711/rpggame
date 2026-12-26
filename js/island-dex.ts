@@ -2780,6 +2780,13 @@ function updateIslandMenuUnlocks(): void {
   });
   const guide = document.getElementById('island-menu-now-text');
   if (guide) guide.textContent = getIslandCurrentGuideText();
+  // 2026/12/26修正(周DD): やること帳バッジも開くたび現在の冒険に
+  // 合わせ直す。セーブ競合控え復元・ファイル読み込み・はじめからで
+  // 冒険が置き換わっても、バッジだけ置き換え前の件数が残っていた
+  // (更新はやること帳の開閉時だけだった)。
+  if (typeof (window as any).updateTodoAttentionBadge === 'function') {
+    (window as any).updateTodoAttentionBadge();
+  }
   // 2026/12/08 追加(F): 対戦系ボタンの解放状態(説明文・ロック見た目)を開くたびに合わせる
   if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
   // 2026/12/05 追加: 形態(スライム型など)の解放に気づいたら知らせる(1回だけ)
@@ -2817,8 +2824,14 @@ function checkIslandMenuUnlockTutorials(): void {
     // 島を出たら待ちを止める(次に島を開いたとき openIslandOverlay から再判定される)。
     // 以前は島外でも700msごとに再予約し続け、ステージ・タイトル中も回り続けていた
     if (!islandOverlayOpen) return;
+    // 2026/12/26修正(周DD): 島メニューからタイトルへ戻っても
+    // islandOverlayOpen は立ったままのため、解放案内の会話・トーストが
+    // タイトル画面の上で発火し既読フラグまで消費されていた
+    // (周BXの日替わり案内・周DCの釣りアタリと同じ系統)。タイトルでは
+    // 待ち直し、つづきから島へ戻ったときに通常どおり出す。
     // 縦持ちゲート裏では出さない(会話・トーストと既読フラグが裏で消費されていた)
-    if (window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+    if ((typeof titleScreenOpen !== 'undefined' && titleScreenOpen) ||
+        window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (window as any).isPortraitOrientationBlocked?.() ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
@@ -2874,8 +2887,13 @@ function checkDexCompleteCelebration(): void {
     // 島を出たら待ちを止める(次に島を開いたとき openIslandOverlay から再判定される)。
     // 以前は島外でも700msごとに再予約し続け、ステージ・タイトル中も回り続けていた
     if (!islandOverlayOpen) return;
+    // 2026/12/26修正(周DD): 島メニューからタイトルへ戻っても
+    // islandOverlayOpen は立ったままのため、お祝い会話がタイトル画面の
+    // 上で発火し保留・既読フラグまで消費されていた(周BX・周DCと同じ
+    // 系統)。タイトルでは待ち直し、島へ戻ったときに通常どおり出す。
     // 縦持ちゲート裏ではお祝いを出さない(既読フラグが裏で消費されていた)
-    if (window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+    if ((typeof titleScreenOpen !== 'undefined' && titleScreenOpen) ||
+        window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (window as any).isPortraitOrientationBlocked?.() ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);

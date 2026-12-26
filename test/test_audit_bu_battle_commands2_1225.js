@@ -296,7 +296,7 @@ function parseObj(text) {
   check('ため発動失敗ではためが残りログでも明示する',
     impair.includes('ためは のこっている！') && !impair.includes('chargingSkill = null'));
   check('食中毒中はコマンドがランダムになり例外をログで明示する',
-    battleUi.includes('にげる・どうぐ・総攻撃・ためた技の発動は 乱れない。つかまえるは できない')
+    battleUi.includes('にげる・リタイア・総攻撃・つかまえるは できない。ためた技も 乱れて消える')
     && battleUi.includes('function pickFoodPoisonRandomAction'));
   check('食中毒は3ターン以内に勝てないとゲームオーバー',
     battleUi.includes('3ターン以内に 勝てなかったため ゲームオーバー')

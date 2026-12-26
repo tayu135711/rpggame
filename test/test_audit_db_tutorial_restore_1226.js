@@ -210,6 +210,10 @@ try {
 }
 
 console.log('\n[セーブ置き換え・はじめから入口への配線]');
+// 周DCで畳み処理は共通入口 resetTransientStateForSaveReplacement へ集約され、
+// 復元(restoreSaveContent)・はじめから(deleteSave)・つづきから
+// (startContinueGame)の全経路がそれを通す形になった。
+const helper = functionBody(save, 'resetTransientStateForSaveReplacement');
 for (const name of [
   'resetTutorialGuideStateForSaveRestore',
   'resetBattleTutorialForSaveRestore',
@@ -218,18 +222,22 @@ for (const name of [
   'resetTodoBookForSaveRestore',
   'resetVillageFishPracticeForSaveRestore',
 ]) {
-  check(`restoreSaveContent が ${name} を呼ぶ`, save.includes(name));
-  check(`はじめから(startNewGameConfirmed)でも ${name} を呼ぶ`,
-    functionBody(main, 'startNewGameConfirmed').includes(name));
+  check(`共通入口が ${name} を呼ぶ`, helper.includes(`${name}()`));
 }
+check('復元・はじめから・つづきからの全経路が共通入口を通す',
+  functionBody(save, 'restoreSaveContent').includes('resetTransientStateForSaveReplacement()')
+  && functionBody(save, 'deleteSave').includes('resetTransientStateForSaveReplacement()')
+  && functionBody(main, 'startContinueGame').includes('resetTransientStateForSaveReplacement'));
+check('はじめからは storyFlags 差し替え後にやること帳バッジを数え直す',
+  functionBody(main, 'startNewGameConfirmed').includes('resetTodoBookForSaveRestore'));
 check('船の初回出航案内カーソルも置き換えで消す',
-  save.includes('sailHideFirstDepartGuide'));
+  helper.includes('sailHideFirstDepartGuide'));
 check('実習の畳みはあそびかたを閉じるより先 (実習はあそびかたの手前にある)',
-  save.indexOf('resetTutorialGuideStateForSaveRestore') >= 0
-  && save.indexOf('resetTutorialGuideStateForSaveRestore')
-    < save.indexOf('resetHelpBookForSaveRestore'));
+  helper.indexOf('resetTutorialGuideStateForSaveRestore') >= 0
+  && helper.indexOf('resetTutorialGuideStateForSaveRestore')
+    < helper.indexOf('resetHelpBookForSaveRestore'));
 check('島実習ツアーの張り直し(maybeResume)は畳みの後 (周AT/CPの順序を守る)',
-  save.lastIndexOf('resetTutorialGuideStateForSaveRestore')
+  save.lastIndexOf('resetTransientStateForSaveReplacement()')
     < save.lastIndexOf('maybeResumeIslandTutorialTour'));
 
 console.log('\n[数値・仕様の不変条件]');

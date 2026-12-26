@@ -88,8 +88,10 @@ check('回廊状態のリセット関数がある(クイズ・箱・結果・演
   corridor.includes('function resetCorridorStateForSaveRestore')
   && corridor.includes('window.resetCorridorStateForSaveRestore = resetCorridorStateForSaveRestore;'));
 check('セーブ置き換え成功時に回廊リセットを呼ぶ(実習ツアーと同列)',
+  // 周DC: 畳み処理は共通入口 resetTransientStateForSaveReplacement へ集約。
+  // 回廊リセットはその中、共通入口の呼び出しは実習ツアーの畳みの後。
   save.includes('resetCorridorStateForSaveRestore')
-  && save.indexOf('resetCorridorStateForSaveRestore') > save.indexOf('resetIslandTutorialTour'));
+  && save.lastIndexOf('resetTransientStateForSaveReplacement();') > save.indexOf('resetIslandTutorialTour'));
 check('星5演出はリセット後に結果発表を持ち込まない(世代判定)',
   corridor.includes('const generation = corridorRewardGeneration;')
   && corridor.includes('if (generation !== corridorRewardGeneration) {'));

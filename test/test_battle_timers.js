@@ -283,7 +283,7 @@ console.log('\n[必殺技お絵かき: 戦闘が終わったら中断して片�
   const cancelBody = (fishing.match(/function cancelFishing\(\): void \{[\s\S]*?\n\}/) || [''])[0];
   check('釣り: 中断(cancelFishing)でアタリ待ちタイマーを消す', /clearFishingBiteTimer\(\)/.test(cancelBody));
   check('釣り: アタリ待ちの予約は、番号を持つ関数(scheduleFishingBite)だけを通す(生の setTimeout で triggerFishingBite を呼ばない)',
-    !/setTimeout\(\(\) => triggerFishingBite\(/.test(fishing) && (fishing.match(/scheduleFishingBite\(rod,/g) || []).length === 2);
+    !/setTimeout\(\(\) => triggerFishingBite\(/.test(fishing) && (fishing.match(/scheduleFishingBite\(rod,/g) || []).length === 3); // 周DC: タイトル画面での待ち直しが1件増えた
   check('釣り: 予約する前に、古い予約を必ず消す(2重に予約しない)',
     /function scheduleFishingBite[\s\S]*?\{\s*clearFishingBiteTimer\(\);/.test(fishing));
 }

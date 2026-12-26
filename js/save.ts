@@ -3093,6 +3093,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
         (window as any).resetFusionShopForSaveRestore();
       }
+      // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
+      // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
+      // 報酬・経験値・捕獲が付いていた。
+      if (typeof (window as any).resetBattleStateForSaveRestore === 'function') {
+        (window as any).resetBattleStateForSaveRestore();
+      }
       // 2026/12/26修正(周CZ): 置き換え前の釣り(島の待ち・アタリ・釣果
       // 演出・レシピ通知、海・迷路の釣り)も畳む。待ちや演出中に島
       // メニューから設定を開いて復元すると、置き換え後の冒険でアタリや

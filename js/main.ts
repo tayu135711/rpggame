@@ -5110,6 +5110,12 @@ function startContinueGame(): void {
       return;
     }
   }
+  // 2026/12/26修正(周DC): タイトルへ戻る前に残っていた保留状態(釣りの待ち・
+  // お絵かき生成待ち・回廊/店の保留など)を、読み直した冒険へ持ち込まない。
+  // 復元(restoreSaveContent)・はじめから(deleteSave)と同じ畳み処理を通す。
+  if (typeof (window as any).resetTransientStateForSaveReplacement === 'function') {
+    (window as any).resetTransientStateForSaveReplacement();
+  }
   closeTitleScreen();
   if (typeof openIslandOverlay === 'function') openIslandOverlay();
 }

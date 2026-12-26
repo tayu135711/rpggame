@@ -139,7 +139,7 @@ console.log('\n[着せ替え中のセーブ置き換え: 見た目・名前・�
   check('セーブ置き換え成功時に着せ替えリセットを呼ぶ',
     save.includes('resetAppearanceStateForSaveRestore'));
   check('並行周のリセット呼び出しと混ざっても各ブロックが閉じている',
-    save.includes("(window as any).resetAppearanceStateForSaveRestore();\n      }"));
+    save.includes("(window as any).resetAppearanceStateForSaveRestore();\n  }")); // 周DC: 共通入口へ集約し字下げが変わった
   check('閉じた後の残留「この見た目にする」で再確定しない(3形態とも)',
     (appearance.match(/startBtn\.onclick = \(\) => \{[^}]*?if \(!modal\.classList\.contains\('show'\)\) return;/g) || []).length >= 3,
     `件数=${(appearance.match(/startBtn\.onclick = \(\) => \{[^}]*?if \(!modal\.classList\.contains\('show'\)\) return;/g) || []).length}`);

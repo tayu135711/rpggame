@@ -72,8 +72,8 @@ e = runApply({ exStages: true, eventStages: true }, true);
 check('解放後: 試練・イベントタブを表示する', e['tab-stage-ex'].style.display === '' && e['tab-stage-event'].style.display === '');
 
 console.log('\n[配線] 入口のガード・一覧・解放の連動');
-check('エクストラのタブのクリックは、隠している間は何もしない', /tabStageExEl\.addEventListener\('click', \(\) => \{\n\s*if \(!window\.FEATURE_FLAGS\?\.exStages\) return;/.test(stageSrc));
-check('イベントのタブのクリックは、隠している間は何もしない', /tabStageEventEl\.addEventListener\('click', \(\) => \{\n\s*if \(!window\.FEATURE_FLAGS\?\.eventStages\) return;/.test(stageSrc));
+check('エクストラのタブのクリックは、隠している間は何もしない', /tabStageExEl\.addEventListener\('click', \(\) => \{\n\s*if \(!stageSelectOpen \|\| isSelectScreenActionBlocked\(\)\) return; \/\/ 周CN\n\s*if \(!window\.FEATURE_FLAGS\?\.exStages\) return;/.test(stageSrc));
+check('イベントのタブのクリックは、隠している間は何もしない', /tabStageEventEl\.addEventListener\('click', \(\) => \{\n\s*if \(!stageSelectOpen \|\| isSelectScreenActionBlocked\(\)\) return; \/\/ 周CN\n\s*if \(!window\.FEATURE_FLAGS\?\.eventStages\) return;/.test(stageSrc));
 check('ステージ一覧は、EXを隠している間ステージ10(証の祭壇)を出さない', /if \(st\.no === 10 && !window\.FEATURE_FLAGS\?\.exStages\) return;/.test(stageSrc));
 check('ステージ選択画面を開くたびに、解放の付け替えと入口の出し分けが走る(旧セーブにも効く)',
   /function openStageSelectScreen\(preselectStageNo\?: number\) \{\n  if \(!guardTutorialPortDeparture\(\)\) return;\n  reconcileFeatureFlagUnlocks\(\);/.test(stageSrc) && /applyFeatureFlagsToStageSelect\(\);\n  const mc = document\.getElementById\('mobile-controls'\)/.test(stageSrc));

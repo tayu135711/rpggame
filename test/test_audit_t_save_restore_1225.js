@@ -146,7 +146,8 @@ check('可動家具の一覧が向きを返す',
   const end = shop.indexOf('(window as any).getDiamondShopChatQuizLines', start);
   const body = shop.slice(start, end);
   const baitAt = body.indexOf('baitCount += 1');
-  const saveAt = body.indexOf('saveGame(false)');
+  // 周CK: 残り0の早期returnでも声かけ日だけ保存するため、報酬後の保存を見る
+  const saveAt = body.indexOf('saveGame(false)', baitAt);
   check('会話クイズの報酬付与が保存より前にある',
     baitAt >= 0 && saveAt > baitAt,
     `baitAt=${baitAt} saveAt=${saveAt}`);

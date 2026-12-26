@@ -210,7 +210,7 @@ window.setupStage6 = setupStage6;
  */
 function decorateStage6Village(startX: number, startZ: number, half: number): void {
   if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
-    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(6));
+    spawnVillagerNPC(-3, -1, () => window.getVillageDialogueLines(6), '港のおかみさん'); // 周DG: 話しかけた時点のクリア状態で出す(セーブ置き換え境界)
   }
 
   const scene = window.scene;

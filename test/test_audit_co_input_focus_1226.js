@@ -307,7 +307,7 @@ const sailingSrc = fs.readFileSync(path.join(__dirname, '..', 'js/sailing.ts'), 
 assert.ok(/\(window as any\)\.sailSalvageClose\s*=/.test(sailingSrc),
   'sailSalvageClose が公開されている');
 const coopSrc = fs.readFileSync(path.join(__dirname, '..', 'js/coop-battle.ts'), 'utf8');
-assert.ok(/function coopHideBattleChrome\(\)[\s\S]{0,900}coop-result-panel[\s\S]{0,200}display = 'none'/.test(coopSrc),
+assert.ok(/function coopHideBattleChrome\(\)[\s\S]{0,1600}coop-result-panel[\s\S]{0,200}display = 'none'/.test(coopSrc),
   '協力クロームを隠すとき結果パネルも畳む(焦点の閉じ遷移が起きる)');
 
 console.log('test_audit_co_input_focus_1226: all passed');

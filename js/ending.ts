@@ -90,6 +90,10 @@ let endingOpen = false;
 let endingChainInProgress = false;
 let endingChainAfterCallbacks: Array<() => void> = [];
 let endingCloseCallbacks: Array<() => void> = [];
+// 2026/12/26追加(周DJ): セーブ置き換えの世代。食卓会話・エンディング
+// 連鎖の終了処理が置き換え後の冒険で記念撮影や後処理を成立させない
+// ための印(畳み入口で進める)。
+let endingSaveEpoch = 0;
 
 // QA残観点対応: 後処理の1つが例外を投げても、残りの後処理(島帰還等)を
 // 必ず実行する。例外は握り潰さずコンソールへ残す。
@@ -261,7 +265,13 @@ function playFinalFeastThen(next: () => void): void {
   const canPlay = typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && !!(STORY as any).finalFeast;
   if (!canPlay) { next(); return; }
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined' && (BGM_PATHS as any).island) playBgm((BGM_PATHS as any).island);
-  showDialogueOnce('finalFeast', getFinalFeastLines(), () => showFeastGroupPhoto(next));
+  // 2026/12/26修正(周DJ): 食卓会話の途中でセーブが置き換わったら、
+  // 終了処理で置き換え後の冒険に記念撮影を開かない(置き換え後の
+  // 冒険のエンディング予約はセーブ側に残り、島帰還で通常どおり流れる)。
+  const epochAtFeast = endingSaveEpoch;
+  showDialogueOnce('finalFeast', getFinalFeastLines(), () => {
+    if (endingSaveEpoch === epochAtFeast) showFeastGroupPhoto(next);
+  });
 }
 
 let feastPhotoOpen = false;
@@ -415,8 +425,13 @@ function playEndingIfPending(after: () => void): boolean {
   endingPending = false;
   endingChainInProgress = true;
   endingChainAfterCallbacks = [after];
+  // 2026/12/26修正(周DJ): 連鎖の途中でセーブが置き換わったら、
+  // 預かった島帰還等の後処理を置き換え後の冒険で成立させない
+  // (畳み入口が画面と後処理を捨てるため、ここは二重の守り)。
+  const epochAtChain = endingSaveEpoch;
   try {
     playFinalFeastThen(() => showEnding(() => {
+      if (endingSaveEpoch !== epochAtChain) return;
       endingChainInProgress = false;
       const callbacks = endingChainAfterCallbacks;
       endingChainAfterCallbacks = [];
@@ -433,6 +448,33 @@ function playEndingIfPending(after: () => void): boolean {
   }
   return true;
 }
+
+/**
+ * 2026/12/26修正(周DJ): セーブ置き換えで冒険が置き換わったら、
+ * 記念撮影・エンディング(スタッフロール)も畳む。表示中に置き換えると
+ * 置き換え前の仲間の写真やロールが残り、閉じたときの終了処理が
+ * 置き換え後の冒険へ endingSeen を書いて保存し(その冒険では
+ * エンディングを二度と見られなくなり)、預かった島帰還等の後処理も
+ * 置き換え後の冒険で成立していた。
+ * 後処理は呼ばずに捨てる(置き換え経路自体が場面を整える)。
+ * セーブ側の予約(storyFlags.endingPending)は触らないため、
+ * 置き換え後の冒険に予約があれば島帰還で通常どおり流れる。
+ * 並び・画角・解放条件・セーブ形式は変えない。
+ */
+// 周DJ: 記念撮影の畳み入口
+function resetEndingPhotoStateForSaveRestore(): void {
+  endingSaveEpoch++;
+  endingPending = false;
+  endingOpen = false;
+  endingChainInProgress = false;
+  endingChainAfterCallbacks = [];
+  endingCloseCallbacks = [];
+  feastPhotoOpen = false;
+  feastPhotoNextCallbacks = [];
+  document.getElementById('feast-photo-overlay')?.remove();
+  document.getElementById('ending-overlay')?.remove();
+}
+window.resetEndingPhotoStateForSaveRestore = resetEndingPhotoStateForSaveRestore;
 
 window.showEnding = showEnding;
 window.queueEnding = queueEnding;

@@ -109,7 +109,10 @@ check('撮影は既存の _captureRenderer を使う', partySrc.includes('_captu
 check('party.ts の WebGLRenderer は1つだけ(新規作成なし)', count(partySrc, /new THREE\.WebGLRenderer/g) === 1);
 check('window に公開される', partySrc.includes('window.captureGroupPhotoUrl = captureGroupPhotoUrl'));
 check('ending.ts に記念撮影モーダルがある', endingSrc.includes('function showFeastGroupPhoto') && endingSrc.includes('みんなで記念撮影'));
-check('宴のあとに記念撮影へ進む', endingSrc.includes("showDialogueOnce('finalFeast', getFinalFeastLines(), () => showFeastGroupPhoto(next))"));
+// 周DJ: 食卓会話の終了処理にセーブ置き換えの世代ガードが入ったため追随
+// (置き換えが無ければ従来どおり記念撮影へ進む)
+check('宴のあとに記念撮影へ進む', endingSrc.includes("showDialogueOnce('finalFeast', getFinalFeastLines()")
+  && endingSrc.includes('if (endingSaveEpoch === epochAtFeast) showFeastGroupPhoto(next)'));
 check('保存は PNG のダウンロード(kuutabi-group-photo.png)', endingSrc.includes("'kuutabi-group-photo.png'"));
 check('記念撮影モーダルのCSSがある', cssSrc.includes('#feast-photo-overlay') && cssSrc.includes('.feast-photo-card'));
 

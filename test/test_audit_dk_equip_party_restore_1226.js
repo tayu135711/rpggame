@@ -69,7 +69,7 @@ const runCode = (sandbox, code) => {
   const sandbox = {
     console,
     partyModal: el(),
-    denpaStatusCancel: () => { events.statusCancel++; },
+    cancelDenpaStatusModalForSaveRestore: () => { events.statusCancel++; },
     denpaSelectedFighter: oldFighter,
     partyDetailOpen: true,
     denpaRosterTab: 'box',
@@ -111,8 +111,7 @@ const runCode = (sandbox, code) => {
       && els['denpa-signature-box'].innerHTML === ''
       && presentBtns.every((b) => b.onclick === null));
   check('ステータス画面はonDoneを呼ばずに畳む(勝利リザルトへ進まない)',
-    events.statusCancel === 1 && events.statusDone === 0
-      && sandbox.denpaStatusCancel === null,
+    events.statusCancel === 1 && events.statusDone === 0,
     JSON.stringify(events));
   check('捨てる・ボックス送りの保留確認を畳む',
     events.confirmClosed.includes('discard-fighter')
@@ -140,9 +139,9 @@ const runCode = (sandbox, code) => {
   // ステータス画面側の取消配線: 閉じる通常経路だけがonDoneを呼び、
   // 畳み用の取消はonDoneを呼ばない
   const statusFn = slice(dex, 'function showDenpaStatusModal', 'window.showDenpaStatusModal');
-  check('ステータス画面が畳み用の取消を控える',
-    /denpaStatusCancel\s*=/.test(statusFn));
-  const cancelBlock = slice(statusFn, 'denpaStatusCancel = () => {', '};');
+  check('ステータス画面が畳み用の取消を控える(周DIと共通)',
+    /denpaStatusModalCancel\s*=/.test(statusFn));
+  const cancelBlock = slice(statusFn, 'denpaStatusModalCancel = () => {', '};');
   check('畳み用の取消はonDoneを呼ばない',
     cancelBlock.length > 0 && !cancelBlock.includes('onDone'),
     cancelBlock.slice(0, 200));

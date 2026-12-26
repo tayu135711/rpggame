@@ -3341,6 +3341,18 @@ window.closeIslandOverlay = closeIslandOverlay;
    グリッドで並べ、選ぶと下部に説明+出発ボタンが出る。
 --------------------------------------------------------- */
 let stageSelectOpen = false;
+// 2026/12/26修正(周CN): 探索プレビューのジオラマ撮影結果キャッシュ。
+// 以前は selectStage 関数内のローカルで、選択のたびに作り直されて
+// キャッシュが効かず、毎回3D撮影(WebGL生成/破棄)が走っていた。
+// キーは「ステージ:姿/シルエット」。素材未着の仮姿は入れない(従来どおり)。
+const stageDioramaUrlCache: Record<string, string> = {};
+// 2026/12/26追加(周CN): 会話(見送り等)・確認ダイアログが選択画面の上に
+// 出ている間は、裏の選択画面ボタンを受け付けない。見送り会話中に
+// 「船で出航する」を押すと、会話完了後の出発演出と二重遷移になっていた。
+function isSelectScreenActionBlocked(): boolean {
+  return (typeof dialogueOpen !== 'undefined' && dialogueOpen)
+    || (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen);
+}
 const stageSelectScreenEl = document.getElementById('stage-select-screen')!;
 const stageSelectGridEl   = document.getElementById('stage-select-grid')!;
 const stageDetailBarEl    = document.getElementById('stage-detail-bar')!;
@@ -4053,7 +4065,7 @@ function selectStage(st: any, tileEl: any) {
   if (legacyBossWrapEl) legacyBossWrapEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
 
 // 2026/11/09 追加: 各ステージの探索風景ジオラマ(マップ背景 + モンスター2体 + 右側アングルカメラ)
-const stageDioramaUrlCache: Record<string, string> = {}; // キーは「ステージ:姿/シルエット」
+// 撮影結果キャッシュ stageDioramaUrlCache はモジュールスコープ(周CN)
 
 // 各ステージの出現代表モンスター(ENEMY_TYPESのインデックス)
 const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
@@ -5228,6 +5240,8 @@ function getSailDepartStageNo(): number | null {
 const btnSailDepartEl = document.getElementById('btn-sail-depart');
 if (btnSailDepartEl) {
   btnSailDepartEl.addEventListener('click', () => {
+    // 周CN: 選択画面が閉じた後・会話/確認表示中の再発火で出航しない
+    if (!stageSelectOpen || isSelectScreenActionBlocked()) return;
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
     if (typeof (window as any).startSailing !== 'function') return;
     const departStageNo = getSailDepartStageNo();
@@ -5393,6 +5407,7 @@ const tabStageExEl   = document.getElementById('tab-stage-ex');
 const tabStageEventEl = document.getElementById('tab-stage-event');
 if (tabStageMainEl) {
   tabStageMainEl.addEventListener('click', () => {
+    if (!stageSelectOpen || isSelectScreenActionBlocked()) return; // 周CN
     const changed = stageSelectTab !== 'main'; // loop53島
     stageSelectTab = 'main';
     selectedEventStage = false;
@@ -5407,6 +5422,7 @@ if (tabStageMainEl) {
 }
 if (tabStageExEl) {
   tabStageExEl.addEventListener('click', () => {
+    if (!stageSelectOpen || isSelectScreenActionBlocked()) return; // 周CN
     if (!window.FEATURE_FLAGS?.exStages) return; // 2026/11/19: EXを隠している間は何もしない
     const st10 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 10) : null;
     if (st10 && st10.unlocked && typeof openExStageSelectScreen === 'function') {
@@ -5422,6 +5438,7 @@ if (tabStageExEl) {
 }
 if (tabStageEventEl) {
   tabStageEventEl.addEventListener('click', () => {
+    if (!stageSelectOpen || isSelectScreenActionBlocked()) return; // 周CN
     if (!window.FEATURE_FLAGS?.eventStages) return; // 2026/11/19: イベントを隠している間は何もしない
     const changed = stageSelectTab !== 'event'; // loop53島
     stageSelectTab = 'event';
@@ -5449,6 +5466,8 @@ if (tabStageEventEl) {
 
 if (btnStageSelectExit) {
   btnStageSelectExit.addEventListener('click', () => {
+    // 周CN: 閉じた後・会話/確認表示中の再発火で島表示を上書きしない
+    if (!stageSelectOpen || isSelectScreenActionBlocked()) return;
     closeStageSelectScreen();
     const io = document.getElementById('island-overlay');
     if (io) io.style.display = 'block';
@@ -5563,6 +5582,7 @@ if (btnExStageAction) {
     // 2026/12/25修正(周BI): 選択画面を閉じたあともボタンにフォーカスが
     // 残り、Enter連打で隠れたボタンが再発火していた。閉じていたら受け付けない。
     if (!exStageSelectOpen) return;
+    if (isSelectScreenActionBlocked()) return; // 周CN: 門前警告の確認中に重ねない
     if (selectedExIdx === null) return;
     const st = exStageState[selectedExIdx];
     if (!st) return;
@@ -5677,17 +5697,26 @@ function closeExStageSelectScreen() {
 }
 
 if (btnOpenExStageSelect) {
-  btnOpenExStageSelect.addEventListener('click', openExStageSelectScreen);
+  btnOpenExStageSelect.addEventListener('click', () => {
+    // 周CN: 選択画面が閉じた後・会話/確認表示中の再発火で試練画面を開かない
+    if (!stageSelectOpen || isSelectScreenActionBlocked()) return;
+    openExStageSelectScreen();
+  });
 }
 if (btnExStageSelectExit) {
-  btnExStageSelectExit.addEventListener('click', closeExStageSelectScreen);
+  btnExStageSelectExit.addEventListener('click', () => {
+    // 周CN: 閉じた後・会話/確認表示中の再発火で戻り先表示を上書きしない
+    if (!exStageSelectOpen || isSelectScreenActionBlocked()) return;
+    closeExStageSelectScreen();
+  });
 }
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   const key = event.key.toLowerCase();
   if (key !== 'escape' && key !== 'x') return;
   // 2026/12/24修正(周B): 確認ダイアログ(試練の門前警告など)が開いている間の
   // Escape/Xは確認側の「引き返す」に任せ、後ろの選択画面まで閉じない
-  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  // 2026/12/26修正(周CN): 見送り会話中も同じ(会話完了で出発が始まるため)
+  if (isSelectScreenActionBlocked()) return;
   if (exStageSelectOpen) {
     event.preventDefault();
     event.stopPropagation();

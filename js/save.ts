@@ -3056,6 +3056,12 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetItemShopForSaveRestore === 'function') {
         (window as any).resetItemShopForSaveRestore();
       }
+      // 2026/12/26修正(周CU): 置き換え前のピエロ劇場・おにごっこ追跡も
+      // 畳む。劇場を開いたまま/追跡中に復元すると、置き換え前の報酬・
+      // 追跡・戦闘開始が置き換え後の冒険で成立していた。
+      if (typeof (window as any).resetClownTheaterForSaveRestore === 'function') {
+        (window as any).resetClownTheaterForSaveRestore();
+      }
       // 2026/12/26修正(周CT): 置き換え前の日替わり案内(ログインボーナス・
       // 曜日カード)とダイヤショップ(クイズ・ジャンケン)も畳む。開いたまま
       // 復元すると、置き換え前の表示で置き換え後の冒険の当日分を受け取れたり
@@ -3080,6 +3086,16 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       }
       if (typeof (window as any).resetDialogueChoiceForSaveRestore === 'function') {
         (window as any).resetDialogueChoiceForSaveRestore();
+      }
+      // 2026/12/26修正(周CV): 置き換え前のお絵かき(AI生成待ち・誕生
+      // リビール含む)と食材合成屋(選択・確認・演出)も畳む。開いたまま
+      // 復元すると、置き換え前の絵・候補・確認で置き換え後の冒険へ
+      // 味方加入・使用済みフラグ消費・素材消費・結果発表が成立していた。
+      if (typeof (window as any).resetDrawAllyStateForSaveRestore === 'function') {
+        (window as any).resetDrawAllyStateForSaveRestore();
+      }
+      if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
+        (window as any).resetFusionShopForSaveRestore();
       }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'

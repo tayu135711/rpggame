@@ -10200,9 +10200,23 @@ function clownDartResultAtAngle(angleRad: number): ClownDartResult {
   return 'nightmare';
 }
 
+// 2026/12/26追加(周CU): 劇場・追跡・遅延処理を開いた時点の冒険(storyFlagsの
+// 実体)。セーブ競合控え復元・ファイル読み込みで冒険が置き換わったら、
+// 置き換え前の報酬・追跡・戦闘開始を置き換え後の冒険で成立させない
+// (周CP回廊・周CR店と同系統。割合・時間上限・強さ・報酬は不変)。
+function clownOpenedStoryFlags(): object | null {
+  if (typeof window !== 'undefined' && (window as any).storyFlags) return (window as any).storyFlags;
+  if (typeof storyFlags !== 'undefined' && storyFlags) return storyFlags;
+  return null;
+}
+function clownAdventureReplaced(opened: object | null): boolean {
+  return !!opened && clownOpenedStoryFlags() !== opened;
+}
+
 interface ClownTheaterState {
   elder: any;
   generation: number;
+  openedStoryFlags: object | null;
   raf: number;
   lastAt: number;
   elapsed: number;
@@ -10673,6 +10687,22 @@ function finishClownTheater(result: ClownDartResult | null): void {
   // (やめるボタンだけ結果表示で無効化され、キーと一括クローズが漏れていた)。
   // 投げる前(aim)のキャンセルは従来どおりイベント未消費でやめられる。
   if (!result && state.phase !== 'aim') return;
+  // 2026/12/26修正(周CU): 劇場を開いた後にセーブが置き換わっていたら、
+  // 置き換え前の結果(報酬・おにごっこ)を置き換え後の冒険で成立させない。
+  // 投げた後ならイベントは消費済みとしてピエロを片付ける(再挑戦で
+  // ハズレを回避する抜け道にしない)。投げる前なら従来どおり未消費。
+  if (clownAdventureReplaced(state.openedStoryFlags)) {
+    const thrown = state.phase !== 'aim';
+    state.phase = 'done';
+    closeClownTheater();
+    state.elder.promptAnswered = true;
+    if (thrown) {
+      state.elder.completed = true;
+      state.elder.fading = true;
+      if (state.elder.mesh && typeof beginEnemyMeshFadeOut === 'function') beginEnemyMeshFadeOut(state.elder.mesh);
+    }
+    return;
+  }
   const elder = state.elder;
   const sceneChanged = typeof mazeSceneGeneration === 'number' && state.generation >= 0
     && state.generation !== mazeSceneGeneration;
@@ -10749,6 +10779,7 @@ function openClownTheaterDarts(elder: any): boolean {
   const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const state: ClownTheaterState = {
     elder,
+    openedStoryFlags: clownOpenedStoryFlags(),
     generation: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
     raf: 0,
     lastAt: performance.now(),
@@ -10909,7 +10940,10 @@ function openClownTheaterDarts(elder: any): boolean {
     const wheelSpeed = state.reduced ? 0.45 : 0.9 + Math.sin(state.elapsed * 0.7) * 0.35;
     const spinFactor = state.phase === 'throw'
       ? Math.max(0.12, 1 - (state.elapsed - state.throwAt) * 1.6)
-      : state.phase === 'result' ? 0.12 : 1;
+      // 2026/12/26修正(周CU): 結果表示中も的が回り続け、刺さったダーツが
+      // 判定した区画から見た目だけずれていた。結果確定後は的を止める
+      // (判定角度・割合は不変)。
+      : state.phase === 'result' ? 0 : 1;
     state.wheelAngle += dt * wheelSpeed * spinFactor;
     if (state.phase === 'aim') {
       const speed = 1.15;
@@ -10977,6 +11011,7 @@ interface ClownFieldTimer {
   kind: ClownFieldTimerKind;
   remainMs: number;
   generation: number;
+  openedStoryFlags: object | null;
   fn: (sceneChanged: boolean) => void;
 }
 let clownFieldTimers: ClownFieldTimer[] = [];
@@ -10984,6 +11019,7 @@ let clownFieldTimers: ClownFieldTimer[] = [];
 function scheduleClownFieldTimer(kind: ClownFieldTimerKind, delayMs: number, fn: (sceneChanged: boolean) => void): void {
   clownFieldTimers.push({
     kind,
+    openedStoryFlags: clownOpenedStoryFlags(),
     remainMs: delayMs,
     generation: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
     fn,
@@ -11015,6 +11051,17 @@ function updateClownFieldTimers(dt: number): void {
     return false;
   });
   for (const t of due) {
+    // 2026/12/26修正(周CU): 予約後にセーブが置き換わっていたら、置き換え前の
+    // 報酬・登場・追跡開始を置き換え後の冒険で成立させない。悪夢登場の
+    // 幕と停止旗だけは必ず解除する。
+    if (clownAdventureReplaced(t.openedStoryFlags)) {
+      if (t.kind === 'staging') {
+        (window as any).nightmareStagingActive = false;
+        const curtain = document.getElementById('nightmare-curtain');
+        if (curtain) curtain.classList.remove('open');
+      }
+      continue;
+    }
     const sceneChanged = typeof mazeSceneGeneration === 'number' && t.generation >= 0
       && t.generation !== mazeSceneGeneration;
     if (sceneChanged && t.kind === 'encounter') continue;
@@ -11148,8 +11195,10 @@ function startPopcornClownTag(elder: any): void {
   // おにごっこを始めない(周Oの追跡残留と同系統。会話が後ろに継ぎ足された
   // 場合や開始待ちの間に移動した場合に、島・別ステージで始まり得た)。
   const tagGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : -1;
+  const tagStoryFlags = clownOpenedStoryFlags();
   const begin = () => {
-    if (clownTagGenerationChanged(tagGeneration)) {
+    // 2026/12/26修正(周CU): 会話中にセーブが置き換わっていたら始めない
+    if (clownTagGenerationChanged(tagGeneration) || clownAdventureReplaced(tagStoryFlags)) {
       if (typeof window.showToast === 'function') {
         window.showToast('逃げ切った！ ピエロは幕の向こうへ消えた……', { duration: 4200 });
       }
@@ -11185,8 +11234,9 @@ function startNightmareClownStaging(elder: any): void {
       ];
       // 周AX: 通常ハズレと同じく、会話の間に場面が変わっていたら始めない
       const tagGeneration = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : -1;
+      const tagStoryFlags = clownOpenedStoryFlags();
       const begin = () => {
-        if (clownTagGenerationChanged(tagGeneration)) {
+        if (clownTagGenerationChanged(tagGeneration) || clownAdventureReplaced(tagStoryFlags)) {
           if (typeof window.showToast === 'function') {
             window.showToast('逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……', { duration: 4200 });
           }
@@ -11375,6 +11425,62 @@ function resetNightmareChaseAfterSceneChange(escaped: boolean): void {
   }
 }
 
+/**
+ * 2026/12/26修正(周CU): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前の劇場・遅延処理・おにごっこ追跡を畳む。
+ * 以前は劇場を開いたまま/ダーツを投げた直後/追跡中に復元すると、
+ * 置き換え前の報酬・追跡(種類・時間上限・強さ)が置き換え後の冒険で
+ * そのまま成立し、捕まれば置き換え前の強さで戦闘が始まっていた。
+ * 投げた後の劇場はイベント消費済みとしてピエロを片付け、投げる前は
+ * 未消費のまま閉じる。割合・時間上限(45秒/75秒)・強さ・報酬・
+ * 解放条件・セーブ形式は変えない。
+ */
+function resetClownTheaterForSaveRestore(): void {
+  if (clownTheaterState) {
+    const state = clownTheaterState;
+    const thrown = state.phase !== 'aim';
+    state.phase = 'done';
+    closeClownTheater();
+    if (state.elder) {
+      state.elder.promptAnswered = true;
+      if (thrown) {
+        state.elder.completed = true;
+        state.elder.fading = true;
+        if (state.elder.mesh && typeof beginEnemyMeshFadeOut === 'function') {
+          beginEnemyMeshFadeOut(state.elder.mesh);
+        }
+      }
+    }
+  }
+  clownFieldTimers = [];
+  if ((window as any).nightmareStagingActive) {
+    (window as any).nightmareStagingActive = false;
+    const curtain = document.getElementById('nightmare-curtain');
+    if (curtain) curtain.classList.remove('open');
+  }
+  if (nightmareChaseActive || nightmareChaseEnemy) {
+    nightmareChaseActive = false;
+    nightmareChaseElapsed = 0;
+    clownTagStartStageNo = null;
+    nightmareChaseSetVignette(false);
+    if (nightmareChaseEnemy) {
+      nightmareChaseEnemy.alive = false;
+      if (nightmareChaseEnemy.mesh && typeof beginEnemyMeshFadeOut === 'function') {
+        beginEnemyMeshFadeOut(nightmareChaseEnemy.mesh);
+      } else {
+        if (window.scene && nightmareChaseEnemy.mesh) window.scene.remove(nightmareChaseEnemy.mesh);
+        if (nightmareChaseEnemy.mesh && typeof disposeStageGeometry === 'function') {
+          disposeStageGeometry(nightmareChaseEnemy.mesh);
+        }
+      }
+      const idx = enemies.indexOf(nightmareChaseEnemy);
+      if (idx >= 0) enemies.splice(idx, 1);
+      nightmareChaseEnemy = null;
+    }
+  }
+}
+(window as any).resetClownTheaterForSaveRestore = resetClownTheaterForSaveRestore;
+
 /** 悪夢ピエロ追跡の進行(毎フレーム)。ゴール到達・時間切れ・撃破を判定する。 */
 function updateNightmareClownChase(dt: number): void {
   if (!nightmareChaseActive) return;
@@ -11485,6 +11591,9 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
     if (elder.completed || !elder.mesh) continue;
     const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
     if (dist < 1.9 && !elder.promptAnswered) {
+      // 2026/12/26修正(周CU): 声かけ時点の冒険を覚え、確認中にセーブが
+      // 置き換わっていたら置き換え後の冒険で劇場を開かない
+      const offeredStoryFlags = clownOpenedStoryFlags();
       // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
@@ -11496,6 +11605,7 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
           keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 近づくと出る確認のため、決定キーの誤爆で強い魔物戦にならないよう安全側を初期選択にする
           onYes: () => {
             elder.promptOpen = false;
+            if (clownAdventureReplaced(offeredStoryFlags)) { elder.promptAnswered = true; return; }
             if (typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
             runClownRoulette(elder);
           },          onNo: () => {

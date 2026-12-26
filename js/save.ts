@@ -3170,6 +3170,13 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetPartyEquipStateForSaveRestore === 'function') {
     (window as any).resetPartyEquipStateForSaveRestore();
   }
+  // 2026/12/26修正(周DQ): 置き換え前のステージ選択・試練選択・
+  // イベント選択と探索プレビュー(ボスの姿・名前札・敵名)も畳む。
+  // 開き直しで描き直される分は隠れていたが、選択・タブ・プレビューの
+  // DOM・出発確定印・再撮影タイマーは置き換え後の冒険へ残っていた。
+  if (typeof (window as any).resetStageSelectStateForSaveRestore === 'function') {
+    (window as any).resetStageSelectStateForSaveRestore();
+  }
 }
 (window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;
 

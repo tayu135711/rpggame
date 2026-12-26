@@ -1975,7 +1975,8 @@ test('島チュートリアルは釣り場・船の到着会話が終わるま�
   runtime.context.islandTutorialAwaitingDialogue = false;
   assert.strictEqual(ready(), true, '船到着の会話後に出発できる');
   const stage = readSrc('js/island-stage.ts');
-  assert.match(stage, /btnDepart\.addEventListener\('click', \(\) => \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
+  // 周DQ: 出発は選択画面表示中だけ・会話/確認中は受け付けないガードが先に来る
+  assert.match(stage, /btnDepart\.addEventListener\('click', \(\) => \{[\s\S]{0,300}?if \(!stageSelectOpen \|\| isSelectScreenActionBlocked\(\)\) return;\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
   assert.match(stage, /function openStageSelectScreen\(preselectStageNo\?: number\) \{\s+if \(!guardTutorialPortDeparture\(\)\) return;/);
 });
 

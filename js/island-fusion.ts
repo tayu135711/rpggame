@@ -357,7 +357,7 @@ function executeFusion() {
   // 合成できない相手になっていたら消費しない(消費できないのに結果だけ生まれる穴)
   // 2026/12/26修正(周CV): 確認中に閉店・セーブ置き換え・未解放化して
   // いたら、置き換え前の確認で素材とコインを消費しない
-  if (!isFusionShopOpen()
+  if ((typeof isFusionShopOpen === 'function' && !isFusionShopOpen())
       || (typeof isFusionShopUnlocked === 'function' && !isFusionShopUnlocked())) return;
   const stillOwned = (f: any) => party.includes(f) || box.includes(f);
   const stillEligible = (f: any) => stillOwned(f) && !f.isTrainer && !f.isTakeoAlly

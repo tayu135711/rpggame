@@ -440,6 +440,11 @@ function cloudOnLocalSaveDeleted(): void {
     cloudState.dirty = false;
     cloudSaveState(cloudState);
   }
+  // 2026/12/26修正(周DN点検): 取り込み待ちを解いても状態表示が
+  // 「読み込み待ち」のまま残り、設定を開き直しても古い表示だった。
+  // 新しい冒険はまだ保存されていない実態へ合わせる。
+  cloudSetStatus(cloudState.transferred ? 'transferred'
+    : cloudCommStopped ? 'stopped' : 'local');
 }
 
 /**
@@ -459,13 +464,19 @@ function cloudOnLocalSaveReplaced(saveData: string): void {
   cloudLatestSaveData = saveData;
   if (!cloudState.deviceId || cloudState.transferred) {
     cloudSaveState(cloudState);
+    // 2026/12/26修正(周DN点検): 取り込み待ちを解いたら設定表示も合わせる
+    // (「この端末の続きで保存する」ボタンと状態表示を古いまま残さない)。
+    cloudSetStatus(cloudState.transferred ? 'transferred'
+      : cloudCommStopped ? 'stopped' : 'local');
     return;
   }
   cloudState.dirty = true;
   cloudSaveState(cloudState);
   // 2026/12/25 修正(周AC点検): 置き換えた直後の未送信分も「保存済み」と
   // 言わない(通常保存と同じ扱い)。
-  if (cloudStatus === 'synced') cloudSetStatus('offline');
+  // 2026/12/26修正(周DN点検): 取り込み待ち中に置き換えた場合も、解けた
+  // 取り込み待ちの表示とボタンを残さないよう、未送信として描き直す。
+  cloudSetStatus(cloudCommStopped ? 'stopped' : 'offline');
   cloudScheduleSync(1500);
 }
 
@@ -3475,7 +3486,10 @@ function cloudRefreshDisplayName(): void {
     if (result.status === 200) {
       cloudState.displayName = result.body.displayName || '';
       cloudSaveState(cloudState);
-      nameEl.textContent = result.body.displayName ? `表示名：${result.body.displayName}` : '表示名：たびびと（既定）';
+      // 2026/12/26修正(周DN点検): サーバー側が空でも、送信待ちの表示名は
+      // 決めた名前として出し続ける(既定名へ戻ったように見せない)。
+      const shownName = result.body.displayName || cloudState.pendingDisplayName;
+      nameEl.textContent = shownName ? `表示名：${shownName}` : '表示名：たびびと（既定）';
     }
   }).catch(() => { /* noop */ });
 }
@@ -3554,8 +3568,11 @@ function cloudWireSettingsButtons(): void {
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       // 2026/12/25 修正(周AC点検): 取得に失敗したとき空欄で開くと、今の
       // 表示名が無いように見えて上書きしてしまう。端末の控えを出す。
-      cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : (cloudState.displayName || ''));
-    }).catch(() => cloudOpenDisplayNameDialog(cloudState.displayName || '')).finally(() => { displayNameOpening = false; });
+      // 2026/12/26修正(周DN点検): 送信待ちの表示名も控えとして出す。
+      cloudOpenDisplayNameDialog(result.status === 200
+        ? (result.body.displayName || cloudState.pendingDisplayName || '')
+        : (cloudState.displayName || cloudState.pendingDisplayName || ''));
+    }).catch(() => cloudOpenDisplayNameDialog(cloudState.displayName || cloudState.pendingDisplayName || '')).finally(() => { displayNameOpening = false; });
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {

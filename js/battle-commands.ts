@@ -3730,6 +3730,15 @@ function runBossVictorySequence(captured: boolean): void {
       window.getPlayerFighters().forEach((f: Fighter) => { if (f.hp > 0) window.gainExp(f, TRAINING_BONUS_EXP); });
       if (typeof window.storyFlags !== 'undefined') window.storyFlags.hasMagicFork = true;
     }
+    // 2026/12/26修正(周CQ): ステージ17の麹の精加入とエンディング予約も
+    // 勝利確定時点で確定する。従来はフィナーレ会話完了後だったため、
+    // 会話中に再読み込みするとクリア記録だけが残り、加入と予約は
+    // 菌王に再戦して勝つまで取り戻せなかった(タケオ/桜餅と同じ形)。
+    // 加入・予約とも冪等なので、フィナーレ側の再呼び出しで二重にならない。
+    if (currentStageNo === 17 && currentMapMode === 'bossArena') {
+      if (typeof (window as any).grantKojiSprite === 'function') (window as any).grantKojiSprite();
+      if (typeof window.queueEnding === 'function') window.queueEnding();
+    }
     if ((window as any).golemBossActive === true && typeof window.storyFlags !== 'undefined') {
       window.storyFlags.stoneGolemDefeated = true;
     }

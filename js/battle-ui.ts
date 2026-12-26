@@ -3064,7 +3064,13 @@ function skipBossIntroCard(): void {
 (function bindBossIntroCardSkip(): void {
   const el = document.getElementById('boss-intro-card');
   if (el) el.addEventListener('pointerdown', skipBossIntroCard);
-  document.addEventListener('keydown', () => skipBossIntroCard());
+  // 2026/12/26修正(周CQ): 決定キー長押しの keydown repeat では飛ばさない。
+  // 会話送りで押しっぱなしのままカードが出ると、300msの猶予を過ぎた
+  // repeat が名前・肩書き・一言を勝手に飛ばしていた。押し直しだけ受ける。
+  document.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.repeat) return;
+    skipBossIntroCard();
+  });
 })();
 
 function isBossIntroCardVisible(): boolean {

@@ -2947,6 +2947,13 @@ function isSaneSaveTimestamp(ts: unknown): boolean {
  * 順序は周CZの必須順序(島釣り→海釣り→迷路釣り)を含め従来どおり。
  */
 function resetTransientStateForSaveReplacement(): void {
+  // 2026/12/26修正(周DO): 置き換え前のイベント106(証言・証拠探索・
+  // 突きつけ・解決画面)も畳む。開いたまま置き換えると、置き換え前の
+  // 証拠所持・幕・判定で置き換え後の冒険へ報酬・クリア記録が付いた。
+  // 全画面表示のため最初に閉じ、後続の畳み・案内を背後に残さない。
+  if (typeof (window as any).resetNutritionTrialForSaveRestore === 'function') {
+    (window as any).resetNutritionTrialForSaveRestore();
+  }
   // 2026/12/26修正(周CP): 置き換え前の学びの回廊(クイズ・ごほうび箱・
   // 結果・星5演出)も畳む。扉が開いた状態で復元すると、置き換え後の
   // 冒険に未受け取り印が無くても箱報酬が付いていた。

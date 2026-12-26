@@ -296,9 +296,13 @@ window.getDecorationBonusApplied = getDecorationBonusApplied;
 /** セーブから反映済み合計を戻す(旧セーブは0として扱う) */
 function setDecorationBonusApplied(hp: number, atk: number, mp: number): void {
   const safe = (v: number) => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.floor(v)) : 0;
-  decoHpBonusApplied = safe(hp);
-  decoAtkBonusApplied = safe(atk);
-  decoMpBonusApplied = safe(mp);
+  // 2026/12/26修正(周DD): 合計上限を超えた記録は上限で止める。
+  // computeDecorationBonuses は上限つきのため正規のセーブでは超えないが、
+  // 上限超えの記録をそのまま戻すと、配置との差分反映で最大HP・攻撃・
+  // 最大MPが大きく引かれて潰れていた。価格・効果量・上限は変えない。
+  decoHpBonusApplied = Math.min(safe(hp), DECORATION_BONUS_CAPS.hp);
+  decoAtkBonusApplied = Math.min(safe(atk), DECORATION_BONUS_CAPS.atk);
+  decoMpBonusApplied = Math.min(safe(mp), DECORATION_BONUS_CAPS.mp);
 }
 window.setDecorationBonusApplied = setDecorationBonusApplied;
 

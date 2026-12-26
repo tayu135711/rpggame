@@ -677,7 +677,10 @@ function beginInfiniteIslandRun(startFloor: number): void {
   // 2026/12/25修正(周Y): 挑戦中に重なって呼ばれると、シード更新と
   // 宝箱ID掃除で進行中の挑戦が作り直されてしまうため受け付けない。
   if (infiniteRun.active) return;
-  const floor = INFINITE_CHECKPOINT_FLOORS.includes(startFloor) ? startFloor : 1;
+  // 周DE: 開始階層は現記録の到達チェックポイントまで。旧記録の階層を
+  // 掴んだ確認ダイアログ等から、未到達階層へ入れてしまわないようにする
+  const floor = (INFINITE_CHECKPOINT_FLOORS.includes(startFloor)
+    && startFloor <= infiniteRecord.checkpoint) ? startFloor : 1;
   infiniteRecord.runSeedCounter += 1;
   // 前回の挑戦の宝箱IDは掃除する (セーブを際限なく増やさない)
   if (typeof openedChestIds !== 'undefined') {
@@ -1021,12 +1024,15 @@ function maybeInfiniteIslandScene(reopen: () => void): boolean {
   // (出迎え・showDialogueOnce と同じ作法)。表示中は pending で二重開始を防ぐ。
   if (infiniteRecord.cleared && !infiniteRecord.thanksSeen) {
     infiniteScenePending = true;
+    const sceneGen = infiniteRunGen;
     showDialogue([
       { name: 'タケオ', text: '……無限の島、制覇したのか。30階層、よく潜ったな' },
       { name: '桜餅', text: '深海の記念碑、島に飾りましょう！ しんかいのくつも、すごい速さですよ！' },
       { name: 'タケオ', text: '海の底まで行って帰ってくるなんて、たいしたもんだ' },
     ], () => {
       infiniteScenePending = false;
+      // 周DE: 会話中にセーブが置き換わっていたら置き換え後の記録へ書かない
+      if (sceneGen !== infiniteRunGen) return;
       infiniteRecord.thanksSeen = true;
       saveInfiniteRecord();
       reopen();
@@ -1035,12 +1041,14 @@ function maybeInfiniteIslandScene(reopen: () => void): boolean {
   }
   if (!infiniteRecord.noticeSeen) {
     infiniteScenePending = true;
+    const sceneGen = infiniteRunGen;
     showDialogue([
       { name: 'タケオ', text: '……おい。しんかいの海の南で、霧の島を見た' },
       { name: 'タケオ', text: '島の真ん中に、底の見えない縦穴が開いてる。30階層あるらしい' },
       { name: 'タケオ', text: '10かいごとに強い奴と回復の泉があるそうだ。覚悟ができたら、海図を頼りに行ってみな' },
     ], () => {
       infiniteScenePending = false;
+      if (sceneGen !== infiniteRunGen) return;
       infiniteRecord.noticeSeen = true;
       saveInfiniteRecord();
       reopen();

@@ -2229,6 +2229,20 @@ function closeItemShop() {
 }
 document.getElementById('btn-shop-exit')!.addEventListener('click', closeItemShop);
 
+/**
+ * 2026/12/26修正(周CR・村の店/屋台と共通のセーブ置き換え境界):
+ * セーブ競合控え復元・ファイル読み込みで冒険が置き換わったら、置き換え前の
+ * どうぐや(個数確認・売却確認)を畳む。開いたまま復元すると、置き換え前の
+ * 所持数・装備で組んだ確認が置き換え後の冒険で成立し得た。閉店経路は
+ * 売却確認の取消つき(closeItemShop)。価格・売却価格・上限は変えない。
+ */
+function resetItemShopForSaveRestore(): void {
+  pendingShopBuy = null;
+  if (shopScreenEl && shopScreenEl.style.display === 'block') closeItemShop();
+  else if (typeof closeConfirmDialog === 'function') closeConfirmDialog('equip-sell-confirm');
+}
+window.resetItemShopForSaveRestore = resetItemShopForSaveRestore;
+
 window.shopRenderer = shopRenderer;
 window.shopScene    = shopScene;
 window.shopCamera   = shopCamera;

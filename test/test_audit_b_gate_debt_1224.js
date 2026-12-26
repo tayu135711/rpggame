@@ -122,7 +122,8 @@ console.log('--- 解放演出の見張り ---');
   check('補い解放(後半・試練・付け替え)でも見張りを始める',
     (isl.match(/sailOnStageUnlocked/g) || []).length >= 3);
   check('警告中のEscapeで選択画面を閉じない',
-    isl.includes("if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;"));
+    isl.includes('if (isSelectScreenActionBlocked()) return;')
+    && isl.includes("typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen")); // 周CN: 共通ガード化(会話中も含む)
 }
 
 console.log('--- ツケ上限・99こ上限(村・屋台) ---');

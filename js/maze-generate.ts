@@ -12363,12 +12363,23 @@ function spawnMonsterConvoNPCs(
   // 終わったら onDialogueComplete で選択肢モーダルを開く。2回目以降は短いセリフ。
   // 2026/12/03 変更(バグ修正の弾・M1): 2回目以降のHP回復4%は1回だけ(kani決定)。
   // 毎回回復すると無限回復になる。回復した記録は storyFlags に残す(セーブされる)。
+  // 2026/12/26修正(周DW): 終了処理は話しかけるたびに、その時点の世代を
+  // 控えたものを登録し直す(updateVillagerProximity は dialogueLines() の
+  // 直後に onDialogueComplete を読む)。以前は完了時点で共通変数
+  // pairActiveDialogueGeneration を読み直していたため、後から始まった
+  // 別会話が世代を上書きすると、置き換え前の終了処理が現世代と一致して
+  // 選択肢表示・報酬受け取りを持ち込み得た。
+  const npcEntry: any = { mesh: meshA, dialogueLines: null, cooldownUntil: 0, onDialogueComplete: null };
   const linesFn = () => {
     // 2026/12/26修正(周CW): 話しかけた時点の世代を控える。会話中に
     // セーブが置き換わったら、終了処理で置き換え後の冒険へ選択肢表示・
     // 報酬受け取りを持ち込まない(handlePairDialogueComplete が照合)。
     pairDialogueActive = true;
-    pairActiveDialogueGeneration = pairReplyGeneration;
+    const talkGeneration = pairReplyGeneration;
+    pairActiveDialogueGeneration = talkGeneration;
+    npcEntry.onDialogueComplete = () => {
+      handlePairDialogueComplete(stageNo, pairIdx, def, talkGeneration);
+    };
     const flags = getPairStoryFlags();
     // 2026/12/25修正(周AK): 返事を選んだあと反応の途中で再読み込みしたら、
     // 未受け取り印が残っている。再訪時は選んだ返事の反応を再開し、
@@ -12393,9 +12404,7 @@ function spawnMonsterConvoNPCs(
     }
     return def.intro || [];
   };
-  const onComplete = () => {
-    handlePairDialogueComplete(stageNo, pairIdx, def, pairActiveDialogueGeneration);
-  };
+  npcEntry.dialogueLines = linesFn;
 
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
   const introNames = Array.from(new Set(((def.intro || []) as any[]).map((l: any) => l.name).filter(Boolean)));
@@ -12403,7 +12412,7 @@ function spawnMonsterConvoNPCs(
   const names = Array.from(new Set([...introNames, ...reactionNames]));
   meshA.userData.dialogueSpeakerNames = names;
   registry.push({ mesh: meshA, names });
-  villagerNPCs.push({ mesh: meshA, dialogueLines: linesFn, cooldownUntil: 0, onDialogueComplete: onComplete });
+  villagerNPCs.push(npcEntry);
   stageDecorations.push(meshA);
 }
 window.spawnMonsterConvoNPCs = spawnMonsterConvoNPCs;

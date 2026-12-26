@@ -648,7 +648,9 @@ function runEventSpaceStationFinale(next: () => void): void {
   if (typeof (window as any).grantRecruitByName === 'function') {
     (window as any).grantRecruitByName('シャーベットの精', 'event-station-sherbet-joined');
   }
-  const done = () => { next(); };
+  // 2026/12/26修正(周CM): 完了コールバックが二度呼ばれてもクリア処理を二重実行しない
+  let finaleDone = false;
+  const done = () => { if (finaleDone) return; finaleDone = true; next(); };
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage104FinalVictory) {
     window.showDialogueOnce('stage104FinalVictory', (window.STORY as any).stage104FinalVictory, done);
   } else {
@@ -665,7 +667,9 @@ function runEventMarketFinale(next: () => void): void {
   if (typeof (window as any).grantRecruitByName === 'function') {
     (window as any).grantRecruitByName('マカロンの精', 'event-market-macaron-joined');
   }
-  const done = () => { next(); };
+  // 2026/12/26修正(周CM): 完了コールバックが二度呼ばれてもクリア処理を二重実行しない
+  let finaleDone = false;
+  const done = () => { if (finaleDone) return; finaleDone = true; next(); };
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && (window.STORY as any).stage103FinalVictory) {
     window.showDialogueOnce('stage103FinalVictory', (window.STORY as any).stage103FinalVictory, done);
   } else {

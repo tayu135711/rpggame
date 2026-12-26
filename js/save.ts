@@ -3071,6 +3071,16 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
         (window as any).resetIslandDiscoveryForSaveRestore();
       }
+      // 2026/12/26修正(周CW): 置き換え前のペア返事(紹介・反応会話・
+      // 選択肢・勝負開始待ち)と会話選択肢も畳む。開いたまま復元すると、
+      // 置き換え後の冒険に選択肢が出たり、未受け取り印を勝手に受け取って
+      // 報酬が付いたり、選択肢の onChoose が成立したりしていた。
+      if (typeof (window as any).resetPairReplyStateForSaveRestore === 'function') {
+        (window as any).resetPairReplyStateForSaveRestore();
+      }
+      if (typeof (window as any).resetDialogueChoiceForSaveRestore === 'function') {
+        (window as any).resetDialogueChoiceForSaveRestore();
+      }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'
         && typeof (window as any).maybeResumeIslandTutorialTour === 'function') {

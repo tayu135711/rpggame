@@ -12182,6 +12182,11 @@ function spawnMonsterConvoNPCs(
   // 2026/12/03 変更(バグ修正の弾・M1): 2回目以降のHP回復4%は1回だけ(kani決定)。
   // 毎回回復すると無限回復になる。回復した記録は storyFlags に残す(セーブされる)。
   const linesFn = () => {
+    // 2026/12/26修正(周CW): 話しかけた時点の世代を控える。会話中に
+    // セーブが置き換わったら、終了処理で置き換え後の冒険へ選択肢表示・
+    // 報酬受け取りを持ち込まない(handlePairDialogueComplete が照合)。
+    pairDialogueActive = true;
+    pairActiveDialogueGeneration = pairReplyGeneration;
     const flags = getPairStoryFlags();
     // 2026/12/25修正(周AK): 返事を選んだあと反応の途中で再読み込みしたら、
     // 未受け取り印が残っている。再訪時は選んだ返事の反応を再開し、
@@ -12207,13 +12212,7 @@ function spawnMonsterConvoNPCs(
     return def.intro || [];
   };
   const onComplete = () => {
-    if (getPairPendingOptionIndex(stageNo, pairIdx, def) !== null) {
-      claimPairPendingReward(stageNo, pairIdx, def);
-      return;
-    }
-    const flags = getPairStoryFlags();
-    if (flags[flagKey]) return; // 2回目以降は選択肢を出さない
-    openPairReplyChoice(stageNo, pairIdx, def);
+    handlePairDialogueComplete(stageNo, pairIdx, def, pairActiveDialogueGeneration);
   };
 
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
@@ -12244,6 +12243,62 @@ function spawnFriendlyPairAt(stageNo: number, pairIdx: number, x: number, z: num
   );
 }
 window.spawnFriendlyPairAt = spawnFriendlyPairAt;
+
+/**
+ * 2026/12/26追加(周CW): ペア返事のセーブ置き換え境界。
+ * pairReplyGeneration は置き換えのたびに進み、置き換え前の会話終了・
+ * 反応終了・選択肢クリック・勝負開始待ちが、置き換え後の冒険へ
+ * 報酬・保留フラグ消去・選択肢表示を持ち込まないよう照合する。
+ * pairDialogueActive はペア会話(紹介・反応・2回目・再開)の表示中だけ
+ * 立ち、置き換え時にその会話だけを閉じるために使う。
+ */
+let pairReplyGeneration = 0;
+let pairChoiceModalOpen = false;
+let pairDialogueActive = false;
+let pairActiveDialogueGeneration = 0;
+
+/** ペア会話の終了処理。世代が替わっていたら何もしない(周CW) */
+function handlePairDialogueComplete(stageNo: number, pairIdx: number, def: any, generation: number): boolean {
+  if (generation !== pairReplyGeneration) return false;
+  pairDialogueActive = false;
+  if (getPairPendingOptionIndex(stageNo, pairIdx, def) !== null) {
+    claimPairPendingReward(stageNo, pairIdx, def);
+    return true;
+  }
+  const flags = getPairStoryFlags();
+  if (flags[getPairFlagKey(stageNo, pairIdx)]) return false; // 2回目以降は選択肢を出さない
+  openPairReplyChoice(stageNo, pairIdx, def);
+  return true;
+}
+window.handlePairDialogueComplete = handlePairDialogueComplete;
+
+/**
+ * 2026/12/26修正(周CW): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前のペア返事を畳む。紹介・反応会話の途中で
+ * 復元すると、会話終了で置き換え後の冒険に選択肢が出たり、置き換え後
+ * の未受け取り印を勝手に受け取って報酬が付いたりしていた。保留フラグ
+ * 自体は置き換え後の冒険のものをそのまま残し、話しかけ直せば従来
+ * どおり反応再開で受け取れる(報酬量・解放条件・セーブ形式は不変)。
+ */
+function resetPairReplyStateForSaveRestore(): void {
+  pairReplyGeneration += 1;
+  pairRewardClaimInFlight.clear();
+  if (pairChoiceModalOpen) {
+    pairChoiceModalOpen = false;
+    const modal = document.getElementById('shrine-quiz-modal');
+    if (modal && modal.style.display === 'flex') modal.style.display = 'none';
+    if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
+    if (document.body) document.body.classList.remove('dialogue-active');
+    window.dialogueOpen = false;
+  }
+  if (pairDialogueActive) {
+    pairDialogueActive = false;
+    if (typeof window.closeDialogueForSaveRestore === 'function') {
+      window.closeDialogueForSaveRestore();
+    }
+  }
+}
+window.resetPairReplyStateForSaveRestore = resetPairReplyStateForSaveRestore;
 
 /** 仲良し2人組の返事の選択肢を shrine-quiz-modal を流用して出す (2026/12/03 追加 de)。
  *  新しいDOMは作らない。会話の途中で呼ぶ(選択肢の間は入力をブロックする)。 */
@@ -12287,10 +12342,16 @@ function openPairReplyChoice(stageNo: number, pairIdx: number, def: any): void {
     `<button class="btn quiz-option-btn" data-idx="${entry.i}">${escape(entry.opt.label)}</button>`
   ).join('');
   modal.style.display = 'flex';
+  pairChoiceModalOpen = true;
+  const choiceGeneration = pairReplyGeneration;
   optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
     btn.addEventListener('click', () => {
       // 2026/12/26修正(周CP): 閉じた後の残留選択肢で返事を確定しない
       if (modal.style.display !== 'flex') return;
+      // 2026/12/26修正(周CW): セーブ置き換えで畳んだ選択肢では、
+      // 置き換え後の冒険に見た記録・保留・報酬を持ち込まない
+      if (choiceGeneration !== pairReplyGeneration) return;
+      pairChoiceModalOpen = false;
       const idx = Number(btn.dataset.idx);
       modal.style.display = 'none';
       if (typeof dialogueOpen !== 'undefined') dialogueOpen = false;
@@ -12319,7 +12380,16 @@ function choosePairReply(stageNo: number, pairIdx: number, def: any, optIdx: num
   clearPairPending(stageNo, pairIdx, def);
   flags[getPairPendingKey(stageNo, pairIdx, optIdx)] = true;
   if (typeof saveGame === 'function') saveGame(false);
-  const afterReaction = () => { claimPairPendingReward(stageNo, pairIdx, def); };
+  // 2026/12/26修正(周CW): 反応中にセーブが置き換わったら、置き換え後
+  // の冒険の未受け取り印を勝手に受け取らない(印は話しかけ直しで受ける)
+  const choiceGeneration = pairReplyGeneration;
+  pairDialogueActive = true;
+  pairActiveDialogueGeneration = choiceGeneration;
+  const afterReaction = () => {
+    if (choiceGeneration !== pairReplyGeneration) return;
+    pairDialogueActive = false;
+    claimPairPendingReward(stageNo, pairIdx, def);
+  };
   if (typeof window.showDialogue === 'function' && reaction.length) {
     window.showDialogue(reaction, afterReaction);
   } else {
@@ -12376,8 +12446,12 @@ function claimPairPendingReward(stageNo: number, pairIdx: number, def: any): boo
   const reward = opt.reward || null;
   if (reward && reward.kind === 'battle') {
     pairRewardClaimInFlight.add(flagKey);
+    // 2026/12/26修正(周CW): 開始待ち中にセーブが置き換わったら、
+    // 置き換え後の冒険の未受け取り印を消さない
+    const claimGeneration = pairReplyGeneration;
     const queued = applyPairReward(reward, (started: boolean) => {
       pairRewardClaimInFlight.delete(flagKey);
+      if (claimGeneration !== pairReplyGeneration) return;
       if (!started) return; // 始まらなかったら未受け取りのまま残す
       clearPairPending(stageNo, pairIdx, def);
       if (typeof saveGame === 'function') saveGame(false);
@@ -12446,7 +12520,14 @@ function startPairBattle(enemyName: string, onStarted: any = null): boolean {
     isEventBattle: true,
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
   };
+  // 2026/12/26修正(周CW): ローディング待ち中にセーブが置き換わったら、
+  // 置き換え後の冒険で勝負を始めない(未受け取り印は残る)
+  const battleGeneration = pairReplyGeneration;
   const begin = () => {
+    if (battleGeneration !== pairReplyGeneration) {
+      if (typeof onStarted === 'function') onStarted(false);
+      return;
+    }
     if (typeof actuallyStartBattle === 'function') {
       actuallyStartBattle(enemy);
       if (typeof onStarted === 'function') onStarted(true);

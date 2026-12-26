@@ -413,7 +413,7 @@ check('記録の保存・復元が往復する', rec.bestFloor === 23 && rec.che
 W.restoreInfiniteSaveState({ bestFloor: 'x', checkpoint: 99, claimedMilestones: 'no' });
 rec = W.getInfiniteSaveState();
 check('壊れた記録は安全な値へ寄せる', rec.bestFloor === 0 && rec.checkpoint <= 30 && Array.isArray(rec.claimedMilestones));
-check('チェックポイント再開は10・20だけ、それ以外は1F', infiniteSrc.includes('INFINITE_CHECKPOINT_FLOORS.includes(startFloor) ? startFloor : 1'));
+check('チェックポイント再開は到達済みの10・20だけ、それ以外は1F', infiniteSrc.includes('INFINITE_CHECKPOINT_FLOORS.includes(startFloor)') && infiniteSrc.includes('startFloor <= infiniteRecord.checkpoint) ? startFloor : 1')); // 周DE: 未到達階層へ入らない
 check('到達で bestFloor と checkpoint を記録する', infiniteSrc.includes('infiniteRecord.bestFloor') && infiniteSrc.includes('infiniteRecord.checkpoint'));
 
 // ---- 配線の静的確認 ----

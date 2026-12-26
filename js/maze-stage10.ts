@@ -504,6 +504,17 @@ function cancelAltarReturnTimer(): void {
 // 試練の帰還待ちとして扱ってしまうため、取消し自体を公開する。
 (window as any).cancelAltarReturnTimer = cancelAltarReturnTimer;
 
+// 周DE: 試練EXの世代。勝利後の祭壇帰還タイマー・帰還保留・結果待ちが
+// セーブ置き換え後も残ると、置き換え後の冒険を祭壇へ飛ばしたり
+// 次のEX勝利を保留扱いで止めたりしていた(周CC世代ガードの横展開漏れ)。
+let exTrialGen = 0;
+function resetExTrialStateForSaveRestore(): void {
+  exTrialGen++;
+  cancelAltarReturnTimer();
+  (window as any).exBossReturnPending = false;
+}
+(window as any).resetExTrialStateForSaveRestore = resetExTrialStateForSaveRestore;
+
 /** 祭壇自動帰還の待ちを消費しない状態か(会話・確認・フィールドメニュー中) */
 function altarReturnHeld(): boolean {
   if (typeof window === 'undefined') return false;
@@ -917,6 +928,7 @@ function spawnExBoss(x: number, z: number, exIdx: number) {
 
 /** EXボス撃破後、しばらくしてから祭壇ハブへ戻る(scheduleBossReturnの祭壇版) */
 function scheduleAltarReturn(delayMs = 15000) {
+  const trialGen = exTrialGen;
   cancelAltarReturnTimer();
   // 2026/12/16 修正(モーション点検ループ15): 縦持ち・メニュー・会話中も
   // 実時間で発火していた。schedulePortraitHeldTimeout へ寄せ、その間は
@@ -928,6 +940,7 @@ function scheduleAltarReturn(delayMs = 15000) {
     altarReturnTimer = null;
     if (altarReturnTimeoutId) { clearTimeout(altarReturnTimeoutId); altarReturnTimeoutId = null; }
     // リタイア等でEXアリーナを離れていたら戻らない(古いタイマーの残り対策)
+    if (trialGen !== exTrialGen) return;
     if (currentMapMode !== 'bossArena' || currentStageNo !== 10) return;
     // 2026/12/09 追加(実機指摘): 未開封のボス宝箱が残っている間は自動で戻らず、
     // 案内を出して見張りを続ける (通常ボスの startBossChestReturnWatch と同じ扱い)。
@@ -980,11 +993,12 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
   // 900msが実時間で、通常ボス側(battleScopedTimeout)と違い縦持ち/
   // タブ非表示の裏で進んでいた。祭壇帰還と同じ保留タイマーへ寄せる
   // (待ち時間・報酬・帰還条件は不変)。
+  const trialGen = exTrialGen;
   if (chestSpawned) {
-    schedulePortraitHeldTimeout(() => showPostBattlePopups(endBattle), 900);
+    schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showPostBattlePopups(endBattle); }, 900);
     scheduleAltarReturn(180000);
   } else {
-    schedulePortraitHeldTimeout(() => showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }), 900);
+    schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }); }, 900);
   }
 
   if (!wasCleared) {
@@ -998,7 +1012,7 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
         if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
         // 解放自体は即時。案内だけ縦持ちの裏で消費しない(ループ27)
         // loop20: 宝箱案内を上書きしないよう遅らせて節目を出す
-        schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 2600);
+        schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'); }, 2600);
       }
     }
   }
@@ -1006,9 +1020,9 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
   if (!wasCleared) {
     const clearedNow = exStageState.filter(s => s.cleared).length;
     const totalEx = exStageState.length;
-    schedulePortraitHeldTimeout(() => showToast(clearedNow >= totalEx
+    schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showToast(clearedNow >= totalEx
       ? '試練 全制覇！'
-      : `試練クリア ${clearedNow}/${totalEx}`), clearedNow === EX_STAGES_NEEDED_FOR_STAGE11 ? 5200 : 2600);
+      : `試練クリア ${clearedNow}/${totalEx}`); }, clearedNow === EX_STAGES_NEEDED_FOR_STAGE11 ? 5200 : 2600);
   }
   if (typeof saveGame === 'function') saveGame(false);
 }

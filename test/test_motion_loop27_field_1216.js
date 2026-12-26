@@ -35,9 +35,10 @@ const css = read('css/style.css');
 // 2 EXボス勝利: ポップアップ900ms・解放案内1200msは保留タイマー
 {
   check('2 EXボス勝利後の保留タイマー',
-    s10.includes('schedulePortraitHeldTimeout(() => showPostBattlePopups(endBattle), 900);')
-    && s10.includes('schedulePortraitHeldTimeout(() => showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }), 900);')
-    && s10.includes("schedulePortraitHeldTimeout(() => showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'), 2600);")
+    // 周DE: 置き換え世代ガード付きでも保留タイマー・待ち時間は不変
+    s10.includes('schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showPostBattlePopups(endBattle); }, 900);')
+    && s10.includes('schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showPostBattlePopups(() => { endBattle(); scheduleAltarReturn(800); }); }, 900);')
+    && s10.includes("schedulePortraitHeldTimeout(() => { if (trialGen === exTrialGen) showToast('祭壇が 強く輝いた……ステージ11への とびらが開いた！'); }, 2600);")
     && !s10.includes('setTimeout(() => showPostBattlePopups')
     // 祭壇帰還の保険・条件は不変
     && s10.includes('scheduleAltarReturn(180000);'));

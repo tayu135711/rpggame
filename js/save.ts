@@ -3027,6 +3027,16 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetBattleStateForSaveRestore === 'function') {
     (window as any).resetBattleStateForSaveRestore();
   }
+  // 2026/12/26修正(周DE): 置き換え前のアリーナ(試合・相手・結果待ち)と
+  // 試練EX(祭壇帰還タイマー・帰還保留)も畳む。勝敗確定後の結果画面や
+  // 祭壇自動帰還が置き換え後の冒険へ漏れていた。結果控え・節目控えの
+  // 行列は既知の判断待ちのため触らない。
+  if (typeof (window as any).resetArenaStateForSaveRestore === 'function') {
+    (window as any).resetArenaStateForSaveRestore();
+  }
+  if (typeof (window as any).resetExTrialStateForSaveRestore === 'function') {
+    (window as any).resetExTrialStateForSaveRestore();
+  }
   // 2026/12/26修正(周CZ): 置き換え前の釣り(島の待ち・アタリ・釣果
   // 演出・レシピ通知、海・迷路の釣り)も畳む。待ちや演出中に島
   // メニューから設定を開いて復元すると、置き換え後の冒険でアタリや

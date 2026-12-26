@@ -1735,6 +1735,9 @@ function openShopQuiz() {
   optsEl.querySelectorAll('button[data-idx]').forEach(btn => {
     btn.addEventListener('click', () => {
       if (shopQuizAnswered) return;
+      // 2026/12/26修正(周CP): 閉店・場面遷移で閉じた後の残留選択肢では
+      // 回数を消費せず報酬も出さない
+      if (modal.style.display !== 'flex') return;
       shopQuizAnswered = true;
       // 2026/12/25修正(周BQ・日付境界): 出題画面を開いたまま日付をまたいで
       // 答えると前日分に数えられ、その直後に当日分が丸ごと戻って1回多く
@@ -1840,6 +1843,11 @@ const DIAMOND_CHAT_QUIZ_QUESTIONS: DiamondChatQuizQuestion[] = [
 
 /** ムキムキマンの会話内クイズの会話行を組み立てる(選ぶまで会話が止まる選択肢行を含む) */
 function getDiamondShopChatQuizLines(): any[] {
+  // 2026/12/26修正(周CP): 声かけ時点の冒険を覚える。会話中に設定から
+  // セーブを復元して冒険が置き換わっていたら、置き換え後の冒険の
+  // 回数を消費せず報酬も付けない(1日3回・報酬は不変)。
+  // loadGame は storyFlags の実体を差し替えるため同一性で照合できる。
+  const offeredStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   const q = DIAMOND_CHAT_QUIZ_QUESTIONS[Math.floor(Math.random() * DIAMOND_CHAT_QUIZ_QUESTIONS.length)]!;
   const answers = Math.random() < 0.5 ? [q.correct, q.wrong] : [q.wrong, q.correct];
   const answerOptions = answers.map(ans => {
@@ -1855,6 +1863,7 @@ function getDiamondShopChatQuizLines(): any[] {
         // 2026/12/26修正(周CK): 声かけ後に別の入口で回数を使い切っていたら
         // 数えず報酬も出さない(1日3回の上限を並行入口で超えないための防御。
         // 声かけ日の記録だけは残す)。
+        if (offeredStoryFlags && (typeof storyFlags === 'undefined' || storyFlags !== offeredStoryFlags)) return;
         if (getRemainingQuizAttempts() <= 0) {
           if (typeof saveGame === 'function') saveGame(false);
           return;

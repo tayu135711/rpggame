@@ -2555,6 +2555,11 @@ function loadGame(showMsg: boolean = true): boolean {
         clean[k] = Math.max(0, Math.floor(numOr(v, 0)));
       }
       decorationInventory = clean;
+    } else {
+      // 2026/12/26修正(周CS): 家具項目が無い旧セーブ・壊れた値では空へ戻す。
+      // 以前は前の冒険の所持が残り、復元直後の保存し直しで置き換え後の
+      // 冒険へ書き出されていた(じゆう配置・向き・可動家具と同じ扱い)。
+      decorationInventory = {};
     }
   }
   if (typeof placedDecorations !== 'undefined') {
@@ -2564,6 +2569,9 @@ function loadGame(showMsg: boolean = true): boolean {
         if (typeof v === 'string' && v !== 'lookout') clean[k] = v; // 2026/12/11 撤去済みの家具は置かない
       }
       placedDecorations = clean;
+    } else {
+      // 2026/12/26修正(周CS): 配置も同じく、項目が無い旧セーブでは空へ戻す
+      placedDecorations = {};
     }
   }
   // 2026/12/03 追加: じゆう配置と、スロット設置時の向き。旧セーブには無いので、
@@ -3026,6 +3034,15 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       // 冒険に未受け取り印が無くても箱報酬が付いていた。
       if (typeof (window as any).resetCorridorStateForSaveRestore === 'function') {
         (window as any).resetCorridorStateForSaveRestore();
+      }
+      // 2026/12/26修正(周CS): 置き換え前のデコ(配置・家具選択・撤去確認)と
+      // 着せ替えも畳む。開いたまま復元すると、置き換え前の家具・場所・向きや
+      // 見た目・名前・完了処理が置き換え後の冒険へ漏れていた。
+      if (typeof (window as any).resetDecorationStateForSaveRestore === 'function') {
+        (window as any).resetDecorationStateForSaveRestore();
+      }
+      if (typeof (window as any).resetAppearanceStateForSaveRestore === 'function') {
+        (window as any).resetAppearanceStateForSaveRestore();
       }
       // 2026/12/26修正(周CR): 置き換え前の店(村の店・103屋台・島のどうぐや)も
       // 畳む。開いたまま復元すると、置き換え前の品揃え・値引き・購入/売却確認で

@@ -547,6 +547,7 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
   // 手紙だけは先に渡して保存し、再読み込みでも失わないようにする。
   if (bossRushRecord.cleared && !bossRushRecord.thanksSeen) {
     bossRushScenePending = true;
+    const sceneGen = bossRushRunGen;
     bossRushRecord.letterOwned = true;
     saveBossRushRecord();
     showDialogue([
@@ -557,6 +558,9 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
       { name: 'タケオ', voice: 'takeo_176', text: 'ほら、手紙だ。もちものから いつでも読み返せる' },
     ], () => {
       bossRushScenePending = false;
+      // 周DE: 会話中にセーブが置き換わっていたら、置き換え後の記録へ
+      // 既読・手紙取得を書かず島も開き直さない(世代は復元で進む)
+      if (sceneGen !== bossRushRunGen) return;
       bossRushRecord.thanksSeen = true;
       saveBossRushRecord();
       if (typeof showToast === 'function') showToast('💌 だいじなもの「ありがとうの手紙」を手に入れた！');
@@ -566,12 +570,14 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
   }
   if (!bossRushRecord.gateNoticeSeen) {
     bossRushScenePending = true;
+    const sceneGen = bossRushRunGen;
     showDialogue([
       { name: 'タケオ', voice: 'takeo_171', text: '……おい。しんかいの海で、おかしなものを見た' },
       { name: 'タケオ', voice: 'takeo_172', text: '金色に光る門が、海の上に浮かんでる。あれは……歴代のボスたちの気配だ' },
       { name: 'タケオ', voice: 'takeo_173', text: '20連戦を勝ち抜いた者だけが通れる、試練の門らしい。覚悟ができたら、海図を頼りに行ってみな' },
     ], () => {
       bossRushScenePending = false;
+      if (sceneGen !== bossRushRunGen) return;
       bossRushRecord.gateNoticeSeen = true;
       saveBossRushRecord();
       reopen();

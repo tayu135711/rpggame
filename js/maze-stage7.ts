@@ -61,7 +61,7 @@ window.setupStage7 = setupStage7;
  */
 function decorateStage7Village(startX: number, startZ: number, half: number): void {
   if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
-    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(7));
+    spawnVillagerNPC(-3, -1, () => window.getVillageDialogueLines(7), '炭焼き職人'); // 周DG: 話しかけた時点のクリア状態で出す(セーブ置き換え境界)
   }
 
   const scene = window.scene;

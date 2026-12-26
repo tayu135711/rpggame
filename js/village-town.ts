@@ -152,6 +152,16 @@ function vtIsCleared(stageNo: number): boolean {
   return !!(next && next.unlocked);
 }
 
+/** 2026/12/26追加(周DG): 今の冒険でそのステージが解放済みか。
+ * セーブ置き換え後も村の場面は残るため、組み立て時の解放状態で
+ * 報酬系の対象(収穫祭の材料かご)を使わせないための判定。 */
+function vtStageUnlockedNow(stageNo: number): boolean {
+  if (stageNo <= 1) return true;
+  const stages: any[] = window.STAGES || [];
+  const stage = stages.find(st => st.no === stageNo);
+  return !!(stage && stage.unlocked);
+}
+
 /* ---------------------------------------------------------
    村のセリフ (2026/10/01 本番の文面に差し替え。書き換えるときは、この表だけを編集すればよい)
    granny=家の中の住人 / child=広場にいる子ども / board=かんばんの最後の1行 / keeper=店主のあいさつ
@@ -1182,7 +1192,12 @@ function vtInterior(kind: string, idx: number, th: VillageTheme, outX: number, o
     if (kind === 'houseA') {
       spawnChest(cx + 3.7, cz - 1.4, false, `village-${vtStageNo}-house-a`);
       const st = vtStory(vtStageNo);
-      spawnVillagerNPC(cx - 1.2, cz - 2.4, vtTalk(st.grannyName, [...(vtIsCleared(vtStageNo) ? st.grannyClear : st.granny), vtVillagerTip(vtStageNo, 'granny')]));
+      const stageNoAtBuild = vtStageNo;
+      // 2026/12/26修正(周DG): セリフは組み立て時のクリア状態で固定せず、
+      // 話しかけた時点で判定する。セーブ置き換え後も村の場面は残るため、
+      // 固定すると置き換え前の冒険のクリア後セリフ(お礼の宝箱・とっておき
+      // 案内)が未クリアの冒険へ漏れていた(逆も同じ)。
+      spawnVillagerNPC(cx - 1.2, cz - 2.4, () => vtTalk(st.grannyName, [...(vtIsCleared(stageNoAtBuild) ? st.grannyClear : st.granny), vtVillagerTip(stageNoAtBuild, 'granny')]), st.grannyName);
       // 暖炉(おばあさんの家)。火は光る(発光つき)
       furn(1.4, 1.3, 0.6, cx - 4.3, cz - 1.0, 0x5a3e28);
       vtCollider(cx - 4.3, cz - 0.85, 1.4, 0.95); // 火が暖炉の前面より前に出ている分、当たっても炎に重ならないよう判定を前に広げる
@@ -1334,13 +1349,18 @@ function vtGo(x: number, z: number, rotY: number): void {
   vtBusy = true;
   vtHideHint();
   const gen = window.mazeSceneGeneration;
+  // 2026/12/26修正(周DG): 暗転中にセーブ置き換えで冒険が替わったら、
+  // 置き換え後の冒険で家の出入り移動を成立させない
+  // (loadGameはstoryFlagsの実体を差し替えるため同一性で照合できる)。
+  const goStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   const ov = vtOverlayEl();
   ov.style.opacity = '1';
   // 2026/12/16 修正(モーション点検ループ17): 暗転240msが実時間だったため、
   // 入口を押した直後に縦持ちにすると暗転・移動・明転が全部ゲート裏で終わり、
   // 横に戻すと家の中に立っていた。保留タイマーで待ちを消費しない(240ms不変)。
   const go = () => {
-    if (window.mazeSceneGeneration === gen) {
+    if (window.mazeSceneGeneration === gen
+      && (typeof storyFlags === 'undefined' || storyFlags === goStoryFlags)) {
       const p = window.player;
       const followers: any[] = window.fieldPartyModels || [];
       const spots = vtSafeSpots(x, z, rotY, followers.length);
@@ -1965,7 +1985,10 @@ function buildVillageTown(stageNo: number, half: number): void {
 
   // 子どもNPC(ヒント)と掲示板。セリフはVILLAGE_STORYの表から、クリア後は変わる
   const cleared = vtIsCleared(stageNo);
-  spawnVillagerNPC(layout.child[0], layout.child[1], vtTalk(st.childName, [...(cleared ? st.childClear : st.child), vtVillagerTip(stageNo, 'child')]));
+  // 2026/12/26修正(周DG): 子供のセリフも話しかけた時点で判定する
+  // (住民と同じ。クリア後の再戦捕獲案内・とっておき案内を未クリアの
+  // 冒険へ漏らさない)。
+  spawnVillagerNPC(layout.child[0], layout.child[1], () => vtTalk(st.childName, [...(vtIsCleared(stageNo) ? st.childClear : st.child), vtVillagerTip(stageNo, 'child')]), st.childName);
   const post = new THREE.Group();
   vtBox(post, 0.14, 1.6, 0.14, -0.7, 0.8, 0, 0x5a3e28);
   vtBox(post, 0.14, 1.6, 0.14, 0.7, 0.8, 0, 0x5a3e28);
@@ -1977,18 +2000,27 @@ function buildVillageTown(stageNo: number, half: number): void {
     x: layout.board[0], z: layout.board[1] + 0.8, r: 1.6, label: 'かんばんを よむ',
     onUse: () => {
       vtHideHint();
+      // 2026/12/26修正(周DG): かんばんも使用時点のクリア状態で読む
+      // (組み立て時の cleared で固定すると、セーブ置き換え後の冒険で
+      // お礼の宝箱案内や収穫祭開始が置き換え前の状態で成立していた)。
       if (stageNo === 1) {
-        vtUseHarvestFestivalBoard(th, cleared);
+        vtUseHarvestFestivalBoard(th, vtIsCleared(stageNo));
         return;
       }
       if (typeof showDialogue === 'function') {
+        const boardStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
         showDialogue(vtTalk(`${th.name}の かんばん`, [
           '西の「どうぐや」では くすりを、東の「ぶきや」では そうびを うっているよ。',
           'どの家にも 入れるよ。たからばこが ねむっている家も あるとか……？',
           '村の ひろばから 北の ゲートを くぐると、ダンジョンだ。じゅんびは いいかい？',
-          cleared ? st.boardClear : st.board,
+          vtIsCleared(stageNo) ? st.boardClear : st.board,
         // 2026/12/03 変更(co): 豆知識は会話の行ではなく、会話のあとに栄養クイズとして出す。
-        ]), () => { if (typeof vtOpenBoardNutritionQuiz === 'function') vtOpenBoardNutritionQuiz(); });
+        ]), () => {
+          // 会話中にセーブが置き換わっていたら、置き換え後の冒険で
+          // 栄養クイズを開かない(報酬は無いが、置き換え前の続きを出さない)
+          if (typeof storyFlags !== 'undefined' && storyFlags !== boardStoryFlags) return;
+          if (typeof vtOpenBoardNutritionQuiz === 'function') vtOpenBoardNutritionQuiz();
+        });
       }
     },
   });
@@ -2071,6 +2103,13 @@ function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
     onUse: () => {
       const key = vtFestivalPickupKey(stageNo);
       if (openedChestIds.has(key)) return;
+      // 2026/12/26修正(周DG): かごは置き換え前の冒険で置かれたまま残る。
+      // 収穫祭を開始していない・その村が未解放の冒険では取得を成立させない
+      // (開始キー・取得キー・保存が置き換え後の冒険へ漏れていた)。
+      if (!openedChestIds.has(HARVEST_FESTIVAL_START_KEY) || !vtStageUnlockedNow(stageNo)) {
+        if (typeof showToast === 'function') showToast('セーブが替わったため、いまは 集められないよ');
+        return;
+      }
       openedChestIds.add(key);
       // 二値消失にせず、持ち上げ+縮小の包絡で消す。案内対象も外す
       vtBasketExits.push({ basket, t: 0, baseY: basket.position.y });
@@ -2089,6 +2128,9 @@ function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
 
 function vtStartHarvestFestival(th: VillageTheme): void {
   if (openedChestIds.has(HARVEST_FESTIVAL_START_KEY)) return;
+  // 2026/12/26修正(周DG): ステージ1未クリアの冒険では開始しない
+  // (置き換え前の村のかんばんから開始キーが付いていた)。
+  if (!vtIsCleared(1)) return;
   openedChestIds.add(HARVEST_FESTIVAL_START_KEY);
   const saved = typeof saveGame === 'function' ? saveGame(false) : false;
   if (!saved && typeof showToast === 'function') showToast('収穫祭の準備を セーブできませんでした……');
@@ -2102,6 +2144,9 @@ function vtStartHarvestFestival(th: VillageTheme): void {
 }
 
 function vtCompleteHarvestFestival(): void {
+  // 2026/12/26修正(周DG): 開始していない冒険では完了報酬を出さない
+  // (材料の取得記録だけあるセーブへ置き換えた場合に120コインが付いていた)。
+  if (!openedChestIds.has(HARVEST_FESTIVAL_START_KEY)) return;
   if (openedChestIds.has(HARVEST_FESTIVAL_COMPLETE_KEY)) {
     vtFestivalDialogue('おまつり係', ['収穫祭は大成功！ 村のみんなも、また来てくれるのを待ってるよ。']);
     return;
@@ -2133,7 +2178,10 @@ function vtCompleteHarvestFestival(): void {
 }
 
 function vtUseHarvestFestivalBoard(th: VillageTheme, cleared: boolean): void {
-  if (!cleared) {
+  // 2026/12/26修正(周DG): 渡された組み立て時の状態ではなく、今の冒険の
+  // クリア状態で判定する(cleared引数は呼び出し側互換のため残す)。
+  void cleared;
+  if (!vtIsCleared(1)) {
     vtFestivalDialogue('かんばん', ['ステージ1をクリアしたら、収穫祭の準備が始まるみたい。', vtNextBoardTip()]);
     return;
   }

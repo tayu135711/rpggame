@@ -568,7 +568,7 @@ function setupStage4(): void {
       const spot = randomOpenSpotRetry(2.4, 0);
       if (spot && typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
         placed.push({ x: spot.x, z: spot.z, r: 1.2 });
-        spawnVillagerNPC(spot.x, spot.z, window.getVillageDialogueLines(4));
+        spawnVillagerNPC(spot.x, spot.z, () => window.getVillageDialogueLines(4), '年老いた漁師'); // 周DG: 話しかけた時点のクリア状態で出す(セーブ置き換え境界)
         if (typeof window.makeReefRock === 'function' && scene) {
           const rock = window.makeReefRock(spot.x + 0.8, spot.z + 0.8);
           scene.add(rock);

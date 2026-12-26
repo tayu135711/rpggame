@@ -163,6 +163,15 @@ if (btnConfirmDialogNo) {
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!confirmDialogOpen) return;
   const key = event.key.toLowerCase();
+  // 2026/12/26修正(周CQ): 決定・キャンセルキーの長押し repeat では
+  // 確認を実行しない。移動や会話送りで押しっぱなしのまま門前確認などが
+  // 出ると、読む前に「はい」が実行されてボスの間へ入っていた。
+  // 矢印・Tabの repeat(焦点移動)は従来どおり受ける。
+  if (event.repeat && (key === 'enter' || key === 'z' || key === ' ' || key === 'escape' || key === 'x')) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   // 2026/12/20 夜のバグ点検: Tabで後ろの画面のボタンへフォーカスが
   // 抜けて押せてしまった。確認ダイアログのボタンの中だけで循環させる。
   if (key === 'tab') {

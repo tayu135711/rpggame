@@ -119,7 +119,10 @@ function setDialogueSpeakerModel(speaker: string): void {
   if (!isProtagonistSpeaker(speaker) && typeof resolver === 'function') {
     try { dialogueSpeakerModel = resolver(speaker) || null; } catch { dialogueSpeakerModel = null; }
   }
-  if (!dialogueSpeakerModel) {
+  // 2026/12/26修正(周CQ): 主人公の行はレジストリでも引かない。登録側は
+  // 会話の全話者名を1つのモデルに付けている経路があり(ボス会話・村人)、
+  // 主人公の返事でボスや村人が喋る姿勢のまま跳ね続けていた。
+  if (!dialogueSpeakerModel && !isProtagonistSpeaker(speaker)) {
     const registry = (window as any).dialogueSpeakerRegistry;
     if (Array.isArray(registry)) {
       const entry = registry.find((item: any) => Array.isArray(item.names) && item.names.includes(speaker));
@@ -656,6 +659,18 @@ function openDialogueChoice(line: any): void {
   if (dialogueTypingActive) finishDialogueLine();
   dialogueChoiceOpen = true;
   (window as any).dialogueChoiceOpen = true;
+  // 2026/12/26修正(周CQ): 選択肢は主人公の返事を選ぶ場面。直前の話者
+  // (ボス等)の喋る姿勢を待機へ戻し、話者フックにも主人公を伝える。
+  // 従来は選択肢行が話者切替を通らず、戦闘中のボス会話ではカメラが
+  // ボスに寄ったまま・ボスが跳ねたまま選ぶ形になっていた
+  // (フィールド会話は選択肢で主人公視点になる形とそろえる)。
+  setDialogueSpeakerModel('あなた');
+  if (typeof (window as any).onDialogueLineShown === 'function') {
+    try {
+      (window as any).onDialogueLineShown('あなた',
+        typeof line.choicePrompt === 'string' ? line.choicePrompt : '');
+    } catch (e) { /* 会話自体は止めない */ }
+  }
   const title = (typeof line.choiceTitle === 'string') ? line.choiceTitle : '';
   const prompt = (typeof line.choicePrompt === 'string') ? line.choicePrompt : '';
   if (titleEl) {

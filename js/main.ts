@@ -1330,7 +1330,12 @@ function startBossDialogueStaging(opts: {
     }
   }
   // 話している行でボス本体が小さく跳ねるよう、話者として登録する
-  const names = Array.from(new Set([opts.name, ...(opts.speakerNames || [])].filter(Boolean)));
+  // 2026/12/26修正(周CQ): speakerNames は会話の全話者名のため、主人公・
+  // タケオ・桜餅の行でもボスが喋る姿勢になっていた。味方の名前は
+  // ボスの別名として登録しない(ボス本人の表記ゆれだけ残す)。
+  const allySpeakerNames = ['あなた', '主人公', 'あなた（主人公）', 'タケオ', '桜餅'];
+  const names = Array.from(new Set([opts.name, ...(opts.speakerNames || [])]
+    .filter((n) => !!n && !allySpeakerNames.includes(n))));
   const registry = ((window as any).dialogueSpeakerRegistry ||= []);
   st.registryEntry = { mesh: opts.mesh, names };
   registry.push(st.registryEntry);

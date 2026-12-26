@@ -3042,6 +3042,17 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetMazeFishingForSaveRestore === 'function') {
     (window as any).resetMazeFishingForSaveRestore();
   }
+  // 2026/12/26修正(周DA): 置き換え前の宝箱(付与待ち・金箱発表・
+  // ショーケース・ポップアップ・喜びモーション)と隠し部屋クイズも
+  // 畳む。開封直後に島へ戻って設定を開くと付与タイマーが保留された
+  // まま復元に到達でき、置き換え後の冒険へ報酬・開封記録・保存が
+  // 成立していた(ミミック出現・逃走コインも同系統)。
+  if (typeof (window as any).resetChestStateForSaveRestore === 'function') {
+    (window as any).resetChestStateForSaveRestore();
+  }
+  if (typeof (window as any).resetHiddenRoomStateForSaveRestore === 'function') {
+    (window as any).resetHiddenRoomStateForSaveRestore();
+  }
 }
 (window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;
 

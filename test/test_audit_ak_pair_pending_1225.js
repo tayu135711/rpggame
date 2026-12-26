@@ -185,7 +185,8 @@ check('未受け取りがあれば反応を再開する行を返す',
   && maze.includes('pendingOpt.reaction'));
 check('再開した会話の終わりに報酬を受け取る',
   // 周CW: 終了処理は handlePairDialogueComplete へ集約(世代照合付き)
-  maze.includes('handlePairDialogueComplete(stageNo, pairIdx, def, pairActiveDialogueGeneration)')
+  // 周DW: 世代は話しかけた時点の控え(talkGeneration)を渡す形へ変更
+  maze.includes('handlePairDialogueComplete(stageNo, pairIdx, def, talkGeneration)')
   && /function handlePairDialogueComplete[\s\S]{0,600}getPairPendingOptionIndex/.test(maze)
   && maze.includes('claimPairPendingReward(stageNo, pairIdx, def);'));
 {

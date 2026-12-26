@@ -3021,6 +3021,19 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetFusionShopForSaveRestore === 'function') {
     (window as any).resetFusionShopForSaveRestore();
   }
+  // 2026/12/26修正(周DL): 置き換え前の船・航行・海図・港と船パーツ
+  // 画面も畳む。海図・海域お知らせ・解放演出・船パーツは島で開いた
+  // まま復元でき、行き先・引き上げ失敗回数・敵船/漂流物の状態は
+  // 航行を終えても残るため、置き換え前の海域名・島名・行き先・
+  // 購入確認・補助が置き換え後の冒険へ漏れていた。海戦の結果控えを
+  // 戦闘畳みより前に捨てること(戦闘終了処理で大きな強敵船の
+  // ボーナス等が付くのを防ぐため)。
+  if (typeof (window as any).resetSailingStateForSaveRestore === 'function') {
+    (window as any).resetSailingStateForSaveRestore();
+  }
+  if (typeof (window as any).resetShipPartsStateForSaveRestore === 'function') {
+    (window as any).resetShipPartsStateForSaveRestore();
+  }
   // 2026/12/26修正(周CX): 置き換え前の戦闘も畳む。適用が戦闘中へ
   // 割り込むと、置き換え前の敵・行動・捕獲保留で置き換え後の冒険へ
   // 報酬・経験値・捕獲が付いていた。

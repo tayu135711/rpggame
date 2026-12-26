@@ -3308,6 +3308,7 @@ function setupMarketStall(grid: any[][], cols: number, rows: number, used: Set<s
   marketStallDiscount = false;
   marketStallHaggleUsed = false;
   marketStallQuiz = null;
+  marketStallOpenedStoryFlags = null;
   let cell: { r: number; c: number } | null = null;
   for (let d = 1; d < Math.max(cols, rows) && !cell; d++) {
     for (let r = 0; r < rows && !cell; r++) {
@@ -4461,6 +4462,10 @@ let marketStallOpen = false;
 let marketStallDiscount = false;
 let marketStallHaggleUsed = false;
 let marketStallQuiz: { quiz: any; answered: boolean; correct: boolean } | null = null;
+// 2026/12/26追加(周CR): 開店した時点の冒険(storyFlagsの実体)。屋台・値引き
+// 交渉を開いたままセーブが置き換わったら、置き換え前の値引き価格で
+// 置き換え後の冒険の購入/ツケを成立させない(周CP・村の店と同系統)。
+let marketStallOpenedStoryFlags: object | null = null;
 
 const MARKET_STALL_ITEMS: Array<{ id: string; name: string; desc: string; basePrice: () => number; grant: () => string }> = [
   { id: 'potion', name: 'きずぐすり', desc: 'HPを回復する 旅の基本どうぐ', basePrice: () => POTION_PRICE,
@@ -4478,6 +4483,9 @@ function marketStallPrice(base: number): number {
 }
 
 function openMarketStallIntro(): void {
+  // 2026/12/26修正(周CR): 声かけ時点の冒険を覚え、会話中にセーブが
+  // 置き換わっていたら置き換え後の冒険で開店しない
+  const offeredStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   if (typeof window.showDialogue === 'function') {
     window.showDialogue([
       { name: '屋台のマカロンの精', text: 'いらっしゃい！ おかし工房の市場の屋台だよ' },
@@ -4488,6 +4496,7 @@ function openMarketStallIntro(): void {
       // 片付けで0に戻る lateStageMechanicNo でも判定する。
       if (typeof currentStageNo !== 'undefined' && currentStageNo !== 103) return;
       if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo !== 103) return;
+      if (offeredStoryFlags && (typeof storyFlags === 'undefined' || storyFlags !== offeredStoryFlags)) return;
       openMarketStallModal();
     });
   } else {
@@ -4612,6 +4621,7 @@ function hideMarketStallModal(modal: HTMLElement | null): void {
 function openMarketStallModal(): void {
   const modal = ensureMarketStallModal();
   marketStallOpen = true;
+  marketStallOpenedStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   renderMarketStallModal();
   showMarketStallModal(modal);
 }
@@ -4631,6 +4641,13 @@ function buyMarketStallItem(id: string): void {
   // 閉店フェード中のキーボード焦点・場面遷移後の残留ボタンから買えない
   // (周AI/AZと同系統。価格・99こ上限・ツケ上限は不変)。
   if (!marketStallOpen) return;
+  // 2026/12/26修正(周CR): 開店後にセーブが置き換わっていたら、置き換え前の
+  // 値引き価格で置き換え後の冒険の購入/ツケを成立させず、屋台を畳む
+  if (typeof marketStallOpenedStoryFlags !== 'undefined' && marketStallOpenedStoryFlags
+    && typeof storyFlags !== 'undefined' && storyFlags !== marketStallOpenedStoryFlags) {
+    closeMarketStallModal();
+    return;
+  }
   const item = MARKET_STALL_ITEMS.find(i => i.id === id);
   if (!item) return;
   const price = marketStallPrice(item.basePrice());
@@ -4668,6 +4685,12 @@ function buyMarketStallItem(id: string): void {
 
 function startMarketStallHaggle(): void {
   if (!marketStallOpen) return; // 周BG: 閉店後の残留ボタンで1フロア1回を消費しない
+  // 2026/12/26修正(周CR): 開店後にセーブが置き換わっていたら交渉を始めない
+  if (typeof marketStallOpenedStoryFlags !== 'undefined' && marketStallOpenedStoryFlags
+    && typeof storyFlags !== 'undefined' && storyFlags !== marketStallOpenedStoryFlags) {
+    closeMarketStallModal();
+    return;
+  }
   if (marketStallHaggleUsed || marketStallDiscount) return;
   const quiz = typeof getRandomQuizQuestion === 'function' ? getRandomQuizQuestion() : null;
   if (!quiz) return;
@@ -4679,6 +4702,12 @@ function startMarketStallHaggle(): void {
 
 function answerMarketStallQuiz(btn: HTMLElement): void {
   if (!marketStallOpen) return; // 周BG: 閉店後に残った選択肢で値引きを成立させない
+  // 2026/12/26修正(周CR): 出題後にセーブが置き換わっていたら値引きを成立させない
+  if (typeof marketStallOpenedStoryFlags !== 'undefined' && marketStallOpenedStoryFlags
+    && typeof storyFlags !== 'undefined' && storyFlags !== marketStallOpenedStoryFlags) {
+    closeMarketStallModal();
+    return;
+  }
   if (!marketStallQuiz || marketStallQuiz.answered) return;
   const chosen = btn.textContent || '';
   marketStallQuiz.answered = true;
@@ -4835,10 +4864,36 @@ function clearMarket103Rush(): void {
   marketStallDiscount = false;
   marketStallHaggleUsed = false;
   marketStallQuiz = null;
+  marketStallOpenedStoryFlags = null;
   market103Rush = freshMarket103Rush();
   marketStallInteract = null;
   marketStallVendor = null;
 }
+
+/**
+ * 2026/12/26修正(周CR): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、置き換え前の屋台(値引き・交渉クイズ・ラッシュ完了)を
+ * 畳む。屋台を開いたまま復元すると、置き換え前の値引き価格で置き換え後の
+ * 冒険の購入/ツケが成立し、ラッシュ完了の持ち越しで買い物と大窯の門まで
+ * 開いていた。ラッシュ中は通常の閉店経路で報酬なし中断になる。
+ * 価格・値引き率・ツケ上限・購入上限・解放条件・セーブ形式は変えない。
+ */
+function resetMarketStallForSaveRestore(): void {
+  if (!marketStallOpen && !marketStallDiscount && !marketStallHaggleUsed
+    && !marketStallQuiz && market103Rush.state === 'idle') return;
+  if (marketStallOpen) closeMarketStallModal();
+  marketStallDiscount = false;
+  marketStallHaggleUsed = false;
+  marketStallQuiz = null;
+  marketStallOpenedStoryFlags = null;
+  market103Rush = freshMarket103Rush();
+  refreshMarket103RushGuide(true);
+  if (typeof lateStageMechanicNo !== 'undefined' && lateStageMechanicNo === 103
+    && typeof setLateStageGuide === 'function') {
+    setLateStageGuide(lateStageTheme(103).floorGuide);
+  }
+}
+(window as any).resetMarketStallForSaveRestore = resetMarketStallForSaveRestore;
 
 function market103SetDialogueOpen(open: boolean): void {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = open;
@@ -4899,6 +4954,7 @@ function beginMarket103Rush(): void {
   market103Rush.lastRenderSecond = -1;
   const modal = ensureMarketStallModal();
   marketStallOpen = true;
+  marketStallOpenedStoryFlags = (typeof storyFlags !== 'undefined') ? storyFlags : null;
   showMarketStallModal(modal);
   market103SetDialogueOpen(true); // ラッシュ中はフィールドの入力・接触を止める(102の2択と同じ流儀)
   nextMarket103Customer();

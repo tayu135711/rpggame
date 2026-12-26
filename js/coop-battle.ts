@@ -4084,8 +4084,11 @@ function coopJoinRoom(rawCode: string): void {
   coopLobbyTab = 'pick';
   const ws = new WebSocket(coopWsUrl(code));
   session.ws = ws;
-  ws.addEventListener('open', () => coopStartPing(session));
-  ws.addEventListener('message', (event) => coopOnMessage(event.data));
+  // 周CD: 切断(close)側と同じく接続の同一性を見る。部屋を閉じてすぐ
+  // 別の部屋へ入ると、古い接続に遅れて届いた通知が新しいセッションの
+  // メンバー・画面を書き換えていた。
+  ws.addEventListener('open', () => { if (coopSession === session) coopStartPing(session); });
+  ws.addEventListener('message', (event) => { if (coopSession === session) coopOnMessage(event.data); });
   ws.addEventListener('close', (event) => {
     // H-7: ロビー・戦闘中とも、無言で固まらないよう切断表示と離脱導線を出す
     const closeReason = event.code === 1007 ? '部屋コードが正しくありません。' : event.code === 1008 ? 'その部屋は満員です。' : '';
@@ -4240,6 +4243,9 @@ function coopOnMessage(raw: string): void {
   let msg: any;
   try { msg = JSON.parse(raw); } catch (err) { return; }
   const s = coopSession;
+  // 周CD: 切断後に遅れて届いた通知で切断パネルをロビー表示へ
+  // 上書きしない(周BJの遅延通知ガードのサーバー通知版)。
+  if (s.disconnected) return;
   if (msg.type === 'rejected') {
     // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
     const text = msg.code === 1008 ? 'その部屋は満員です。'
@@ -4802,6 +4808,9 @@ function coopShowBattleChrome(): void {
   if (result) result.style.display = 'none';
   const disconnect = document.getElementById('coop-disconnect-panel');
   if (disconnect) disconnect.style.display = 'none';
+  // 周CD: 前回のスタンプ吹き出しを表示状態のまま次の戦闘へ残さない
+  const stampBubble = document.getElementById('coop-stamp-bubble');
+  if (stampBubble) stampBubble.style.display = 'none';
 }
 
 function coopHideBattleChrome(): void {
@@ -4933,7 +4942,9 @@ function coopShowStamp(from: string, stamp: string): void {
   const bubble = document.getElementById('coop-stamp-bubble');
   if (!bubble || !coopSession) return;
   // 周AH: 決着後・切断後に届いたスタンプを結果画面の上に残さない
-  if (!coopSession.started || coopSession.aborted
+  // 周CD: リタイア直後(画面終了中・接続を閉じるまで)に届いたスタンプも
+  // 表示状態のまま残り、次の協力戦闘の開始直後に出得たため同じく止める。
+  if (!coopSession.started || coopSession.aborted || coopSession.exiting
     || (coopSession.state && coopSession.state.finished)) return;
   // 周BJ: メンバーでない相手のスタンプは名前付きで出さない(記録側と同じ)
   if (coopSession.members.length && !coopSession.members.includes(from)) return;

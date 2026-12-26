@@ -110,6 +110,17 @@ function renderDenpaSignatureBox(fighter: Fighter, justChanged = false): void { 
 }
 window.renderDenpaSignatureBox = renderDenpaSignatureBox;
 
+// 2026/12/26修正(周DI): 表示中にセーブが置き換わったら、続き(onDone)を
+// 呼ばずに畳めるよう控える。隠すだけだとキー処理が残り、置き換え後の
+// キー入力で旧結果の続き(勝利リザルト表示)が成立していた。
+let denpaStatusModalCancel: (() => void) | null = null;
+(window as any).cancelDenpaStatusModalForSaveRestore = (): void => {
+  if (!denpaStatusModalCancel) return;
+  const cancel = denpaStatusModalCancel;
+  denpaStatusModalCancel = null;
+  cancel();
+};
+
 function showDenpaStatusModal(fighter: Fighter, options: {
   levelUpResult?: LevelUpResult;
   isLevelUp?: boolean;
@@ -434,6 +445,7 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const doClose = () => {
     if (closed) return;
     closed = true;
+    denpaStatusModalCancel = null;
     modal.style.display = 'none';
     cleanup();
     options.onDone?.();
@@ -463,6 +475,14 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     window.removeEventListener('keydown', onKeyDown);
     if (btnNext) btnNext.removeEventListener('click', onNextClick);
     modal.removeEventListener('click', onOverlayClick);
+  };
+
+  // 周DI: 続きを呼ばずに畳む控え(キー処理も一緒に外す)
+  denpaStatusModalCancel = () => {
+    if (closed) return;
+    closed = true;
+    modal.style.display = 'none';
+    cleanup();
   };
 
   window.addEventListener('keydown', onKeyDown);

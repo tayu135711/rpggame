@@ -553,6 +553,8 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
   applyToGame();
 
   startBtn.onclick = () => {
+    // 2026/12/26修正(周CS): 閉じた後の残留ボタン(焦点が残ったEnter等)で再確定しない
+    if (!modal.classList.contains('show')) return;
     if (!appearanceCommitDisplayName()) return;
     appearanceStopPreview();
     modal.classList.remove('show');
@@ -672,6 +674,8 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   applyToGame();
 
   startBtn.onclick = () => {
+    // 2026/12/26修正(周CS): 閉じた後の残留ボタン(焦点が残ったEnter等)で再確定しない
+    if (!modal.classList.contains('show')) return;
     if (!appearanceCommitDisplayName()) return;
     appearanceStopPreview();
     appearancePreviewSkin = null;
@@ -742,6 +746,8 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
   applyToGame();
 
   startBtn.onclick = () => {
+    // 2026/12/26修正(周CS): 閉じた後の残留ボタン(焦点が残ったEnter等)で再確定しない
+    if (!modal.classList.contains('show')) return;
     if (!appearanceCommitDisplayName()) return;
     appearanceStopPreview();
     appearancePreviewForm = 'human';
@@ -786,4 +792,27 @@ function appearanceCommitDisplayName(): boolean {
 
 // 2026/12/05 追加: 島メニュー(island-dex.ts)からも開けるよう公開する。
 // appearance-chooser.ts は後読みのため、呼び出し側は読み込み完了後に使うこと。
+
+/**
+ * 2026/12/26修正(周CS): セーブ競合控え復元・ファイル読み込みで冒険が
+ * 置き換わったら、開いていた着せ替えを畳む。選択は選んだ時点で主人公へ
+ * 即時反映される作りのため、置き換え前の画面のまま選び直す・確定すると、
+ * 置き換え前の見た目・名前・完了処理(島着せ替えの保存/新規開始の導入)が
+ * 置き換え後の冒険へ混ざっていた。完了処理は呼ばずに閉じ、見た目は
+ * 置き換え後のセーブのものをそのまま残す(即時反映の仕様自体は変えない)。
+ */
+function resetAppearanceStateForSaveRestore(): void {
+  const modal = document.getElementById('appearance-modal');
+  if (!modal || !modal.classList.contains('show')) return;
+  appearanceStopPreview();
+  appearancePendingDone = null;
+  appearancePreviewSkin = null;
+  appearancePreviewForm = 'human';
+  modal.classList.remove('show');
+  modal.setAttribute('aria-hidden', 'true');
+  const active = document.activeElement as HTMLElement | null;
+  if (active && modal.contains(active) && typeof active.blur === 'function') active.blur();
+}
+window.resetAppearanceStateForSaveRestore = resetAppearanceStateForSaveRestore;
+
 if (typeof window !== 'undefined') (window as any).openAppearanceChooser = openAppearanceChooser;

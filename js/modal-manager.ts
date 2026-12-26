@@ -632,6 +632,16 @@ function closeAllVisibleOverlays(): number {
     toast.style.opacity = '0';
     toast.classList.remove('suspense');
   }
+  // 2026/12/26修正(周DT): 悪夢ピエロの登場幕は .modal-overlay ではなく
+  // 走査対象外のため、登場演出中に戦闘が割り込むと赤い幕とタイトルが
+  // 戦闘画面の手前に残っていた(登場タイマーは戦闘中は保留される)。
+  // 幕だけ閉じ、登場の続き(会話・おにごっこ開始)は従来どおり
+  // 戦闘後にタイマーで再開する。
+  const nightmareCurtain = document.getElementById('nightmare-curtain');
+  if (nightmareCurtain && nightmareCurtain.classList.contains('open')) {
+    nightmareCurtain.classList.remove('open');
+    closed++;
+  }
   // 2026/12/05 追加: レベルアップ表示(#stat-change-overlay)も遷移に持ち越さない。
   // この要素は上の走査セレクタ(.modal-overlay等)に含まれないため、ここで明示的に消す。
   if (typeof (window as any).hideStatChangeOverlay === 'function') (window as any).hideStatChangeOverlay();

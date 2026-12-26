@@ -62,6 +62,7 @@ console.log('[1] 石像: 全読み限定会話は中断・再読み込み後も�
     stageDecorations: [],
     stageSecrets: [],
     stage17Ferment: { statueTotal: 2 },
+    stage17StatueSaveEpoch: 0, // 周DJ: 石像会話の世代(置き換えなし=0)
     stage17StatueDialogue: () => ['lines'],
     saveGame: () => {},
     // 中断・再読み込みの再現: 会話完了フラグは立たないまま終わる
@@ -105,6 +106,7 @@ console.log('[1] 石像: 全読み限定会話は中断・再読み込み後も�
     },
     stageDecorations: [], stageSecrets: [],
     stage17Ferment: { statueTotal: 15 },
+    stage17StatueSaveEpoch: 0, // 周DJ: 石像会話の世代(置き換えなし=0)
     stage17StatueDialogue: () => ['lines'],
     saveGame: () => {},
     showDialogueOnce: () => {},

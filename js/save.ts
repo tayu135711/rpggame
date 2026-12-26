@@ -3114,6 +3114,26 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetMazeExplorationForSaveRestore === 'function') {
     (window as any).resetMazeExplorationForSaveRestore();
   }
+  // 2026/12/26修正(周DJ): 置き換え前の図鑑・3Dビューア・新規登録発表・
+  // 黄金の図鑑台・記念撮影/エンディング・石像会話も畳む。開いたまま
+  // 復元すると置き換え前の実名・姿・達成日・曲・写真が置き換え後の
+  // 冒険へ残り、新規登録や撮影の後処理・石像の既読書き込み・
+  // endingSeen の書き込みが置き換え後の冒険で成立していた。
+  // 戦闘・迷宮の畳みが後処理で発表やエンディングを開き得るため、
+  // それらの後で行う。アリーナ展示(表彰台・ランキング)は周DE/DFの
+  // 畳みで閉じるためここでは扱わない。
+  if (typeof (window as any).resetDexStateForSaveRestore === 'function') {
+    (window as any).resetDexStateForSaveRestore();
+  }
+  if (typeof (window as any).resetDexStandStateForSaveRestore === 'function') {
+    (window as any).resetDexStandStateForSaveRestore();
+  }
+  if (typeof (window as any).resetEndingPhotoStateForSaveRestore === 'function') {
+    (window as any).resetEndingPhotoStateForSaveRestore();
+  }
+  if (typeof (window as any).resetStage17StatueStateForSaveRestore === 'function') {
+    (window as any).resetStage17StatueStateForSaveRestore();
+  }
 }
 (window as any).resetTransientStateForSaveReplacement = resetTransientStateForSaveReplacement;
 

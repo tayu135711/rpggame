@@ -10796,6 +10796,16 @@ function finishClownTheater(result: ClownDartResult | null): void {
       if (typeof disposeStageGeometry === 'function') disposeStageGeometry(elder.mesh);
     }
   });
+  // 2026/12/26修正(周DT): 結果確定が戦闘中へ割り込んだら(協力マッチ成立等で
+  // 劇場表示中に戦闘が始まった場合)、報酬・おにごっこ開始を戦闘中へ直接
+  // 成立させない。遅延処理(roulette)は戦闘・会話・メニュー中は保留され、
+  // セーブ置き換え・場面変化のガードも通るため、戦闘後にそちらで適用する。
+  // イベント自体は消費済み(elder.completed)のままで、割合・報酬は不変。
+  if ((window as any).battleState) {
+    scheduleClownFieldTimer('roulette', 0,
+      (changed) => applyClownRouletteResult(elder, result, changed || sceneChanged));
+    return;
+  }
   applyClownRouletteResult(elder, result, sceneChanged);
 }
 
@@ -11277,7 +11287,7 @@ function startPopcornClownTag(elder: any): void {
       return;
     }
     const pos = clownTagSpawnPosition(elder);
-    spawnClownTagChaser('miss', pos.x, pos.z);
+    spawnClownTagChaser('miss', pos.x, pos.z, elder);
   };
   if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
   else begin();
@@ -11315,7 +11325,7 @@ function startNightmareClownStaging(elder: any): void {
           return;
         }
         const pos = clownTagSpawnPosition(elder);
-        spawnClownTagChaser('nightmare', pos.x, pos.z);
+        spawnClownTagChaser('nightmare', pos.x, pos.z, elder);
       };
       if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
       else begin();
@@ -11323,8 +11333,20 @@ function startNightmareClownStaging(elder: any): void {
   });
 }
 
-function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number): void {
+function spawnClownTagChaser(kind: 'miss' | 'nightmare', x: number, z: number, elder?: any): void {
   if (nightmareChaseActive) return;
+  // 2026/12/26修正(周DT): 会話明けの開始が戦闘中へ割り込んだら(協力マッチ
+  // 成立等)、追跡・赤ビネット・敵追加を戦闘中へ成立させない。遅延処理
+  // (encounter)は戦闘・会話・メニュー中は保留され、場面変化・セーブ
+  // 置き換えで取り消されるため、戦闘後に開始位置を取り直して始める。
+  // 種類・時間上限(45秒/75秒)・強さは不変。
+  if ((window as any).battleState) {
+    scheduleClownFieldTimer('encounter', 0, () => {
+      const pos = elder ? clownTagSpawnPosition(elder) : { x, z };
+      spawnClownTagChaser(kind, pos.x, pos.z, elder);
+    });
+    return;
+  }
   // 周AX: おにごっこは迷宮探索中だけ始める(会話明けに島・ボスの間へ
   // 移っていた場合の保険。世代ガードと二重に守る)
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
@@ -11525,16 +11547,23 @@ function resetClownTheaterForSaveRestore(): void {
     }
   }
   clownFieldTimers = [];
-  if ((window as any).nightmareStagingActive) {
-    (window as any).nightmareStagingActive = false;
-    const curtain = document.getElementById('nightmare-curtain');
-    if (curtain) curtain.classList.remove('open');
+  // 2026/12/26修正(周DT): 悪夢の幕・赤ビネット・声かけ確認は、登場/追跡
+  // フラグとの組み合わせによらず必ず閉じる。以前はフラグが先に落ちた
+  // 組み合わせ(場面掃除・戦闘割り込み等)で幕や赤い縁だけが置き換え後の
+  // 冒険へ残り得た。ビネットはステージ11亡霊追跡中なら関数側で消さない。
+  // 声かけ確認は専用idで閉じ、置き換え前の文言・選択を残さない
+  // (onYes側の冒険一致ガードは従来どおり二重に守る)。
+  (window as any).nightmareStagingActive = false;
+  const curtain = document.getElementById('nightmare-curtain');
+  if (curtain) curtain.classList.remove('open');
+  if (typeof (window as any).closeConfirmDialog === 'function') {
+    (window as any).closeConfirmDialog('clown-theater-confirm');
   }
+  nightmareChaseElapsed = 0;
+  clownTagStartStageNo = null;
+  nightmareChaseSetVignette(false);
   if (nightmareChaseActive || nightmareChaseEnemy) {
     nightmareChaseActive = false;
-    nightmareChaseElapsed = 0;
-    clownTagStartStageNo = null;
-    nightmareChaseSetVignette(false);
     if (nightmareChaseEnemy) {
       nightmareChaseEnemy.alive = false;
       if (nightmareChaseEnemy.mesh && typeof beginEnemyMeshFadeOut === 'function') {
@@ -11670,6 +11699,7 @@ function updateMysteryElderTrigger(dt: number = 0.016): void {
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
         const opened = window.openConfirmDialog({
+          id: 'clown-theater-confirm', // 周DT: セーブ置き換えの畳みで名指しで閉じるため
           message: 'ピエロのポップコーン「やっほー！ ピエロ劇場でダーツ運試し、やってくかい？ 回る的を狙って、長押しで力をためて投げるんだ。風とぼくの邪魔に気をつけてね！大当たりはコイン倍増、中当たりはきずぐすり、ハズレはぼくとおにごっこだよ！ 大外れは、とんでもないのが追ってくるから気をつけてね！」',
           yesLabel: '劇場でダーツを投げる',
           noLabel: 'やめておく',

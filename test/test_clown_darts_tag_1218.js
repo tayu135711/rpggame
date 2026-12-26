@@ -48,10 +48,10 @@ check('投げる前はやめられ、イベントを消費しない',
 check('ハズレは即時戦闘ではなくピエロおにごっこになる',
   maze.includes("startPopcornClownTag(elder);")
   && !maze.includes('凶暴な${baseEnemy.name}')
-  && maze.includes("spawnClownTagChaser('miss', pos.x, pos.z)"));
+  && maze.includes("spawnClownTagChaser('miss', pos.x, pos.z, elder)"));
 check('大外れも即時戦闘ではなく悪夢ピエロおにごっこになる',
   maze.includes("if (result === 'nightmare')")
-  && maze.includes("spawnClownTagChaser('nightmare', pos.x, pos.z)"));
+  && maze.includes("spawnClownTagChaser('nightmare', pos.x, pos.z, elder)"));
 check('おにごっこは捕まった時だけ共通接触判定で戦闘になる',
   maze.includes('clownTag: true') && maze.includes('chaseEvent: true')
   && maze.includes('fleeableEvent: true')

@@ -2995,6 +2995,16 @@ function resetTransientStateForSaveReplacement(): void {
   if (typeof (window as any).resetIslandDiscoveryForSaveRestore === 'function') {
     (window as any).resetIslandDiscoveryForSaveRestore();
   }
+  // 2026/12/26修正(周CW): 置き換え前のペア返事(紹介・反応会話・
+  // 選択肢・勝負開始待ち)と会話選択肢も畳む。開いたまま復元すると、
+  // 置き換え後の冒険に選択肢が出たり、未受け取り印を勝手に受け取って
+  // 報酬が付いたり、選択肢の onChoose が成立したりしていた。
+  if (typeof (window as any).resetPairReplyStateForSaveRestore === 'function') {
+    (window as any).resetPairReplyStateForSaveRestore();
+  }
+  if (typeof (window as any).resetDialogueChoiceForSaveRestore === 'function') {
+    (window as any).resetDialogueChoiceForSaveRestore();
+  }
   // 2026/12/26修正(周CY): 置き換え前の音(効果音・合成音・ボスの声・
   // タケオの声・主人公TTS・ダッキング)も畳む。場面は変わらないため
   // BGMの曲はそのまま鳴らし続け、音量だけ実効値へ戻す。

@@ -15539,6 +15539,21 @@ function cancelMazeFishing(): void {
   mazeFishingState = 'idle';
 }
 
+/**
+ * 2026/12/26修正(周CZ): セーブ置き換えで冒険が替わったら迷路の釣りも畳む。
+ * 迷路では設定入口が無いため復元には現状到達しにくいが、入口が増えても
+ * 置き換え前のアタリで置き換え後の冒険のゲート解決・釣果が成立しないよう
+ * 島・海と同じ系統で防御する。ゲート自体(壁・目印)は場面のものなので
+ * 残し、挑戦だけを無効化する。クールダウンも持ち越さない。
+ */
+function resetMazeFishingForSaveRestore(): void {
+  mazeFishingAttemptId++;
+  cancelMazeFishing();
+  mazeFishingState = 'idle';
+  mazeFishingCooldownUntil = 0;
+}
+(window as any).resetMazeFishingForSaveRestore = resetMazeFishingForSaveRestore;
+
 function placeMazeFishingGate(spotX: number, spotZ: number, wallSpecs: { cx: number; cz: number; w: number; d: number }[]): void {
   const marker = (typeof window.buildFishingSpotMarker === 'function') ? window.buildFishingSpotMarker() : null;
   if (marker) {

@@ -3043,6 +3043,17 @@ function restoreSaveContent(content: string, successMessage: string): boolean {
       }
       if (typeof (window as any).resetAppearanceStateForSaveRestore === 'function') {
         (window as any).resetAppearanceStateForSaveRestore();
+      // 2026/12/26修正(周CR): 置き換え前の店(村の店・103屋台・島のどうぐや)も
+      // 畳む。開いたまま復元すると、置き換え前の品揃え・値引き・購入/売却確認で
+      // 置き換え後の冒険の購入/ツケ/売却が成立していた。
+      if (typeof (window as any).resetVillageShopForSaveRestore === 'function') {
+        (window as any).resetVillageShopForSaveRestore();
+      }
+      if (typeof (window as any).resetMarketStallForSaveRestore === 'function') {
+        (window as any).resetMarketStallForSaveRestore();
+      }
+      if (typeof (window as any).resetItemShopForSaveRestore === 'function') {
+        (window as any).resetItemShopForSaveRestore();
       }
       const islandEl = document.getElementById('island-overlay');
       if (islandEl && islandEl.style.display !== 'none'

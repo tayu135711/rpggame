@@ -3674,6 +3674,11 @@ window.markEventBattleVictory = markEventBattleVictory;
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
+  // 2026/12/26追加(周DU): 勝利会話・フィナーレ・倒れる演出の間だけ
+  // 立てる印。セーブ置き換えの畳み(main.ts)が、boss-talk窓形の無い
+  // フィナーレ会話も含めてボス会話として閉じられるようにする。
+  // finishClear と endBattle で下ろす。
+  (window as any).__bossVictorySequenceActive = true;
   // 2026/12/13追加: 裏ボス(ロックゴーレム/おこげ龍)は各ステージボスとは別の勝利セリフ
   const isGolemVictoryLines = (window as any).golemBossActive === true;
   const isDragonVictoryLines = (window as any).dragonBossActive === true;
@@ -3790,6 +3795,7 @@ function runBossVictorySequence(captured: boolean): void {
   };
 
   const finishClear = () => {
+    (window as any).__bossVictorySequenceActive = false; // 周DU: 会話・倒れる演出は終わり、ここからは宝箱・帰還の表示だけ
     if (!victoryRecordsCommitted && currentStageNo === 12 && typeof window.recruitTakeoPermanently === 'function'
         && !(typeof takeoRecruited !== 'undefined' && takeoRecruited)) {
       takeoRecruited = true;

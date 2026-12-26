@@ -55,8 +55,9 @@ console.log('\n[畳み処理の定義と共通入口への配線]');
 // 周DJ(図鑑・図鑑台・記念撮影/エンディング・石像)追加分へ追随して37件、
 // 周DK(装備・編成・道具画面)追加分へ追随して38件、
 // 周DL(船・航行・海図・港、船パーツ)追加分へ追随して40件、
-// 周DO(イベント106・法廷・証拠探索)追加分へ追随して41件
-check('reset〜ForSaveRestore が41件定義されている', defined.size === 41, [...defined].join(','));
+// 周DO(イベント106・法廷・証拠探索)追加分へ追随して41件、
+// 周DU(ボス会話・門前確認)追加分へ追随して42件
+check('reset〜ForSaveRestore が42件定義されている', defined.size === 42, [...defined].join(','));
 const helper = functionBody(save, 'resetTransientStateForSaveReplacement');
 check('共通入口 resetTransientStateForSaveReplacement がある', helper.length > 0);
 for (const name of defined) {

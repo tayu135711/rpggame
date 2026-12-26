@@ -4186,6 +4186,7 @@ function endBattle(): void {
   // 次の戦闘の最初のラウンドで誤発火し得た。クリア記録自体は
   // 勝利確定時に保存済みで、ここで消えるのは表示待ちだけ。
   (window as any).bossIntroSequenceActive = false;
+  (window as any).__bossVictorySequenceActive = false; // 周DU: 勝利会話の印も置き去りにしない
   hideBossIntroCard();
   captainBarragePending = false;
   (window as any).onDialogueLineShown = undefined;
@@ -4374,6 +4375,33 @@ function foldBattleResultDisplaysForSaveRestore(): void {
   battleLoreSnapshot = {};
   window.lastBattleRewardExp = 0;
   window.lastBattleRewardCoins = 0;
+  // 2026/12/26修正(周DU): ボス登場カード・勝利シーケンスの印・クリア
+  // 表示待ち・島帰還後の一幕保留・倒れる演出の保険タイマー先も畳む。
+  // 戦闘が終わった後(battleState=null)でもカードや一幕保留は残り得て、
+  // 倒れる保険タイマー(5秒)は更新が止まっても発火するため、残すと
+  // 置き換え前の宝箱出現・帰還・クリア一幕が置き換え後の冒険で
+  // 成立していた。クリア記録自体は勝利確定時点で保存済み(周BK/CQ)。
+  if (typeof hideBossIntroCard === 'function') hideBossIntroCard();
+  (window as any).bossIntroSequenceActive = false;
+  (window as any).__bossVictorySequenceActive = false;
+  (window as any).onDialogueLineShown = undefined;
+  const bossTalkBox = document.getElementById('dialogue-box');
+  if (bossTalkBox) bossTalkBox.classList.remove('boss-talk');
+  if (typeof (window as any).discardPendingStageClearPresentation === 'function') {
+    (window as any).discardPendingStageClearPresentation();
+  }
+  (window as any).pendingStageClearCelebration = null;
+  // 獲得台帳も置き換え前の入場の控え(仲間・装備の同一性で差分を取る)
+  // のため、残すと置き換え後のクリア結果に旧冒険の獲得が混ざる。
+  if (typeof (window as any).discardStageRunLedger === 'function') {
+    (window as any).discardStageRunLedger();
+  }
+  const defeating = Array.isArray((window as any).defeatingModels)
+    ? (window as any).defeatingModels : [];
+  for (const model of defeating) {
+    const da = model && model.userData && model.userData.defeatAnim;
+    if (da) da.fallDone = null;
+  }
 }
 
 function resetBattleStateForSaveRestore(): void {

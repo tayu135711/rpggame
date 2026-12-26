@@ -70,6 +70,7 @@ let dialogueStartPendingCount: number = 0; // 2026/12/07 追加: 結果画面待
 let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢表示中(選ぶまで会話を送らない。2026/12/07に会話ボックス内表示へ)
 let dialogueChoiceGeneration: number = 0; // 2026/12/26追加(周CW): セーブ置き換えで進める世代。置き換え前の選択肢の残留クリックで onChoose を成立させない
 let dialogueOnChooseGeneration: number = -1; // 2026/12/26追加(周CW): onChoose 付き選択肢を選んだ世代。反応中に置き換わったら終了処理(実行予約)も畳む
+let dialogueStartGeneration: number = 0; // 2026/12/26追加(周DU): 結果画面待ちで開始を遅らせている会話の世代。セーブ置き換えで進め、置き換え前の会話(ボス勝利・導入等)を置き換え後の冒険で開かせない
 let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
@@ -445,7 +446,15 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
     // 開始待ちの間は「会話が控えている」状態として数える。待つ側(帰還処理や
     // テストの会話捌き)が「会話なし」と誤判定して先へ進まないようにするため
     dialogueStartPendingCount++;
-    setTimeout(() => { dialogueStartPendingCount--; showDialogue(lines, onComplete); }, 300);
+    // 2026/12/26修正(周DU): 開始待ちの間にセーブが置き換わったら、
+    // 置き換え前の会話と終了処理(宝箱・クリア・戦闘開始等)を
+    // 置き換え後の冒険で成立させない。数えだけ戻して捨てる。
+    const startGeneration = dialogueStartGeneration;
+    setTimeout(() => {
+      dialogueStartPendingCount--;
+      if (startGeneration !== dialogueStartGeneration) return;
+      showDialogue(lines, onComplete);
+    }, 300);
     return;
   }
   // 2026/11/26 追加: 会話の表示中にもう一度呼ばれたら、上書きせず「いまの会話の続き」として後ろに足す。
@@ -641,6 +650,7 @@ function closeDialogueChoiceArea(): void {
  * あるため)。選択肢を閉じたあとは通常の会話送りで終わりまで進める。
  */
 function resetDialogueChoiceForSaveRestore(): void {
+  dialogueStartGeneration++; // 周DU: 開始待ちの旧会話も置き換え後に開かせない
   // onChoose 付き選択肢を選んだあと反応行の途中で置き換わった場合は、
   // 終了処理に控えた実行予約(魚渡し・ようじ等)が置き換え後の冒険で
   // 成立してしまうため、会話ごと畳む。選択肢表示中・onChoose 無しの
@@ -665,6 +675,7 @@ function resetDialogueChoiceForSaveRestore(): void {
  * 戻し、会話ロックも解く(向きの復帰は各NPC側の待機処理が行う)。
  */
 function closeDialogueForSaveRestore(): void {
+  dialogueStartGeneration++; // 周DU: 開始待ちの旧会話も置き換え後に開かせない
   dialogueChoiceGeneration += 1;
   dialogueQueue = [];
   dialogueOnComplete = null;

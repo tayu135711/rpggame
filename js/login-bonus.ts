@@ -245,6 +245,11 @@ function checkLoginBonusDay7Intro(): void {
   const tick = () => {
     loginBonusDay7IntroWatchId = null;
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
+    // 2026/12/26修正(周DX): 島メニューからタイトルへ戻っても islandOverlayOpen は
+    // 立ったままのため、待ちがタイトル画面の上で発火し紹介会話と既読が消費され得た
+    // (周BXお知らせキュー・周DD店紹介と同じ系統)。タイトルでは出さず、
+    // 次に島を開いたときの判定に任せる(待ちは残さない)。
+    if (typeof titleScreenOpen !== 'undefined' && titleScreenOpen) return;
     // 表示直前に条件を再確認する(待機中のセーブ切替対策)
     if ((loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length
       && !(typeof storyFlags !== 'undefined' && storyFlags.loginBonusDay7IntroPending))
@@ -554,6 +559,12 @@ function resetDailyNoticeStateForSaveRestore(): void {
   // 置き換え後の冒険の当日分を判定し直す。表示条件(チュートリアル・
   // 「あとで」記録・曜日お知らせ記録)は各判定側が置き換え後の記録で見る。
   checkLoginBonus();
+  // 2026/12/26修正(周DX): 7日目紹介の待ちも上で消しているため、置き換え後の
+  // 冒険で判定し直す。紹介条件の冒険では checkLoginBonus 自体が紹介待ちで
+  // 止まるため、判定し直さないと島に居たまま復元したときにログインボーナスも
+  // 紹介も次に島へ入り直すまで出なかった。タイトル経由(はじめから・つづきから)
+  // では紹介側がタイトル画面を見て止まり、島到着時の判定に任せる。
+  checkLoginBonusDay7Intro();
   if (typeof (window as any).checkEventWeekdayNotice === 'function') {
     (window as any).checkEventWeekdayNotice();
   }

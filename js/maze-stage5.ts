@@ -710,7 +710,7 @@ window.setupStage5 = setupStage5;
  */
 function decorateStage5Village(startX: number, startZ: number, half: number): void {
   if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
-    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(5));
+    spawnVillagerNPC(-3, -1, () => window.getVillageDialogueLines(5), '先代の修行者'); // 周DG: 話しかけた時点のクリア状態で出す(セーブ置き換え境界)
   }
 
   const scene = window.scene;

@@ -200,7 +200,7 @@ window.setupStage3 = setupStage3;
  */
 function decorateStage3Village(startX: number, startZ: number, half: number): void {
   if (typeof spawnVillagerNPC === 'function' && typeof window.getVillageDialogueLines === 'function') {
-    spawnVillagerNPC(-3, -1, window.getVillageDialogueLines(3));
+    spawnVillagerNPC(-3, -1, () => window.getVillageDialogueLines(3), '南国のおばあ'); // 周DG: 話しかけた時点のクリア状態で出す(セーブ置き換え境界)
   }
 
   const scene = window.scene;

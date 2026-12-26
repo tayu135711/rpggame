@@ -454,7 +454,11 @@ function isAnyModalOpen(): boolean {
 // いた。表示中もTab/Enterで背後のあそびかた・戦闘コマンドを操作でき、
 // X/Escapeで背後の画面だけ閉じ、場面遷移後も実習が残って「本番へ進む」が
 // 遅れて発火し得た。クラスで走査対象へ載せる(見た目のCSSは変えない)。
-const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #village-shop-modal, #nutrition-trial-overlay, .fridge-practice-overlay';
+// 2026/12/26修正(周CO): 戦闘メニュー(リタイア/とじる)・お宝引き上げ・
+// エンディング・記念撮影も .modal-overlay が無く漏れていた。表示中も
+// Tab/Enterで背後の戦闘コマンド・操船・島メニューを操作でき、場面遷移の
+// 掃除でも残っていた。IDで走査対象へ載せる(見た目のCSSは変えない)。
+const OVERLAY_SCAN_SELECTOR = '.modal-overlay, .pvp-overlay, #dex-new-registration, #market-stall-modal, #village-shop-modal, #nutrition-trial-overlay, .fridge-practice-overlay, #battle-menu-panel, #sail-salvage-overlay, #ending-overlay, #feast-photo-overlay';
 
 function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
@@ -471,6 +475,9 @@ function isOverlayElementVisible(el: Element): boolean {
   // 表示はCSS(.fridge-practice-overlay{display:flex})で決まる。
   // 存在していれば表示中として扱う(イベント106と同じ)。
   if (e.classList.contains('fridge-practice-overlay')) return true;
+  // 2026/12/26修正(周CO): エンディング・記念撮影も開いている間だけDOMに
+  // 存在し、表示はCSSで決まる。存在していれば表示中として扱う。
+  if (e.id === 'ending-overlay' || e.id === 'feast-photo-overlay') return true;
   // 2026/12/08 追加(重なり不具合): hidden属性の付け外しで開閉するモーダル
   // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
   // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
@@ -651,6 +658,50 @@ function closeAllVisibleOverlays(): number {
       closed++;
       continue;
     }
+    // 2026/12/26修正(周CO): 戦闘メニューはパネルだけ消すと背景
+    // (#battle-menu-backdrop)が残るため、自身の閉じ経路を通す。
+    if (e.id === 'battle-menu-panel') {
+      if (typeof (window as any).closeBattleMenu === 'function') {
+        (window as any).closeBattleMenu();
+      } else {
+        e.style.display = 'none';
+        const backdrop = document.getElementById('battle-menu-backdrop');
+        if (backdrop) backdrop.style.display = 'none';
+      }
+      closed++;
+      continue;
+    }
+    // お宝引き上げは display を直接消すと sailSalvageOpen とrAFが残り
+    // 操船入力が止まったままになるため、「やめる」と同じ閉じ経路を通す。
+    if (e.id === 'sail-salvage-overlay') {
+      if (typeof (window as any).sailSalvageClose === 'function') {
+        (window as any).sailSalvageClose(false);
+      } else {
+        const cancelBtn = e.querySelector<HTMLElement>('#sail-salvage-cancel');
+        if (cancelBtn) cancelBtn.click();
+        else e.style.display = 'none';
+      }
+      closed++;
+      continue;
+    }
+    // エンディング・記念撮影は display を直接消すと閉じた後の処理
+    // (島へ戻る等)が呼ばれず止まるため、自身の閉じボタンを押す。
+    if (e.id === 'ending-overlay') {
+      const closeBtn = e.querySelector<HTMLElement>('.ending-close');
+      const skipBtn = e.querySelector<HTMLElement>('.ending-skip');
+      if (closeBtn && closeBtn.style.display !== 'none') closeBtn.click();
+      else if (skipBtn) skipBtn.click();
+      else e.remove();
+      closed++;
+      continue;
+    }
+    if (e.id === 'feast-photo-overlay') {
+      const closeBtn = e.querySelector<HTMLElement>('.feast-photo-close');
+      if (closeBtn) closeBtn.click();
+      else e.remove();
+      closed++;
+      continue;
+    }
     const closeBtn = e.querySelector<HTMLElement>('button[id$="-close"], [data-close], .modal-close');
     if (closeBtn && closeBtn.offsetParent !== null) {
       closeBtn.click();
@@ -706,7 +757,15 @@ function isDialogueOpenNow(): boolean {
 --------------------------------------------------------- */
 const FOCUS_SCOPE_SELECTOR = OVERLAY_SCAN_SELECTOR
   + ', #shop-screen, #diamond-shop-screen, #fusion-shop-screen'
-  + ', #stage-select-screen, #ex-stage-select-screen';
+  + ', #stage-select-screen, #ex-stage-select-screen'
+  // 2026/12/26修正(周CO): 協力の結果・切断パネルと、エラー復帰・
+  // WebGL・メンテナンス表示は中央パネル型だが共通の焦点範囲から
+  // 漏れ、Tab/Enterで背後の画面を操作できた。焦点範囲だけへ載せる
+  // (場面遷移の掃除対象にはしない: 結果パネルは戦闘画面の片付けで
+  // 畳み、復帰・メンテナンス表示は勝手に消さない)。
+  + ', #coop-result-panel, #coop-disconnect-panel'
+  + ', #error-recovery-overlay, #webgl-context-lost-overlay'
+  + ', #cloud-maintenance-overlay';
 const FOCUS_SCREEN_IDS = new Set([
   'shop-screen', 'diamond-shop-screen', 'fusion-shop-screen',
   'stage-select-screen', 'ex-stage-select-screen',
@@ -744,6 +803,18 @@ let focusScopeObserver: MutationObserver | null = null;
 function isFocusScopeVisible(el: Element): boolean {
   const e = el as HTMLElement;
   if (FOCUS_SCREEN_IDS.has(e.id)) return e.style.display === 'block';
+  // 2026/12/26修正(周CO): 協力の結果・切断パネルは戦闘クロームの中に
+  // あり、親が隠れている間もパネル自体の display は flex のまま残る。
+  // 親が隠れている間は見えていないものとして扱う(島のTabを奪わない)。
+  if (e.classList.contains('coop-result-panel')) {
+    if (!isOverlayElementVisible(e)) return false;
+    let node = e.parentElement;
+    while (node && node !== document.body) {
+      if (node.style && node.style.display === 'none') return false;
+      node = node.parentElement;
+    }
+    return true;
+  }
   return isOverlayElementVisible(e);
 }
 function isOwnManagedFocusScope(el: Element): boolean {
@@ -892,7 +963,11 @@ function initModalFocusManagement(): void {
             if (!el || typeof el.querySelectorAll !== 'function') return;
             const added: HTMLElement[] = [];
             if (typeof el.matches === 'function' && el.matches(FOCUS_SCOPE_SELECTOR)) added.push(el);
-            el.querySelectorAll(FOCUS_SCOPE_SELECTOR).forEach((child) => added.push(child as HTMLElement));
+            // 子孫監視(周CO)で通常の小さい追加まで走査しないよう、
+            // 子要素があるときだけ中を探す。
+            if (el.children && el.children.length > 0) {
+              el.querySelectorAll(FOCUS_SCOPE_SELECTOR).forEach((child) => added.push(child as HTMLElement));
+            }
             for (const scope of added) {
               registerFocusScope(scope);
               // 追加された時点で見えているもの(イベント106・引き継ぎ等)は開いた扱い
@@ -912,7 +987,11 @@ function initModalFocusManagement(): void {
         }
       }
     });
-    focusScopeObserver.observe(document.body, { childList: true });
+    // 2026/12/26修正(周CO): 協力の結果・切断パネルは body 直下ではなく
+    // 戦闘画面の中にコード生成されるため、body直下だけの監視では
+    // 登録されず焦点が移らなかった。子孫の追加・削除も見る
+    // (追加ノードの照合だけなので、通常の描画更新では何もしない)。
+    focusScopeObserver.observe(document.body, { childList: true, subtree: true });
   }
   document.querySelectorAll(FOCUS_SCOPE_SELECTOR)
     .forEach((el) => registerFocusScope(el as HTMLElement));
